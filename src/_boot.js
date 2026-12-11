@@ -37,7 +37,9 @@ const fs = require("fs");
 const https = require("https");
 const net = require("net");
 const mime = require("mime-types");
-const Color = require("color");
+// color 5 is ESM-only: require(esm) on Node 22.12+ returns the module
+// namespace, so the callable constructor lives on `.default`.
+const Color = require("color").default;
 const which = require("which");
 const geoLookup = require("./lib/geoLookup.js");
 const { compareUpdateStatus } = require("./lib/updateStatus.js");
@@ -647,8 +649,8 @@ ipc.handle("edex:fs:getMimeCharset", (e, type) => {
     return mime.charset(type) || false;
 });
 
-// Terminal xterm theme colors, computed in main because `color` is CJS-only
-// (no browser build) and the renderer can no longer require() it. Faithful
+// Terminal xterm theme colors, computed in main because `color` is ESM-only
+// (loaded via require(esm) above) and the renderer can no longer require() it. Faithful
 // port of the validation + colorify logic from classes/terminal.class.js
 // (see #483): string steps like "lighten(0.2)" are parsed into
 // {func, arg}; "mix" gets the theme color as first argument; anything
