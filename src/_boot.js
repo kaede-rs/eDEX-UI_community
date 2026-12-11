@@ -970,8 +970,10 @@ app.whenReady().then(async () => {
 
     if (!require("fs").existsSync(settings.cwd)) throw new Error("Configured cwd path does not exist.");
 
-    // See #366
-    const cleanEnv = await require("shell-env")(settings.shell).catch((e) => {
+    // See #366. shell-env 4 is ESM-only with named exports only
+    // (no default export): `shellEnv`, not the 3.x default call.
+    const { shellEnv } = await import("shell-env");
+    const cleanEnv = await shellEnv(settings.shell).catch((e) => {
         throw e;
     });
 

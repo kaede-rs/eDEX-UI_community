@@ -32,7 +32,7 @@
         "node-pty": "0.10.1",
         "pdfjs-dist": "2.11.338",
         "pretty-bytes": "7.2.0",
-        "shell-env": "3.0.1",
+        "shell-env": "4.0.3",
         "signale": "1.4.0",
         "smoothie": "1.36.1",
         "systeminformation": "5.33.34",
