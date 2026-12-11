@@ -1,5 +1,8 @@
-const { generateId } = require("../lib/generateId");
-
+// Buttons are real functions now (no onclick code strings — the renderer
+// has no eval and no Node access after the bridge flip): one delegated
+// click listener on the modal element dispatches by data-modal-button.
+// window.generateId comes from lib/generateId.js (classic script in
+// ui.html, loaded before this file).
 window.modals = {};
 
 class Modal {
@@ -7,9 +10,9 @@ class Modal {
         if (!options || !options.type) throw "Missing parameters";
 
         this.type = options.type;
-        this.id = generateId();
+        this.id = window.generateId();
         while (typeof window.modals[this.id] !== "undefined") {
-            this.id = generateId();
+            this.id = window.generateId();
         }
         this.title = options.title || options.type || "Modal window";
         this.message = options.message || "Lorem ipsum dolor sit amet.";
@@ -27,28 +30,28 @@ class Modal {
                 this.classes += " error";
                 zindex = 1500;
                 buttons.push(
-                    { label: "PANIC", action: "window.modals['" + this.id + "'].close();" },
-                    { label: "RELOAD", action: "window.location.reload(true);" }
+                    { label: "PANIC", action: () => this.close() },
+                    { label: "RELOAD", action: () => window.location.reload(true) }
                 );
                 augs.push("tr-clip", "bl-rect", "r-clip");
                 break;
             case "warning":
                 this.classes += " warning";
                 zindex = 1000;
-                buttons.push({ label: "OK", action: "window.modals['" + this.id + "'].close();" });
+                buttons.push({ label: "OK", action: () => this.close() });
                 augs.push("bl-clip", "tr-clip", "r-rect", "b-rect");
                 break;
             case "custom":
                 this.classes += " info custom";
                 zindex = 500;
                 buttons = options.buttons || [];
-                buttons.push({ label: "Close", action: "window.modals['" + this.id + "'].close();" });
+                buttons.push({ label: "Close", action: () => this.close() });
                 augs.push("tr-clip", "bl-clip");
                 break;
             default:
                 this.classes += " info";
                 zindex = 500;
-                buttons.push({ label: "OK", action: "window.modals['" + this.id + "'].close();" });
+                buttons.push({ label: "OK", action: () => this.close() });
                 augs.push("tr-clip", "bl-clip");
                 break;
         }
@@ -57,8 +60,8 @@ class Modal {
             <h1>${this.title}</h1>
             ${this.type === "custom" ? options.html : "<h5>" + this.message + "</h5>"}
             <div>`;
-        buttons.forEach((b) => {
-            DOMstring += `<button onclick="${b.action}">${b.label}</button>`;
+        buttons.forEach((b, index) => {
+            DOMstring += `<button data-modal-button="${index}">${b.label}</button>`;
         });
         DOMstring += `</div>
         </div>`;
@@ -116,6 +119,21 @@ class Modal {
         window.modals[this.id] = this;
         document.body.appendChild(element);
         this.focus();
+
+        // One delegated click listener for the buttons (see header
+        // comment). Async actions are fire-and-forget; a rejection is
+        // logged, not swallowed silently.
+        element.addEventListener("click", (e) => {
+            const button = e.target.closest("button[data-modal-button]");
+            if (!button) return;
+            const fn = buttons[Number(button.dataset.modalButton)].action;
+            if (typeof fn === "function") {
+                const result = fn();
+                if (result && typeof result.catch === "function") {
+                    result.catch((err) => console.warn(err));
+                }
+            }
+        });
 
         // Allow dragging the modal around
         const draggedModal = document.getElementById(`modal_${this.id}`);
@@ -204,6 +222,10 @@ class Modal {
     }
 }
 
-module.exports = {
-    Modal,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare `Modal`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        Modal,
+    };
+}

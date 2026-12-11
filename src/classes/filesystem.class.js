@@ -643,7 +643,7 @@ class FilesystemDisplay {
                                     type: "custom",
                                     title: _escapeHtml(name),
                                     html: `<textarea id="fileEdit" rows="40" cols="150" spellcheck="false">${data}</textarea><p id="fedit-status"></p>`,
-                                    buttons: [{ label: "Save to Disk", action: `window.writeFile('${block.path}')` }],
+                                    buttons: [{ label: "Save to Disk", action: () => window.writeFile(block.path) }],
                                 },
                                 () => {
                                     window.keyboard.attach();

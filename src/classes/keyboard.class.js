@@ -1,8 +1,17 @@
 class Keyboard {
+    // Async factory: the layout JSON comes from main via the bridge
+    // (edex.assets.getKeyboardLayout); the constructor only ever sees
+    // the parsed object, never a file path.
+    static async create(opts) {
+        if (!opts.layout || !opts.container) throw "Missing options";
+        const layout = await window.edex.assets.getKeyboardLayout(opts.layout);
+        return new Keyboard({ ...opts, layout });
+    }
+
     constructor(opts) {
         if (!opts.layout || !opts.container) throw "Missing options";
 
-        const layout = JSON.parse(require("fs").readFileSync(opts.layout, { encoding: "utf-8" }));
+        const layout = opts.layout;
         this.ctrlseq = ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
         this.container = document.getElementById(opts.container);
 
@@ -1328,6 +1337,10 @@ class Keyboard {
     }
 }
 
-module.exports = {
-    Keyboard,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare `Keyboard`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        Keyboard,
+    };
+}

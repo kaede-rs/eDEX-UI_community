@@ -1,5 +1,5 @@
 const signale = require("signale");
-const { app, BrowserWindow, dialog, shell, clipboard, globalShortcut } = require("electron");
+const { app, BrowserWindow, dialog, shell, clipboard, globalShortcut, screen } = require("electron");
 
 process.on("uncaughtException", (e) => {
     signale.fatal(e);
@@ -134,6 +134,7 @@ ipc.handle("edex:app:getPaths", () => ({
 }));
 ipc.handle("edex:app:getUptime", () => require("os").uptime());
 ipc.handle("edex:app:getPlatform", () => process.platform);
+ipc.handle("edex:app:getAllDisplays", () => screen.getAllDisplays());
 ipc.on("edex:app:focus", () => {
     if (win && !win.isDestroyed()) win.focus();
 });

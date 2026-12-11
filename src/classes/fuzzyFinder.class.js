@@ -20,7 +20,7 @@ class FuzzyFinder {
                     <li></li>
                     <li></li>
                 </ul>`,
-                buttons: [{ label: "Select", action: "window.activeFuzzyFinder.submit()" }],
+                buttons: [{ label: "Select", action: () => window.activeFuzzyFinder.submit() }],
             },
             () => {
                 delete window.activeFuzzyFinder;
