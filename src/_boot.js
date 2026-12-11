@@ -550,6 +550,10 @@ ipc.handle("edex:fs:listDir", async (e, dirPath) => {
         try {
             lstat = await fs.promises.lstat(full);
         } catch {
+            // lstat failed (EPERM/EBUSY, ...): the entry still shows up
+            // as a hidden "system" entry in the renderer, exactly as the
+            // old per-file lstat failure did — it is not dropped.
+            out.push({ name: entry.name, path: full, lstatFailed: true });
             continue;
         }
         let targetIsDirectory = false;
@@ -562,7 +566,9 @@ ipc.handle("edex:fs:listDir", async (e, dirPath) => {
         }
         out.push({
             name: entry.name,
+            path: full,
             isDirectory: entry.isDirectory(),
+            isFile: entry.isFile(),
             isSymbolicLink: entry.isSymbolicLink(),
             targetIsDirectory,
             size: lstat.size,
