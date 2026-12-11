@@ -198,7 +198,10 @@ ipc.handle("edex:assets:getBootLog", () =>
 // the package call; the renderer checks settings.username first.
 ipc.handle("edex:assets:getDisplayName", async () => {
     try {
-        return await require("username")();
+        // username 7 is ESM-only with named exports only (no default
+        // export): `username`, not the 5.x default call.
+        const { username } = await import("username");
+        return await username();
     } catch {
         return null;
     }
