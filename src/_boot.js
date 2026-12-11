@@ -220,6 +220,13 @@ function createWindow(settings) {
             devTools: true,
             enableRemoteModule: true,
             contextIsolation: false,
+            // INTERIM (Phase 3): Electron 20 sandboxes renderers by
+            // default, which would cut off this app's nodeIntegration
+            // renderer. sandbox stays off until the Phase 5 bridge
+            // (preload + contextBridge + IPC) replaces remote and the
+            // renderer's direct Node access — that phase deletes this
+            // line. Do not remove it before then.
+            sandbox: false,
             backgroundThrottling: false,
             webSecurity: true,
             nodeIntegration: true,
@@ -254,7 +261,7 @@ function createWindow(settings) {
     signale.watch("Waiting for frontend connection...");
 }
 
-app.on("ready", async () => {
+app.whenReady().then(async () => {
     signale.pending(`Loading settings file...`);
     const settings = require(settingsFile);
     signale.pending(`Resolving shell path...`);
@@ -390,9 +397,9 @@ app.on("ready", async () => {
 
 app.on("web-contents-created", (e, contents) => {
     // Prevent creating more than one window
-    contents.on("new-window", (e, url) => {
-        e.preventDefault();
+    contents.setWindowOpenHandler(({ url }) => {
         shell.openExternal(url);
+        return { action: "deny" };
     });
 
     // Prevent loading something else than the UI
