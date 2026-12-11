@@ -51,3 +51,25 @@ from `~/workspace/edex-ui-ref/` (no git clone, `.git` excluded). Work copy:
 - [x] Verification: per-bump lint/format/typecheck green; module load + API spot checks (si.cpu(), mime lookup under Electron 12, smoothie construct, tail watch, howler file-require, ws loopback); launch attempt shows Phase 1 state unchanged.
 - [x] Not bumped, by design: color (ESM-only + 5.0.1 compromise, Phase 5), Electron (stays 12), xterm/pdfjs/augmented-ui (later phases).
 - [x] Verification: PHASE-2.md report.
+
+## Phase 3 rulings
+
+- Ruling: Electron 20 target is 20.3.12, the last 20.x (`npm view electron@20`, dist-tag `20-x-y`) — Electron 20 is an EOL line; the pin is `^20.3.12` in root package.json. Runtime is Node 16.15.0 / Chrome 104.0.5112.124 (verified from the app's own startup log; the migration research's "Node 16.17" was the 20.0.0 figure, the 20.3.12 figure is 16.15.0).
+- Ruling: `sandbox: false` is EXPLICIT in webPreferences with a comment naming the Phase 5 bridge as the removal condition — Electron 20 sandboxes renderers by default, so relying on the default would have silently broken the nodeIntegration renderer. nodeIntegration / contextIsolation / enableRemoteModule are untouched in this phase, per DESIGN.md.
+- Ruling: `remoteMain.enable(win.webContents)` runs BEFORE loadURL in createWindow — the renderer must never execute un-enabled. Verified by a scratch smoke test (see below), not by the app launch, because node-pty still blocks app startup in this VM.
+- Ruling: `setWindowOpenHandler` replaces `new-window` with identical observable behaviour (deny + shell.openExternal); verified by the scratch smoke test (handler fired, window.open returned, no second window). `app.on("ready")` -> `app.whenReady().then()` keeps the async startup body byte-identical apart from the wrapper.
+- Ruling: node-pty 0.10.1 CANNOT be built for Electron 20 in this VM either — node-gyp 10.3.1 runs on the Node 24 host, but NAN 2.14 fails to compile against Electron 20's V8 headers (`v8::AccessorSignature` removed, `ArrayBuffer::GetContents` removed). The app launch therefore still stops at terminal-server creation, exactly as in Phases 1/2, with no new errors. Full-app verification (window paint, terminal, screenshots) still waits on a capable machine or the Phase 5 node-pty 1.1.0 bump (N-API, no NAN). Nothing was faked.
+- Ruling: Verification of the Electron 20 API surface was done with scratch scripts in /tmp/edex-p3-smoke/ (NOT in the repo): part 1 — window with the app's exact webPreferences, enable(), setWindowOpenHandler, whenReady, clean exit 0; part 2 — renderer-side `remote.app.getVersion()` returned "20.3.12" and `getPath("userData")` worked. The xdg-open "no browser" noise in the VM is the shell.openExternal call working as designed (no browser installed in the VM).
+- Ruling: My first verification chain piped `npm run lint` through `tail`, which hid eslint's non-zero exit code — the normalizeWsMessage commit briefly landed with 4 `no-undef` errors (`Buffer` in the .mjs test, where the ESLint config has no Node globals). Fixed by importing `Buffer` from `node:buffer` in the test and amending that same commit; all checks were then re-run WITHOUT pipes so exit codes are real (lint 0 errors, format/typecheck/test:unit exit 0). Never pipe a check through tail/head in a verification chain again.
+- Ruling: The Electron-bump lockfile diff (502 lines) is confined to electron's own tree (@electron/get, extract-zip, semver, etc.); no other package moved. The @electron/remote lockfile diff is 17 lines.
+
+## Phase 3 tasks
+
+- [x] Electron 12.2.2 -> 20.3.12 (root package.json + lockfile, one commit); binary runs (`electron --no-sandbox --version` = v20.3.12).
+- [x] @electron/remote 1.2.2 -> 2.1.4 (src) + per-window `enable(win.webContents)` before loadURL in _boot.js (one commit).
+- [x] `new-window` -> `setWindowOpenHandler` + `app.on("ready")` -> `app.whenReady().then()` (one commit); sandbox: false documented as interim in the same commit.
+- [x] normalizeWsMessage extracted to src/lib/normalizeWsMessage.js + 4 unit tests (12 pass total); terminal.class.js handler uses it.
+- [x] Verification per step: lint 0 errors / 37 warnings, format:check, typecheck, test:unit 12 pass — all with real exit codes after the pipe lesson above.
+- [x] Launch attempt under xvfb on Electron 20: main process reaches terminal creation (Node 16.15.0 / Electron 20.3.12 / Chrome 104), no new errors; node-pty rebuild attempt failed (NAN 2.14 vs Electron 20 V8 headers) so the app still stops there in this VM. Scratch smoke tests in /tmp verify the touched Electron 20 APIs end-to-end (enable, setWindowOpenHandler, renderer remote).
+- [x] Not bumped, by design: color, xterm, pdfjs-dist, augmented-ui (later phases); no ESM/TS conversion of app code.
+- [x] Verification: PHASE-3.md report.
