@@ -30,40 +30,31 @@ class Netstat {
         this.failedAttempts = {};
         this.runsBeforeGeoIPUpdate = 0;
 
-        this._httpsAgent = new require("https").Agent({
-            keepAlive: false,
-            maxSockets: 10,
-        });
+        // GeoIP lives in main now (edex.geo). lookup() returns the
+        // location object for an IP (or null); ready() reports whether
+        // the MaxMind reader is loaded. lastconn.finished means the DB
+        // is ready (as before).
+        this.geoLookup = async (ip) => {
+            try {
+                return await window.edex.geo.lookup(ip);
+            } catch {
+                return null;
+            }
+        };
 
         // Init updaters
         this.updateInfo();
         this.infoUpdater = setInterval(() => {
             this.updateInfo();
         }, 2000);
-
-        // Init GeoIP integrated backend
-        this.geoLookup = {
-            get: () => null,
-        };
-        const geolite2 = require("geolite2-redist");
-        const maxmind = require("maxmind");
-        geolite2
-            .downloadDbs(require("path").join(require("@electron/remote").app.getPath("userData"), "geoIPcache"))
-            .then(() => {
-                geolite2
-                    .open("GeoLite2-City", (path) => {
-                        return maxmind.open(path);
-                    })
-                    .catch((e) => {
-                        throw e;
-                    })
-                    .then((lookup) => {
-                        this.geoLookup = lookup;
-                        this.lastconn.finished = true;
-                    });
-            });
     }
-    updateInfo() {
+    async updateInfo() {
+        // The GeoIP DB loads lazily in main; poll its readiness until
+        // the first successful check, exactly like the old
+        // geolite2.open() callback set lastconn.finished.
+        if (!this.lastconn.finished) {
+            this.lastconn.finished = await window.edex.geo.ready();
+        }
         window.si.networkInterfaces().then(async (data) => {
             let offline = false;
 
@@ -113,58 +104,31 @@ class Netstat {
 
             if (net.ip4 !== "127.0.0.1") {
                 if (this.runsBeforeGeoIPUpdate === 0 && this.lastconn.finished) {
-                    this.lastconn = require("https")
-                        .get(
-                            {
-                                host: "myexternalip.com",
-                                port: 443,
-                                path: "/json",
-                                localAddress: net.ip4,
-                                agent: this._httpsAgent,
-                            },
-                            (res) => {
-                                let rawData = "";
-                                res.on("data", (chunk) => {
-                                    rawData += chunk;
-                                });
-                                res.on("end", () => {
-                                    try {
-                                        const data = JSON.parse(rawData);
-                                        this.ipinfo = {
-                                            ip: data.ip,
-                                            geo: this.geoLookup.get(data.ip).location,
-                                        };
+                    try {
+                        const ip = await window.edex.net.getExternalIp(net.ip4);
+                        const geo = await this.geoLookup(ip);
+                        // The old code did lookup.get(ip).location and
+                        // threw (counting as a failed attempt) when the
+                        // lookup returned null; keep that.
+                        if (geo === null) throw new Error("Geo lookup returned null for " + ip);
+                        this.ipinfo = { ip, geo };
 
-                                        const ip = this.ipinfo.ip;
-                                        document.querySelector(
-                                            "#mod_netstat_innercontainer > div:nth-child(2) > h2"
-                                        ).innerHTML = window._escapeHtml(ip);
+                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML =
+                            window._escapeHtml(ip);
 
-                                        this.runsBeforeGeoIPUpdate = 10;
-                                    } catch (e) {
-                                        this.failedAttempts[e] = (this.failedAttempts[e] || 0) + 1;
-                                        if (this.failedAttempts[e] > 2) return false;
-                                        console.warn(e);
-                                        console.info(rawData.toString());
-                                        const electron = require("electron");
-                                        electron.ipcRenderer.send(
-                                            "log",
-                                            "note",
-                                            "NetStat: Error parsing data from myexternalip.com"
-                                        );
-                                        electron.ipcRenderer.send("log", "debug", `Error: ${e}`);
-                                    }
-                                });
-                            }
-                        )
-                        .on("error", (e) => {
-                            // Drop it
-                        });
+                        this.runsBeforeGeoIPUpdate = 10;
+                    } catch (e) {
+                        this.failedAttempts[e] = (this.failedAttempts[e] || 0) + 1;
+                        if (this.failedAttempts[e] > 2) return false;
+                        console.warn(e);
+                        window.edex.log.log("note", "NetStat: Error parsing data from myexternalip.com");
+                        window.edex.log.log("debug", `Error: ${e}`);
+                    }
                 } else if (this.runsBeforeGeoIPUpdate !== 0) {
                     this.runsBeforeGeoIPUpdate = this.runsBeforeGeoIPUpdate - 1;
                 }
 
-                const p = await this.ping(window.settings.pingAddr || "1.1.1.1", 80, net.ip4).catch(() => {
+                const p = await window.edex.net.ping(window.settings.pingAddr || "1.1.1.1", 80, net.ip4).catch(() => {
                     offline = true;
                 });
 
@@ -182,37 +146,13 @@ class Netstat {
             }
         });
     }
-    ping(target, port, local) {
-        return new Promise((resolve, reject) => {
-            const s = new require("net").Socket();
-            const start = process.hrtime();
-
-            s.connect(
-                {
-                    port,
-                    host: target,
-                    localAddress: local,
-                    family: 4,
-                },
-                () => {
-                    const time_arr = process.hrtime(start);
-                    const time = (time_arr[0] * 1e9 + time_arr[1]) / 1e6;
-                    resolve(time);
-                    s.destroy();
-                }
-            );
-            s.on("error", (e) => {
-                s.destroy();
-                reject(e);
-            });
-            s.setTimeout(1900, function () {
-                s.destroy();
-                reject(new Error("Socket timeout"));
-            });
-        });
-    }
 }
 
-module.exports = {
-    Netstat,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `Netstat`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        Netstat,
+    };
+}

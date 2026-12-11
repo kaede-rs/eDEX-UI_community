@@ -2,10 +2,7 @@ class LocationGlobe {
     constructor(parentId) {
         if (!parentId) throw "Missing parameters";
 
-        const path = require("path");
-
-        this._geodata = require(path.join(__dirname, "assets/misc/grid.json"));
-        require(path.join(__dirname, "assets/vendor/encom-globe.js"));
+        // encom-globe.js is loaded as a <script> in ui.html.
         this.ENCOM = window.ENCOM;
 
         // Create DOM and include lib
@@ -22,7 +19,16 @@ class LocationGlobe {
         this.lastgeo = {};
         this.conns = [];
 
-        setTimeout(() => {
+        setTimeout(async () => {
+            // grid.json comes from main via the bridge (no fs in the
+            // renderer); without it there is no globe to build.
+            let geodata;
+            try {
+                geodata = JSON.parse(await window.edex.assets.readBundledAsset("assets/misc/grid.json"));
+            } catch (e) {
+                console.warn("LocationGlobe: failed to load grid.json", e);
+                return;
+            }
             const container = document.getElementById("mod_globe_innercontainer");
             const placeholder = document.getElementById("mod_globe_canvas_placeholder");
 
@@ -30,7 +36,7 @@ class LocationGlobe {
             this.globe = new this.ENCOM.Globe(placeholder.offsetWidth, placeholder.offsetHeight, {
                 font: window.theme.cssvars.font_main,
                 data: [],
-                tiles: this._geodata.tiles,
+                tiles: geodata.tiles,
                 baseColor: window.theme.globe.base || `rgb(${window.theme.r},${window.theme.g},${window.theme.b})`,
                 markerColor: window.theme.globe.marker || `rgb(${window.theme.r},${window.theme.g},${window.theme.b})`,
                 pinColor: window.theme.globe.pin || `rgb(${window.theme.r},${window.theme.g},${window.theme.b})`,
@@ -82,15 +88,16 @@ class LocationGlobe {
 
             // Connections
             this.conns = [];
-            this.addConn = (ip) => {
-                let data = null;
+            this.addConn = async (ip) => {
+                let geo = null;
                 try {
-                    data = window.mods.netstat.geoLookup.get(ip);
+                    // geoLookup now returns the location object (or
+                    // null), not the MaxMind record.
+                    geo = await window.mods.netstat.geoLookup(ip);
                 } catch {
                     // do nothing
                 }
-                const geo = data !== null ? data.location : {};
-                if (geo.latitude && geo.longitude) {
+                if (geo && geo.latitude && geo.longitude) {
                     const lat = Number(geo.latitude);
                     const lon = Number(geo.longitude);
                     window.mods.globe.conns.push({
@@ -140,9 +147,8 @@ class LocationGlobe {
         this.globe.addMarker(randomLat, randomLong, "");
         this.globe.addMarker(randomLat - 20, randomLong + 150, "", true);
     }
-    addTemporaryConnectedMarker(ip) {
-        const data = window.mods.netstat.geoLookup.get(ip);
-        const geo = data !== null ? data.location : {};
+    async addTemporaryConnectedMarker(ip) {
+        const geo = (await window.mods.netstat.geoLookup(ip)) || {};
         if (geo.latitude && geo.longitude) {
             const lat = Number(geo.latitude);
             const lon = Number(geo.longitude);
@@ -240,6 +246,11 @@ class LocationGlobe {
     }
 }
 
-module.exports = {
-    LocationGlobe,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `LocationGlobe`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        LocationGlobe,
+    };
+}
