@@ -44,33 +44,36 @@ if (cluster.isMaster) {
     }
 
     var queue = {};
-    ipc.on("systeminformation-call", (e, type, id, ...args) => {
+    var requestID = 0;
+    // Bridge (Phase 5a): the renderer calls window.edex.sysinfo.call(type,
+    // ...args) and awaits the result. Main generates the request id now
+    // (the renderer no longer supplies one), and the worker reply resolves
+    // the invoke promise directly instead of sending to a webContents.
+    ipc.handle("edex:sysinfo:call", async (e, type, ...args) => {
         if (!si[type]) {
+            // Keep the existing allowlist check: it is the trust boundary
+            // for this method. Warn and resolve undefined (the old code
+            // never replied at all, hanging the caller).
             signale.warn("Illegal request for systeminformation");
-            return;
+            return undefined;
         }
 
         if (args.length > 1 || workers.length <= 0) {
-            si[type](...args).then((res) => {
-                if (e.sender) {
-                    e.sender.send("systeminformation-reply-" + id, res);
-                }
-            });
-        } else {
-            queue[id] = e.sender;
-            dispatch(type, id, args[0]);
+            return si[type](...args);
         }
+        const id = ++requestID;
+        return new Promise((resolve) => {
+            queue[id] = resolve;
+            dispatch(type, id, args[0]);
+        });
     });
 
     cluster.on("message", (worker, msg) => {
         msg = JSON.parse(msg);
-        try {
-            if (!queue[msg.id].isDestroyed()) {
-                queue[msg.id].send("systeminformation-reply-" + msg.id, msg.res);
-                delete queue[msg.id];
-            }
-        } catch (e) {
-            // Window has been closed, ignore.
+        const resolve = queue[msg.id];
+        if (resolve) {
+            delete queue[msg.id];
+            resolve(msg.res);
         }
     });
 } else if (cluster.isWorker) {

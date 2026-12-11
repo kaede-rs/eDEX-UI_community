@@ -1,5 +1,5 @@
 const signale = require("signale");
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, dialog, shell, clipboard, globalShortcut } = require("electron");
 
 process.on("uncaughtException", (e) => {
     signale.fatal(e);
@@ -35,12 +35,702 @@ const ipc = electron.ipcMain;
 const path = require("path");
 const url = require("url");
 const fs = require("fs");
+const https = require("https");
+const net = require("net");
+const mime = require("mime-types");
+const Color = require("color");
 const which = require("which");
+const geoLookup = require("./lib/geoLookup.js");
+const { compareUpdateStatus } = require("./lib/updateStatus.js");
+const { validateSettings, validateWindowState } = require("./lib/validateSettings.js");
+const matchIcon = require("./assets/misc/file-icons-match.js");
+const fileIcons = require("./assets/icons/file-icons.json");
 const Terminal = require("./classes/terminal.class.js").Terminal;
 
 ipc.on("log", (e, type, content) => {
     signale[type](content);
 });
+
+// --- eDEX bridge (Phase 5a): main side of the `window.edex` preload API ---
+// The renderer talks to main only through contextBridge; these handlers are
+// that API's main side. Keep them thin and validating: every argument
+// crossing IPC is untrusted renderer input. Stateless handlers register
+// here; handlers needing window/settings/shell state live in app.whenReady()
+// below (ttyspawn, theme/kb overrides).
+
+function readJsonFile(filePath) {
+    return JSON.parse(fs.readFileSync(filePath, { encoding: "utf-8" }));
+}
+
+function readSettingsSync() {
+    try {
+        return readJsonFile(settingsFile);
+    } catch {
+        return {};
+    }
+}
+
+function isPathWithin(child, parent) {
+    const rel = path.relative(path.resolve(parent), path.resolve(child));
+    return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+// Bridge rule (§1.2 rule 4): validation failures are rejected with a plain
+// error and logged via signale.warn — never silently coerced.
+function reject(message) {
+    signale.warn(`Bridge validation: ${message}`);
+    throw new Error(message);
+}
+
+function requireAbsolutePath(value, label) {
+    if (typeof value !== "string" || !path.isAbsolute(value)) {
+        reject(`${label} must be an absolute path`);
+    }
+    return value;
+}
+
+function requireName(value, label) {
+    if (typeof value !== "string" || !/^[A-Za-z0-9._-]+$/.test(value)) {
+        reject(`${label} must match /^[A-Za-z0-9._-]+$/`);
+    }
+    return value;
+}
+
+function getWin() {
+    if (!win || win.isDestroyed()) throw new Error("window not created yet");
+    return win;
+}
+
+// app
+ipc.handle("edex:app:getAppInfo", () => {
+    let isArch = false;
+    try {
+        isArch =
+            process.platform === "linux" &&
+            fs.existsSync("/etc/os-release") &&
+            fs.readFileSync("/etc/os-release", "utf-8").includes("arch");
+    } catch {
+        // Not Arch, or /etc/os-release unreadable — not an error.
+    }
+    return {
+        version: app.getVersion(),
+        electronVersion: process.versions.electron,
+        chromeVersion: process.versions.chrome,
+        nodeVersion: process.versions.node,
+        platform: process.platform,
+        argv: {
+            nointro: process.argv.includes("--nointro"),
+            nocursor: process.argv.includes("--nocursor"),
+        },
+        isArch,
+    };
+});
+ipc.handle("edex:app:getPaths", () => ({
+    userData: app.getPath("userData"),
+    themesDir,
+    keyboardsDir,
+    fontsDir,
+    geoIPCacheDir: path.join(app.getPath("userData"), "geoIPcache"),
+}));
+ipc.handle("edex:app:getUptime", () => require("os").uptime());
+ipc.handle("edex:app:getPlatform", () => process.platform);
+ipc.on("edex:app:focus", () => {
+    if (win && !win.isDestroyed()) win.focus();
+});
+ipc.on("edex:app:quit", () => app.quit());
+ipc.on("edex:app:relaunch", () => {
+    app.relaunch();
+    app.exit(0);
+});
+
+// settings
+// Strict validation (§2.2) lives in lib/validateSettings.js (pure,
+// unit-tested); here it is only wired to the signale.warn + reject
+// behaviour the bridge rules require.
+ipc.handle("edex:settings:getSettings", () => readSettingsSync());
+ipc.handle("edex:settings:saveSettings", (e, settings) => {
+    try {
+        validateSettings(settings);
+    } catch (err) {
+        reject(err.message);
+    }
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, "", 4));
+    return true;
+});
+ipc.handle("edex:settings:getShortcuts", () => readJsonFile(shortcutsFile));
+ipc.handle("edex:settings:getWindowState", () => readJsonFile(lastWindowStateFile));
+ipc.handle("edex:settings:saveWindowState", (e, state) => {
+    try {
+        validateWindowState(state);
+    } catch (err) {
+        reject(err.message);
+    }
+    fs.writeFileSync(lastWindowStateFile, JSON.stringify(state, "", 4));
+    return true;
+});
+
+// assets
+ipc.handle("edex:assets:listThemes", () =>
+    fs
+        .readdirSync(themesDir)
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => f.replace(".json", ""))
+);
+ipc.handle("edex:assets:listKeyboards", () =>
+    fs
+        .readdirSync(kblayoutsDir)
+        .filter((f) => f.endsWith(".json"))
+        .map((f) => f.replace(".json", ""))
+);
+ipc.handle("edex:assets:getTheme", (e, name) => {
+    requireName(name, "theme name");
+    return readJsonFile(path.join(themesDir, `${name}.json`));
+});
+ipc.handle("edex:assets:getKeyboardLayout", (e, name) => {
+    requireName(name, "keyboard layout name");
+    return readJsonFile(path.join(kblayoutsDir, `${name}.json`));
+});
+ipc.handle("edex:assets:getBootLog", () =>
+    fs.readFileSync(path.join(__dirname, "assets", "misc", "boot_log.txt"), "utf-8").split("\n")
+);
+// No display_name.txt exists: the display name comes from settings.username
+// or the `username` package (see _renderer.js getDisplayName). Main owns
+// the package call; the renderer checks settings.username first.
+ipc.handle("edex:assets:getDisplayName", async () => {
+    try {
+        return await require("username")();
+    } catch {
+        return null;
+    }
+});
+ipc.handle("edex:assets:readBundledAsset", (e, relPath) => {
+    // Allowlist only (§2.3): bundled assets under misc/vendor/icons, one
+    // level deep, no "..", no absolute paths.
+    if (typeof relPath !== "string" || !/^assets\/(misc|vendor|icons)\/[A-Za-z0-9._-]+$/.test(relPath)) {
+        reject("invalid asset path");
+    }
+    return fs.readFileSync(path.join(__dirname, relPath), "utf-8");
+});
+ipc.handle("edex:assets:getFileIcons", () => fileIcons);
+ipc.handle("edex:assets:matchIcons", (e, names) => {
+    if (!Array.isArray(names)) reject("names must be an array");
+    return names.map((n) => {
+        if (typeof n !== "string") reject("icon names must be strings");
+        return matchIcon(n);
+    });
+});
+
+// log (new channel; the old "log" handler above stays until the flip)
+// Unknown type → signale.warn + drop; content truncated to 4096 chars (§2.4).
+const LOG_TYPES = [
+    "fatal",
+    "error",
+    "warn",
+    "info",
+    "debug",
+    "note",
+    "success",
+    "pending",
+    "watch",
+    "complete",
+    "start",
+    "time",
+    "timeEnd",
+];
+ipc.on("edex:log:log", (e, type, content) => {
+    if (typeof type !== "string" || !LOG_TYPES.includes(type)) {
+        signale.warn(`Bridge validation: unknown log type: ${String(type)}`);
+        return;
+    }
+    signale[type](String(content).slice(0, 4096));
+});
+
+// terminal
+ipc.handle("edex:terminal:computeColors", (e, colorFilter, themeColor) =>
+    computeTerminalColors(colorFilter, themeColor)
+);
+// Forward renderer -> terminal-server messages. The server registered
+// ipc.on("terminal_channel-<port>") and expects the real IpcMainEvent
+// (it stores e.sender as its renderer), so re-emit with the same event.
+// Validated (§2.6): port is an integer, the command is "Renderer startup"
+// or "Resize", and Resize cols/rows are the zero-padded 3-digit strings
+// the client sends.
+ipc.on("edex:terminal:send", (e, port, ...args) => {
+    if (!Number.isInteger(port)) {
+        signale.warn(`Bridge validation: terminal.send port must be an integer, got ${String(port)}`);
+        return;
+    }
+    if (args[0] !== "Renderer startup" && args[0] !== "Resize") {
+        signale.warn(`Bridge validation: unknown terminal command: ${String(args[0])}`);
+        return;
+    }
+    if (
+        args[0] === "Resize" &&
+        (typeof args[1] !== "string" ||
+            !/^\d{3}$/.test(args[1]) ||
+            typeof args[2] !== "string" ||
+            !/^\d{3}$/.test(args[2]))
+    ) {
+        signale.warn("Bridge validation: Resize cols/rows must be 3-digit numeric strings");
+        return;
+    }
+    ipc.emit(`terminal_channel-${port}`, e, ...args);
+});
+
+// window
+ipc.handle("edex:window:toggleFullscreen", () => {
+    const w = getWin();
+    const next = !w.isFullScreen();
+    w.setFullScreen(next);
+    // Persist via the same window-state file the renderer used to write
+    // itself (§2.7) — main owns the file now.
+    try {
+        fs.writeFileSync(lastWindowStateFile, JSON.stringify({ useFullscreen: next }, "", 4));
+    } catch (err) {
+        signale.warn(`Could not persist window state: ${err.message}`);
+    }
+    return next;
+});
+ipc.handle("edex:window:setFullscreen", (e, on) => {
+    if (typeof on !== "boolean") reject("setFullscreen argument must be a boolean");
+    getWin().setFullScreen(on);
+    return on;
+});
+ipc.handle("edex:window:isFullscreen", () => getWin().isFullScreen());
+ipc.handle("edex:window:minimize", () => {
+    getWin().minimize();
+    return true;
+});
+ipc.handle("edex:window:setSize", (e, w, h) => {
+    if (!Number.isInteger(w) || !Number.isInteger(h)) reject("setSize arguments must be integers");
+    // Clamp to sane bounds (§2.7).
+    getWin().setSize(Math.min(7680, Math.max(320, w)), Math.min(7680, Math.max(320, h)));
+    return true;
+});
+ipc.handle("edex:window:getSize", () => getWin().getSize());
+ipc.handle("edex:window:isMaximized", () => getWin().isMaximized());
+ipc.handle("edex:window:unmaximize", () => {
+    getWin().unmaximize();
+    return true;
+});
+ipc.handle("edex:window:toggleDevTools", () => {
+    getWin().webContents.toggleDevTools();
+    return true;
+});
+
+// global shortcuts: main registers them (globalShortcut) and forwards the
+// triggered shortcut descriptor to the renderer, which owns the action
+// (app shortcut dispatch or writing a shell command to the active tab).
+// Validated (§2.8): trigger is a string, type is "app" or "shell", app
+// actions are in the allowlist (TAB_X expands to TAB_1..TAB_5, replacing
+// the first "X" in the trigger, exactly as the renderer used to), shell
+// actions are arbitrary command strings main never executes. Failed
+// registrations are reported per-trigger, not fatal. The full descriptor
+// (not just action/shellCommand) is forwarded on trigger: the renderer
+// needs `type` and `linebreak` to dispatch, and the design's
+// (action, shellCommand) signature drops both — recorded as a Ruling.
+const APP_SHORTCUT_ACTIONS = [
+    "COPY",
+    "PASTE",
+    "NEXT_TAB",
+    "PREVIOUS_TAB",
+    "TAB_1",
+    "TAB_2",
+    "TAB_3",
+    "TAB_4",
+    "TAB_5",
+    "SETTINGS",
+    "SHORTCUTS",
+    "FUZZY_SEARCH",
+    "FS_LIST_VIEW",
+    "FS_DOTFILES",
+    "KB_PASSMODE",
+    "DEV_DEBUG",
+    "DEV_RELOAD",
+];
+ipc.handle("edex:shortcuts:registerAll", (e, shortcuts) => {
+    if (!Array.isArray(shortcuts)) reject("shortcuts must be an array");
+    globalShortcut.unregisterAll();
+    const registered = [];
+    const failed = [];
+    for (const s of shortcuts) {
+        if (!s || typeof s !== "object" || typeof s.trigger !== "string" || s.enabled === false) continue;
+        if (s.type !== "app" && s.type !== "shell") {
+            failed.push(s.trigger);
+            continue;
+        }
+        if (s.type === "app" && s.action !== "TAB_X" && !APP_SHORTCUT_ACTIONS.includes(s.action)) {
+            failed.push(s.trigger);
+            continue;
+        }
+        if (s.type === "shell" && typeof s.action !== "string") {
+            failed.push(s.trigger);
+            continue;
+        }
+        // Expand TAB_X into five registrations (TAB_1..TAB_5), same as the
+        // renderer used to do in registerKeyboardShortcuts().
+        const expansions =
+            s.type === "app" && s.action === "TAB_X"
+                ? [1, 2, 3, 4, 5].map((i) => ({
+                      trigger: s.trigger.replace("X", String(i)),
+                      descriptor: { ...s, action: `TAB_${i}` },
+                  }))
+                : [{ trigger: s.trigger, descriptor: s }];
+        for (const { trigger, descriptor } of expansions) {
+            let ok;
+            try {
+                ok = globalShortcut.register(trigger, () => {
+                    if (win && !win.isDestroyed()) win.webContents.send("edex:shortcuts:trigger", descriptor);
+                });
+            } catch {
+                ok = false;
+            }
+            if (ok) registered.push(trigger);
+            else failed.push(trigger);
+        }
+    }
+    return { registered, failed };
+});
+ipc.handle("edex:shortcuts:unregisterAll", () => {
+    globalShortcut.unregisterAll();
+    return true;
+});
+
+// clipboard
+ipc.handle("edex:clipboard:readText", () => clipboard.readText());
+ipc.handle("edex:clipboard:writeText", (e, text) => {
+    if (typeof text !== "string") reject("clipboard text must be a string");
+    clipboard.writeText(text);
+    return true;
+});
+
+// shell
+ipc.handle("edex:shell:openExternal", async (e, urlString) => {
+    if (typeof urlString !== "string" || !/^https?:\/\//.test(urlString)) {
+        reject("openExternal only allows http(s) URLs");
+    }
+    await shell.openExternal(urlString);
+    return true;
+});
+ipc.handle("edex:shell:openPath", async (e, targetPath) => {
+    requireAbsolutePath(targetPath, "openPath path");
+    return shell.openPath(targetPath);
+});
+
+// update: mirrors UpdateChecker (renderer) — same host, path, UA — but the
+// version comparison lives here, in the pure lib/updateStatus.js function
+// (§2.11), so it is unit-testable. The renderer only renders the Modal.
+// Logging goes through signale directly in main.
+ipc.handle("edex:update:checkForUpdate", async () => {
+    const current = app.getVersion();
+    const options = {
+        protocol: "https:",
+        host: "api.github.com",
+        path: "/repos/GitSquared/edex-ui/releases/latest",
+        headers: { "User-Agent": "eDEX-UI UpdateChecker" },
+    };
+    return new Promise((resolve) => {
+        const req = https.get(options, (res) => {
+            let rawData = "";
+            res.on("data", (chunk) => {
+                rawData += chunk;
+            });
+            res.on("end", () => {
+                try {
+                    const release = JSON.parse(rawData);
+                    const status = compareUpdateStatus(current, release.tag_name);
+                    if (status === "latest") signale.info("UpdateChecker: Running latest version.");
+                    else if (status === "dev") {
+                        signale.info("UpdateChecker: Running an unreleased, development version.");
+                    } else {
+                        signale.info(`UpdateChecker: New version ${release.tag_name} available.`);
+                    }
+                    resolve({ status, tag: release.tag_name, url: release.html_url });
+                } catch (err) {
+                    signale.note("UpdateChecker: Could not fetch latest release from GitHub's API.");
+                    signale.debug(`Error: ${err}`);
+                    resolve({ status: "failed", error: String(err && err.message ? err.message : err) });
+                }
+            });
+        });
+        req.on("error", (err) => {
+            signale.note("UpdateChecker: Could not fetch latest release from GitHub's API.");
+            signale.debug(`Error: ${err}`);
+            resolve({ status: "failed", error: String(err && err.message ? err.message : err) });
+        });
+    });
+});
+
+// geo: the MaxMind reader lives in lib/geoLookup.js (main side). The
+// lookup returns the record's location (or null), exactly what the
+// renderer consumed via `lookup.get(ip).location` (§2.12).
+ipc.handle("edex:geo:lookup", async (e, ip) => {
+    if (typeof ip !== "string" || !/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+        reject("ip must be a dotted IPv4 string");
+    }
+    const record = await geoLookup.lookup(ip);
+    return record && record.location ? record.location : null;
+});
+ipc.handle("edex:geo:ready", () => geoLookup.isReady());
+
+// net: mirrors Netstat (renderer) — same myexternalip.com request and
+// TCP-connect ping with process.hrtime(), same 1900ms timeout.
+const netHttpsAgent = new https.Agent({ keepAlive: false, maxSockets: 10 });
+ipc.handle("edex:net:getExternalIp", async (e, localAddress) => {
+    if (typeof localAddress !== "string") reject("localAddress must be a string");
+    return new Promise((resolve, reject) => {
+        const req = https.get(
+            {
+                host: "myexternalip.com",
+                port: 443,
+                path: "/json",
+                localAddress,
+                agent: netHttpsAgent,
+            },
+            (res) => {
+                let rawData = "";
+                res.on("data", (chunk) => {
+                    rawData += chunk;
+                });
+                res.on("end", () => {
+                    try {
+                        // Returns the IP string (§2.12); parse failure
+                        // rejects so the renderer keeps its failedAttempts
+                        // counting and the 2-strike drop.
+                        resolve(JSON.parse(rawData).ip);
+                    } catch (err) {
+                        reject(err);
+                    }
+                });
+            }
+        );
+        req.on("error", reject);
+    });
+});
+ipc.handle("edex:net:ping", async (e, target, port, localAddress) => {
+    if (typeof target !== "string") reject("ping target must be a string");
+    if (!Number.isInteger(port) || port < 1 || port > 65535) reject("ping port must be an integer 1-65535");
+    if (typeof localAddress !== "string") reject("ping localAddress must be a string");
+    return new Promise((resolve, reject) => {
+        const s = new net.Socket();
+        const start = process.hrtime();
+        s.connect({ port, host: target, localAddress, family: 4 }, () => {
+            const timeArr = process.hrtime(start);
+            resolve((timeArr[0] * 1e9 + timeArr[1]) / 1e6);
+            s.destroy();
+        });
+        s.on("error", (err) => {
+            s.destroy();
+            reject(err);
+        });
+        s.setTimeout(1900, () => {
+            s.destroy();
+            reject(new Error("Socket timeout"));
+        });
+    });
+});
+
+// fs: directory listing / watching / read / write for the filesystem
+// browser. Writes are deliberately narrowed (§2.13): only inside the
+// directory the file browser last listed (tracked here in main) or under
+// userData. The renderer used to write anywhere via raw fs; a save after
+// navigating away from the file's directory is now denied — recorded
+// narrowing, not a silent widening.
+let fsWatcher = null;
+let lastListedDir = null;
+ipc.handle("edex:fs:listDir", async (e, dirPath) => {
+    const resolved = requireAbsolutePath(dirPath, "listDir dirPath");
+    lastListedDir = resolved;
+    const entries = await fs.promises.readdir(resolved, { withFileTypes: true });
+    const out = [];
+    for (const entry of entries) {
+        const full = path.join(resolved, entry.name);
+        let lstat;
+        try {
+            lstat = await fs.promises.lstat(full);
+        } catch {
+            continue;
+        }
+        let targetIsDirectory = false;
+        if (entry.isSymbolicLink()) {
+            try {
+                targetIsDirectory = (await fs.promises.stat(full)).isDirectory();
+            } catch {
+                // Dangling symlink: keep lstat facts only.
+            }
+        }
+        out.push({
+            name: entry.name,
+            isDirectory: entry.isDirectory(),
+            isSymbolicLink: entry.isSymbolicLink(),
+            targetIsDirectory,
+            size: lstat.size,
+            mtimeMs: lstat.mtimeMs,
+        });
+    }
+    return out;
+});
+ipc.handle("edex:fs:watchDir", (e, dirPath) => {
+    const resolved = requireAbsolutePath(dirPath, "watchDir dirPath");
+    lastListedDir = resolved;
+    if (fsWatcher) {
+        try {
+            fsWatcher.close();
+        } catch {
+            // Already closed.
+        }
+        fsWatcher = null;
+    }
+    fsWatcher = fs.watch(resolved, (eventType, filename) => {
+        if (win && !win.isDestroyed()) win.webContents.send("edex:fs:changed", eventType, filename);
+    });
+    return true;
+});
+ipc.handle("edex:fs:unwatch", () => {
+    if (fsWatcher) {
+        try {
+            fsWatcher.close();
+        } catch {
+            // Already closed.
+        }
+        fsWatcher = null;
+    }
+    return true;
+});
+ipc.handle("edex:fs:exists", async (e, targetPath) => {
+    try {
+        await fs.promises.access(requireAbsolutePath(targetPath, "exists path"));
+        return true;
+    } catch {
+        return false;
+    }
+});
+ipc.handle("edex:fs:readFile", async (e, targetPath, encoding) => {
+    const resolved = requireAbsolutePath(targetPath, "readFile path");
+    // Encoding allowlist (§2.13); the editor is text-only today.
+    const enc = encoding === undefined ? "utf-8" : encoding;
+    if (enc !== "utf-8" && enc !== "ascii" && enc !== "latin1")
+        reject("readFile encoding must be utf-8, ascii or latin1");
+    return fs.promises.readFile(resolved, enc);
+});
+ipc.handle("edex:fs:writeFile", async (e, targetPath, content) => {
+    const resolved = requireAbsolutePath(targetPath, "writeFile path");
+    if (typeof content !== "string") reject("writeFile content must be a string");
+    const allowedRoots = [path.resolve(app.getPath("userData"))];
+    if (lastListedDir !== null) allowedRoots.push(lastListedDir);
+    if (!allowedRoots.some((root) => isPathWithin(resolved, root))) {
+        reject("writeFile denied: path is outside the last listed directory and userData");
+    }
+    await fs.promises.writeFile(resolved, content, "utf-8");
+    return true;
+});
+ipc.handle("edex:fs:getParentDir", (e, targetPath) =>
+    path.dirname(requireAbsolutePath(targetPath, "getParentDir path"))
+);
+ipc.handle("edex:fs:resolvePath", (e, base, ...parts) => {
+    requireAbsolutePath(base, "resolvePath base");
+    for (const part of parts) {
+        if (typeof part !== "string") reject("resolvePath parts must be strings");
+    }
+    return path.resolve(base, ...parts);
+});
+ipc.handle("edex:fs:lookupMime", (e, ext) => {
+    if (typeof ext !== "string") reject("lookupMime ext must be a string");
+    return mime.lookup(ext) || false;
+});
+ipc.handle("edex:fs:getMimeCharset", (e, type) => {
+    if (typeof type !== "string") reject("getMimeCharset type must be a string");
+    return mime.charset(type) || false;
+});
+
+// Terminal xterm theme colors, computed in main because `color` is CJS-only
+// (no browser build) and the renderer can no longer require() it. Faithful
+// port of the validation + colorify logic from classes/terminal.class.js
+// (see #483): string steps like "lighten(0.2)" are parsed into
+// {func, arg}; "mix" gets the theme color as first argument; anything
+// invalid (or no filter) falls back to grayscale + 0.3 mix with the theme
+// color. Returns the 16 xterm palette entries as hex strings. Never throws
+// on bad input: an unparseable themeColor falls back to white.
+const TERMINAL_BASE_COLORS = {
+    black: "#2e3436",
+    red: "#cc0000",
+    green: "#4e9a06",
+    yellow: "#c4a000",
+    blue: "#3465a4",
+    magenta: "#75507b",
+    cyan: "#06989a",
+    white: "#d3d7cf",
+    brightBlack: "#555753",
+    brightRed: "#ef2929",
+    brightGreen: "#8ae234",
+    brightYellow: "#fce94f",
+    brightBlue: "#729fcf",
+    brightMagenta: "#ad7fa8",
+    brightCyan: "#34e2e2",
+    brightWhite: "#eeeeec",
+};
+function computeTerminalColors(colorFilter, themeColor) {
+    if (typeof themeColor !== "string" || !/^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(themeColor)) {
+        reject("themeColor must be an rgb(r, g, b) string");
+    }
+    let doCustomFilter = false;
+    let steps = [];
+    if (Array.isArray(colorFilter) && colorFilter.length > 0) {
+        const parsed = colorFilter.slice();
+        doCustomFilter = parsed.every((step, i, a) => {
+            if (typeof step !== "string") return false;
+            const func = step.slice(0, step.indexOf("("));
+            switch (func) {
+                case "negate":
+                case "grayscale":
+                    a[i] = { func, arg: [] };
+                    return true;
+                case "lighten":
+                case "darken":
+                case "saturate":
+                case "desaturate":
+                case "whiten":
+                case "blacken":
+                case "fade":
+                case "opaquer":
+                case "rotate":
+                case "mix":
+                    break;
+                default:
+                    return false;
+            }
+            const arg = step.slice(step.indexOf("(") + 1, step.indexOf(")"));
+            if (typeof Number(arg) === "number") {
+                a[i] = { func, arg: [Number(arg)] };
+                return true;
+            }
+            return false;
+        });
+        steps = parsed;
+    }
+    let colorify;
+    if (doCustomFilter) {
+        colorify = (base, target) => {
+            let newColor = Color(base);
+            target = Color(target);
+            for (const step of steps) {
+                if (step.func === "mix") {
+                    newColor = newColor.mix(target, ...step.arg);
+                } else {
+                    newColor = newColor[step.func](...step.arg);
+                }
+            }
+            return newColor.hex();
+        };
+    } else {
+        colorify = (base, target) => Color(base).grayscale().mix(Color(target), 0.3).hex();
+    }
+    const out = {};
+    for (const [key, base] of Object.entries(TERMINAL_BASE_COLORS)) {
+        out[key] = colorify(base, themeColor);
+    }
+    return out;
+}
 
 var win, tty, extraTtys;
 const settingsFile = path.join(electron.app.getPath("userData"), "settings.json");
@@ -218,6 +908,7 @@ function createWindow(settings) {
         backgroundColor: "#000000",
         webPreferences: {
             devTools: true,
+            preload: path.join(__dirname, "preload.js"),
             enableRemoteModule: true,
             contextIsolation: false,
             // INTERIM (Phase 3): Electron 20 sandboxes renderers by
@@ -257,6 +948,16 @@ function createWindow(settings) {
     } else if (!require(lastWindowStateFile)["useFullscreen"]) {
         win.setFullScreen(false);
     }
+
+    // Forward window events the renderer listens to via window.edex
+    // (preload subscriptions): the 16:9 resize loop and the
+    // leave-full-screen handler. Registered here, next to the window.
+    win.on("resize", () => {
+        if (!win.webContents.isDestroyed()) win.webContents.send("edex:window:resize", win.getSize());
+    });
+    win.on("leave-full-screen", () => {
+        if (!win.webContents.isDestroyed()) win.webContents.send("edex:window:leave-full-screen");
+    });
 
     signale.watch("Waiting for frontend connection...");
 }
@@ -331,7 +1032,7 @@ app.whenReady().then(async () => {
         extraTtys[basePort + i] = null;
     }
 
-    ipc.on("ttyspawn", (e, arg) => {
+    ipc.handle("edex:terminal:spawn", async () => {
         let port = null;
         Object.keys(extraTtys).forEach((key) => {
             if (extraTtys[key] === null && port === null) {
@@ -342,7 +1043,7 @@ app.whenReady().then(async () => {
 
         if (port === null) {
             signale.error("TTY spawn denied (Reason: exceeded max TTYs number)");
-            e.sender.send("ttyspawn-reply", "ERROR: max number of ttys reached");
+            return { ok: false, error: "max number of ttys reached" };
         } else {
             signale.pending(`Creating new TTY process on port ${port}`);
             let term = new Terminal({
@@ -374,24 +1075,25 @@ app.whenReady().then(async () => {
             };
 
             extraTtys[port] = term;
-            e.sender.send("ttyspawn-reply", "SUCCESS: " + port);
+            return { ok: true, port: Number(port) };
         }
     });
 
-    // Backend support for theme and keyboard hotswitch
+    // Backend support for theme and keyboard hotswitch (bridge: settings
+    // namespace; the old ipc.on/send channels are gone with the flip).
     let themeOverride = null;
     let kbOverride = null;
-    ipc.on("getThemeOverride", (e, arg) => {
-        e.sender.send("getThemeOverride", themeOverride);
+    ipc.handle("edex:settings:getThemeOverride", () => themeOverride);
+    ipc.handle("edex:settings:getKbOverride", () => kbOverride);
+    ipc.handle("edex:settings:setThemeOverride", (e, name) => {
+        if (name !== null) requireName(name, "theme override name");
+        themeOverride = name;
+        return true;
     });
-    ipc.on("getKbOverride", (e, arg) => {
-        e.sender.send("getKbOverride", kbOverride);
-    });
-    ipc.on("setThemeOverride", (e, arg) => {
-        themeOverride = arg;
-    });
-    ipc.on("setKbOverride", (e, arg) => {
-        kbOverride = arg;
+    ipc.handle("edex:settings:setKbOverride", (e, name) => {
+        if (name !== null) requireName(name, "keyboard override name");
+        kbOverride = name;
+        return true;
     });
 });
 
