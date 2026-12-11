@@ -1,16 +1,19 @@
-const { normalizeWsMessage } = require("../lib/normalizeWsMessage");
-
 class Terminal {
     constructor(opts) {
         if (opts.role === "client") {
             if (!opts.parentId) throw "Missing options";
 
-            this.xTerm = require("xterm").Terminal;
-            const { AttachAddon } = require("xterm-addon-attach");
-            const { FitAddon } = require("xterm-addon-fit");
-            const { LigaturesAddon } = require("xterm-addon-ligatures");
-            const { WebglAddon } = require("xterm-addon-webgl");
-            this.Ipc = require("electron").ipcRenderer;
+            // UMD browser builds loaded via <script> in ui.html (Phase
+            // 5a): xterm sets window.Terminal directly; the addons set
+            // namespace objects (window.FitAddon.FitAddon, ...).
+            this.xTerm = window.Terminal;
+            const { AttachAddon } = window.AttachAddon;
+            const { FitAddon } = window.FitAddon;
+            const { WebglAddon } = window.WebglAddon;
+            // LigaturesAddon is NOT loaded (its UMD needs bare `global`
+            // plus fs/font-finder — it cannot run sandboxed); skip it
+            // with a warning when the global is absent.
+            const LigaturesAddon = window.LigaturesAddon;
 
             this.port = opts.port || 3000;
             this.cwd = "";
@@ -25,88 +28,14 @@ class Terminal {
                 while (rows.length < 3) {
                     rows = "0" + rows;
                 }
-                this.Ipc.send("terminal_channel-" + this.port, "Resize", cols, rows);
+                window.edex.terminal.send(this.port, "Resize", cols, rows);
             };
 
-            // Support for custom color filters on the terminal - see #483
-            let doCustomFilter = window.isTermFilterValidated ? true : false;
-
-            // Parse & validate color filter
-            if (
-                window.isTermFilterValidated !== true &&
-                typeof window.theme.terminal.colorFilter === "object" &&
-                window.theme.terminal.colorFilter.length > 0
-            ) {
-                doCustomFilter = window.theme.terminal.colorFilter.every((step, i, a) => {
-                    const func = step.slice(0, step.indexOf("("));
-
-                    switch (func) {
-                        case "negate":
-                        case "grayscale":
-                            a[i] = {
-                                func,
-                                arg: [],
-                            };
-                            return true;
-                        case "lighten":
-                        case "darken":
-                        case "saturate":
-                        case "desaturate":
-                        case "whiten":
-                        case "blacken":
-                        case "fade":
-                        case "opaquer":
-                        case "rotate":
-                        case "mix":
-                            break;
-                        default:
-                            return false;
-                    }
-
-                    const arg = step.slice(step.indexOf("(") + 1, step.indexOf(")"));
-
-                    if (typeof Number(arg) === "number") {
-                        a[i] = {
-                            func,
-                            arg: [Number(arg)],
-                        };
-                        window.isTermFilterValidated = true;
-                        return true;
-                    }
-
-                    return false;
-                });
-            }
-
-            const color = require("color");
-            let colorify;
-            if (doCustomFilter) {
-                colorify = (base, target) => {
-                    let newColor = color(base);
-                    target = color(target);
-
-                    for (let i = 0; i < window.theme.terminal.colorFilter.length; i++) {
-                        if (window.theme.terminal.colorFilter[i].func === "mix") {
-                            newColor = newColor[window.theme.terminal.colorFilter[i].func](
-                                target,
-                                ...window.theme.terminal.colorFilter[i].arg
-                            );
-                        } else {
-                            newColor = newColor[window.theme.terminal.colorFilter[i].func](
-                                ...window.theme.terminal.colorFilter[i].arg
-                            );
-                        }
-                    }
-
-                    return newColor.hex();
-                };
-            } else {
-                colorify = (base, target) => {
-                    return color(base).grayscale().mix(color(target), 0.3).hex();
-                };
-            }
-
-            const themeColor = `rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b})`;
+            // Terminal palette: computed in main (edex.terminal
+            // .computeColors, cached as window.termColors by _loadTheme)
+            // because `color` is CJS-only. If the cache is missing (theme
+            // load failed), fall back to the unfiltered base colors.
+            const termColors = window.termColors || {};
 
             this.term = new this.xTerm({
                 cols: 80,
@@ -128,30 +57,33 @@ class Terminal {
                     cursor: window.theme.terminal.cursor,
                     cursorAccent: window.theme.terminal.cursorAccent,
                     selection: window.theme.terminal.selection,
-                    black: window.theme.colors.black || colorify("#2e3436", themeColor),
-                    red: window.theme.colors.red || colorify("#cc0000", themeColor),
-                    green: window.theme.colors.green || colorify("#4e9a06", themeColor),
-                    yellow: window.theme.colors.yellow || colorify("#c4a000", themeColor),
-                    blue: window.theme.colors.blue || colorify("#3465a4", themeColor),
-                    magenta: window.theme.colors.magenta || colorify("#75507b", themeColor),
-                    cyan: window.theme.colors.cyan || colorify("#06989a", themeColor),
-                    white: window.theme.colors.white || colorify("#d3d7cf", themeColor),
-                    brightBlack: window.theme.colors.brightBlack || colorify("#555753", themeColor),
-                    brightRed: window.theme.colors.brightRed || colorify("#ef2929", themeColor),
-                    brightGreen: window.theme.colors.brightGreen || colorify("#8ae234", themeColor),
-                    brightYellow: window.theme.colors.brightYellow || colorify("#fce94f", themeColor),
-                    brightBlue: window.theme.colors.brightBlue || colorify("#729fcf", themeColor),
-                    brightMagenta: window.theme.colors.brightMagenta || colorify("#ad7fa8", themeColor),
-                    brightCyan: window.theme.colors.brightCyan || colorify("#34e2e2", themeColor),
-                    brightWhite: window.theme.colors.brightWhite || colorify("#eeeeec", themeColor),
+                    black: window.theme.colors.black || termColors.black || "#2e3436",
+                    red: window.theme.colors.red || termColors.red || "#cc0000",
+                    green: window.theme.colors.green || termColors.green || "#4e9a06",
+                    yellow: window.theme.colors.yellow || termColors.yellow || "#c4a000",
+                    blue: window.theme.colors.blue || termColors.blue || "#3465a4",
+                    magenta: window.theme.colors.magenta || termColors.magenta || "#75507b",
+                    cyan: window.theme.colors.cyan || termColors.cyan || "#06989a",
+                    white: window.theme.colors.white || termColors.white || "#d3d7cf",
+                    brightBlack: window.theme.colors.brightBlack || termColors.brightBlack || "#555753",
+                    brightRed: window.theme.colors.brightRed || termColors.brightRed || "#ef2929",
+                    brightGreen: window.theme.colors.brightGreen || termColors.brightGreen || "#8ae234",
+                    brightYellow: window.theme.colors.brightYellow || termColors.brightYellow || "#fce94f",
+                    brightBlue: window.theme.colors.brightBlue || termColors.brightBlue || "#729fcf",
+                    brightMagenta: window.theme.colors.brightMagenta || termColors.brightMagenta || "#ad7fa8",
+                    brightCyan: window.theme.colors.brightCyan || termColors.brightCyan || "#34e2e2",
+                    brightWhite: window.theme.colors.brightWhite || termColors.brightWhite || "#eeeeec",
                 },
             });
             const fitAddon = new FitAddon();
             this.term.loadAddon(fitAddon);
             this.term.open(document.getElementById(opts.parentId));
             this.term.loadAddon(new WebglAddon());
-            const ligaturesAddon = new LigaturesAddon();
-            this.term.loadAddon(ligaturesAddon);
+            if (typeof LigaturesAddon === "function") {
+                this.term.loadAddon(new LigaturesAddon());
+            } else {
+                console.warn("LigaturesAddon unavailable in the sandboxed renderer; ligatures disabled.");
+            }
             this.term.attachCustomKeyEventHandler((e) => {
                 window.keyboard.keydownHandler(e);
                 return true;
@@ -162,8 +94,8 @@ class Terminal {
                 .forEach((textarea) => textarea.setAttribute("readonly", "readonly"));
             this.term.focus();
 
-            this.Ipc.send("terminal_channel-" + this.port, "Renderer startup");
-            this.Ipc.on("terminal_channel-" + this.port, (e, ...args) => {
+            window.edex.terminal.send(this.port, "Renderer startup");
+            window.edex.terminal.onMessage(this.port, (...args) => {
                 switch (args[0]) {
                     case "New cwd":
                         this.cwd = args[1];
@@ -307,19 +239,23 @@ class Terminal {
             };
 
             this.clipboard = {
-                copy: () => {
+                copy: async () => {
                     if (!this.term.hasSelection()) return false;
-                    document.execCommand("copy");
+                    await window.edex.clipboard.writeText(this.term.getSelection());
                     this.term.clearSelection();
                     this.clipboard.didCopy = true;
                 },
-                paste: () => {
-                    this.write(require("electron").clipboard.readText());
+                paste: async () => {
+                    const text = await window.edex.clipboard.readText();
+                    if (text) this.write(text);
                     this.clipboard.didCopy = false;
                 },
                 didCopy: false,
             };
         } else if (opts.role === "server") {
+            // Main side only: normalizeWsMessage is a Node module (the
+            // client half of this file runs in the sandboxed renderer).
+            const { normalizeWsMessage } = require("../lib/normalizeWsMessage");
             this.Pty = require("node-pty");
             this.Websocket = require("ws").Server;
             this.Ipc = require("electron").ipcMain;
@@ -526,6 +462,11 @@ class Terminal {
     }
 }
 
-module.exports = {
-    Terminal,
-};
+// Guarded: the client half runs in the sandboxed renderer (no `module`
+// global); the server half is required by _boot.js in main, where the
+// export applies.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        Terminal,
+    };
+}
