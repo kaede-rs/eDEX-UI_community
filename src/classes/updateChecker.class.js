@@ -1,9 +1,9 @@
 class UpdateChecker {
     constructor() {
-        let https = require("https");
-        let electron = require("electron");
-        let remote = require("@electron/remote");
-        let current = remote.app.getVersion();
+        const https = require("https");
+        const electron = require("electron");
+        const remote = require("@electron/remote");
+        const current = remote.app.getVersion();
 
         this._failed = false;
         this._willfail = false;
@@ -38,14 +38,14 @@ class UpdateChecker {
             });
 
             res.on('end', () => {
-                let d = rawData;
+                const d = rawData;
                 if (this._failed === true) {
                     // Do nothing, it already failed
                 } else if (this._willfail) {
                     this._fail(d.toString());
                 } else {
                     try {
-                        let release = JSON.parse(d.toString());
+                        const release = JSON.parse(d.toString());
                         if (release.tag_name.slice(1) === current) {
                             electron.ipcRenderer.send("log", "info", "UpdateChecker: Running latest version.");
                         } else if (Number(release.tag_name.slice(1).replace(/\./g, "")) < Number(current.replace("-pre", "").replace(/\./g, ""))) {

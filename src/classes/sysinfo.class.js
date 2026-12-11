@@ -47,7 +47,7 @@ class Sysinfo {
         }, 3000);
     }
     updateDate() {
-        let time = new Date();
+        const time = new Date();
 
         document.querySelector("#mod_sysinfo > div:first-child > h1").innerHTML = time.getFullYear();
 
@@ -92,13 +92,13 @@ class Sysinfo {
         }
         document.querySelector("#mod_sysinfo > div:first-child > h2").innerHTML = month+" "+time.getDate();
 
-        let timeToNewDay = ((23 - time.getHours()) * 3600000) + ((59 - time.getMinutes()) * 60000);
+        const timeToNewDay = ((23 - time.getHours()) * 3600000) + ((59 - time.getMinutes()) * 60000);
         setTimeout(() => {
             this.updateDate();
         }, timeToNewDay);
     }
     updateUptime() {
-        let uptime = {
+        const uptime = {
             raw: Math.floor(require("os").uptime()),
             days: 0,
             hours: 0,
@@ -118,7 +118,7 @@ class Sysinfo {
     }
     updateBattery() {
         window.si.battery().then(bat => {
-            let indicator = document.querySelector("#mod_sysinfo > div:last-child > h2");
+            const indicator = document.querySelector("#mod_sysinfo > div:last-child > h2");
             if (bat.hasBattery) {
                 if (bat.isCharging) {
                     indicator.innerHTML = "CHARGE";

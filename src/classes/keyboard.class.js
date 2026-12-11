@@ -34,20 +34,20 @@ class Keyboard {
             Shift: []
         };
         window.shortcuts.forEach(scut => {
-            let cut = Object.assign({}, scut);
-            let mods = cut.trigger.split("+");
+            const cut = Object.assign({}, scut);
+            const mods = cut.trigger.split("+");
             cut.trigger = mods.pop();
 
-            let order = ["Ctrl", "Alt", "Shift"];
+            const order = ["Ctrl", "Alt", "Shift"];
             mods.sort((a, b) => {
                 return order.indexOf(a) - order.indexOf(b);
             });
 
-            let cat = mods.join("");
+            const cat = mods.join("");
             
             if (cut.type === "app" && cut.action === "TAB_X" && cut.trigger === "X") {
                 for (let i = 1; i <= 5; i++) {
-                    let ncut = Object.assign({}, cut);
+                    const ncut = Object.assign({}, cut);
                     ncut.trigger = `${i}`;
                     ncut.action = `TAB_${i}`;
                     this._shortcuts[cat].push(ncut);
@@ -62,7 +62,7 @@ class Keyboard {
             this.container.innerHTML += `<div class="keyboard_row" id="`+row+`"></div>`;
             layout[row].forEach(keyObj => {
 
-                let key = document.createElement("div");
+                const key = document.createElement("div");
                 key.setAttribute("class", "keyboard_key");
 
                 if (keyObj.cmd === " ") {
@@ -81,7 +81,7 @@ class Keyboard {
 
                 // Icon support, overrides previously defined innerHTML
                 // Arrow and other icons
-                let icon = null;
+                let icon;
                 if (keyObj.name.startsWith("ESCAPED|-- ICON: ")) {
                     keyObj.name = keyObj.name.substr(17);
                     switch(keyObj.name) {
@@ -120,7 +120,7 @@ class Keyboard {
         this.container.childNodes.forEach(row => {
             row.childNodes.forEach(key => {
 
-                let enterElements = document.querySelectorAll(".keyboard_enter");
+                const enterElements = document.querySelectorAll(".keyboard_enter");
 
                 if (key.attributes["class"].value.endsWith("keyboard_enter")) {
                     // The enter key is divided in two dom elements, so we bind their animations here
@@ -139,7 +139,7 @@ class Keyboard {
 
                         // Keep focus on the terminal
                         if (window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
-                        if (this.container.dataset.passwordMode == "false")
+                        if (this.container.dataset.passwordMode === "false")
                             window.audioManager.granted.play();
                         e.preventDefault();
                     };
@@ -159,7 +159,7 @@ class Keyboard {
                 } else {
                     key.onmousedown = e => {
                         if (/^ESCAPED\|-- (CTRL|SHIFT|ALT){1}.*/.test(key.dataset.cmd)) {
-                            let cmd = key.dataset.cmd.substr(11);
+                            const cmd = key.dataset.cmd.substr(11);
                             if (cmd.startsWith("CTRL")) {
                                 this.container.dataset.isCtrlOn = "true";
                             }
@@ -180,13 +180,13 @@ class Keyboard {
 
                         // Keep focus on the terminal
                         if (window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
-                        if(this.container.dataset.passwordMode == "false")
+                        if (this.container.dataset.passwordMode === "false")
                             window.audioManager.stdin.play();
                         e.preventDefault();
                     };
                     key.onmouseup = e => {
                         if (/^ESCAPED\|-- (CTRL|SHIFT|ALT){1}.*/.test(key.dataset.cmd)) {
-                            let cmd = key.dataset.cmd.substr(11);
+                            const cmd = key.dataset.cmd.substr(11);
                             if (cmd.startsWith("CTRL")) {
                                 this.container.dataset.isCtrlOn = "false";
                             }
@@ -234,7 +234,7 @@ class Keyboard {
                 }
             }
         });
-        let dropKeyTouchHandler = e => {
+        const dropKeyTouchHandler = e => {
             e.preventDefault();
             for (let i = 0; i < e.changedTouches.length; i++) {
                 let key = e.changedTouches[i].target.parentElement;
@@ -255,7 +255,7 @@ class Keyboard {
         this.container.addEventListener("touchcancel", dropKeyTouchHandler);
 
         // Bind actual keyboard actions to on-screen animations (for use without a touchscreen)
-        let findKey = e => {
+        const findKey = e => {
             // Fix incorrect querySelector error
             let physkey;
             (e.key === "\"") ? physkey = `\\"` : physkey = e.key;
@@ -300,7 +300,7 @@ class Keyboard {
             if (e.code === "CapsLock" && this.container.dataset.isCapsLckOn !== "true") this.container.dataset.isCapsLckOn = true;
             if (e.code === "CapsLock" && this.container.dataset.isCapsLckOn === "true") this.container.dataset.isCapsLckOn = false;
 
-            let key = findKey(e);
+            const key = findKey(e);
             if (key === null) return;
             if (key.length) {
                 key.forEach(enterElement => {
@@ -312,7 +312,7 @@ class Keyboard {
 
             // See #516
             if (e.repeat === false || (e.repeat === true && !e.code.startsWith('Shift') && !e.code.startsWith('Alt') && !e.code.startsWith('Control') && !e.code.startsWith('Caps'))) {
-                if(this.container.dataset.passwordMode == "false")
+                if (this.container.dataset.passwordMode === "false")
                     window.audioManager.stdin.play();
             }
         };
@@ -328,7 +328,7 @@ class Keyboard {
             if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.container.dataset.isShiftOn = false;
             if (e.code === "AltLeft" || e.code === "AltRight") this.container.dataset.isAltOn = false;
 
-            let key = findKey(e);
+            const key = findKey(e);
             if (key === null) return;
             if (key.length) {
                 key.forEach(enterElement => {
@@ -346,7 +346,7 @@ class Keyboard {
                 }, 100);
             }
 
-            if(this.container.dataset.passwordMode == "false" && e.key === "Enter")
+            if (this.container.dataset.passwordMode === "false" && e.key === "Enter")
                 window.audioManager.granted.play();
         };
 
@@ -372,7 +372,7 @@ class Keyboard {
             this._shortcuts[shortcutsCat].forEach(cut => {
                 if (!cut.enabled) return;
         
-                let trig = cut.trigger.toLowerCase()
+                const trig = cut.trigger.toLowerCase()
                                     .replace("plus", "+")
                                     .replace("space", " ")
                                     .replace("tab", "\t")
@@ -386,7 +386,7 @@ class Keyboard {
                     window.useAppShortcut(cut.action);
                     shortcutsTriggered = true;
                 } else if (cut.type === "shell") {
-                    let fn = (cut.linebreak) ? writelr : write;
+                    const fn = cut.linebreak ? "writelr" : "write";
                     window.term[window.currentTerm][fn](cut.action);
                 } else {
                     console.warn(`${cut.trigger} has unknown type`);

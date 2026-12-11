@@ -19,11 +19,11 @@ class Conninfo {
         this._pb = require("pretty-bytes");
 
         // Init Smoothie
-        let TimeSeries = require("smoothie").TimeSeries;
-        let SmoothieChart = require("smoothie").SmoothieChart;
+        const TimeSeries = require("smoothie").TimeSeries;
+        const SmoothieChart = require("smoothie").SmoothieChart;
 
         // Set chart options
-        let chartOptions = [{
+        const chartOptions = [{
             limitFPS: 40,
             responsive: true,
             millisPerPixel: 70,
@@ -62,7 +62,7 @@ class Conninfo {
         }, 1000);
     }
     updateInfo() {
-        let time = new Date().getTime();
+        const time = new Date().getTime();
 
         if (window.mods.netstat.offline || window.mods.netstat.iface === null) {
             this.series[0].append(time, 0);
@@ -73,8 +73,8 @@ class Conninfo {
             document.querySelector("div#mod_conninfo").setAttribute("class", "");
             window.si.networkStats(window.mods.netstat.iface).then(data => {
 
-                let max0 = this.series[0].maxValue;
-                let max1 = -this.series[1].minValue;
+                const max0 = this.series[0].maxValue;
+                const max1 = -this.series[1].minValue;
                 if (max0 > max1) {
                     this.series[1].minValue = -max0;
                 } else if (max1 > max0) {

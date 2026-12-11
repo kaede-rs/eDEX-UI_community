@@ -4,7 +4,7 @@ window.eval = global.eval = function () {
 };
 // Security helper :)
 window._escapeHtml = text => {
-    let map = {
+    const map = {
         '&': '&amp;',
         '<': '&lt;',
         '>': '&gt;',
@@ -93,9 +93,9 @@ window._loadTheme = theme => {
     }
 
     // Load fonts
-    let mainFont = new FontFace(theme.cssvars.font_main, `url("${path.join(fontsDir, theme.cssvars.font_main.toLowerCase().replace(/ /g, '_')+'.woff2').replace(/\\/g, '/')}")`);
-    let lightFont = new FontFace(theme.cssvars.font_main_light, `url("${path.join(fontsDir, theme.cssvars.font_main_light.toLowerCase().replace(/ /g, '_')+'.woff2').replace(/\\/g, '/')}")`);
-    let termFont = new FontFace(theme.terminal.fontFamily, `url("${path.join(fontsDir, theme.terminal.fontFamily.toLowerCase().replace(/ /g, '_')+'.woff2').replace(/\\/g, '/')}")`);
+    const mainFont = new FontFace(theme.cssvars.font_main, `url("${path.join(fontsDir, theme.cssvars.font_main.toLowerCase().replace(/ /g, '_')+'.woff2').replace(/\\/g, '/')}")`);
+    const lightFont = new FontFace(theme.cssvars.font_main_light, `url("${path.join(fontsDir, theme.cssvars.font_main_light.toLowerCase().replace(/ /g, '_')+'.woff2').replace(/\\/g, '/')}")`);
+    const termFont = new FontFace(theme.terminal.fontFamily, `url("${path.join(fontsDir, theme.terminal.fontFamily.toLowerCase().replace(/ /g, '_')+'.woff2').replace(/\\/g, '/')}")`);
 
     document.fonts.add(mainFont);
     document.fonts.load("12px "+theme.cssvars.font_main);
@@ -142,7 +142,7 @@ window._loadTheme = theme => {
 function initGraphicalErrorHandling() {
     window.edexErrorsModals = [];
     window.onerror = (msg, path, line, col, error) => {
-        let errorModal = new Modal({
+        const errorModal = new Modal({
             type: "error",
             title: error,
             message: `${msg}<br/>        at ${path}  ${line}:${col}`
@@ -183,10 +183,10 @@ function initSystemInformationProxy() {
         set: () => {throw new Error("Cannot set a property on the sysinfo proxy")},
         get: (target, prop, receiver) => {
             return function(...args) {
-                let callback = (typeof args[args.length - 1] === "function") ? true : false;
+                const callback = (typeof args[args.length - 1] === "function") ? true : false;
 
                 return new Promise((resolve, reject) => {
-                    let id = nanoid();
+                    const id = nanoid();
                     ipc.once("systeminformation-reply-"+id, (e, res) => {
                         if (callback) {
                             args[args.length - 1](res);
@@ -219,8 +219,8 @@ if (window.settings.nointro || window.settings.nointroOverride) {
 
 // Startup boot log
 function displayLine() {
-    let bootScreen = document.getElementById("boot_screen");
-    let log = fs.readFileSync(path.join(__dirname, "assets", "misc", "boot_log.txt")).toString().split('\n');
+    const bootScreen = document.getElementById("boot_screen");
+    const log = fs.readFileSync(path.join(__dirname, "assets", "misc", "boot_log.txt")).toString().split('\n');
 
     function isArchUser() {
         return require("os").platform() === "linux"
@@ -244,6 +244,7 @@ function displayLine() {
     switch(true) {
         case i === 2:
             bootScreen.innerHTML += `eDEX-UI Kernel version ${electron.remote.app.getVersion()} boot at ${Date().toString()}; root:xnu-1699.22.73~1/RELEASE_X86_64`;
+            // falls through
         case i === 4:
             setTimeout(displayLine, 500);
             break;
@@ -289,7 +290,7 @@ async function displayTitleScreen() {
     document.body.setAttribute("class", "");
     bootScreen.setAttribute("class", "center");
     bootScreen.innerHTML = "<h1>eDEX-UI</h1>";
-    let title = document.querySelector("section > h1");
+    const title = document.querySelector("section > h1");
 
     await _delay(200);
 
@@ -335,7 +336,7 @@ async function getDisplayName() {
 
     try {
         user = await require("username")();
-    } catch (e) {}
+    } catch (e) { /* Best-effort: keep going without a username. */ }
 
     return user;
 }
@@ -382,7 +383,7 @@ async function initUI() {
 
     await _delay(270);
 
-    let greeter = document.getElementById("main_shell_greeting");
+    const greeter = document.getElementById("main_shell_greeting");
 
     getDisplayName().then(user => {
         if (user) {
@@ -436,9 +437,9 @@ async function initUI() {
         e.setAttribute("class", "mod_column activated");
     });
     let i = 0;
-    let left = document.querySelectorAll("#mod_column_left > div");
-    let right = document.querySelectorAll("#mod_column_right > div");
-    let x = setInterval(() => {
+    const left = document.querySelectorAll("#mod_column_left > div");
+    const right = document.querySelectorAll("#mod_column_right > div");
+    const x = setInterval(() => {
         if (!left[i] && !right[i]) {
             clearInterval(x);
         } else {
@@ -456,7 +457,7 @@ async function initUI() {
     await _delay(100);
 
     // Initialize the terminal
-    let shellContainer = document.getElementById("main_shell");
+    const shellContainer = document.getElementById("main_shell");
     shellContainer.innerHTML += `
         <ul id="main_shell_tabs">
             <li id="shell_tab0" onclick="window.focusShellTab(0);" class="active"><p>MAIN SHELL</p></li>
@@ -487,7 +488,7 @@ async function initUI() {
     window.onmouseup = e => {
         if (window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
     };
-    window.term[0].term.writeln("\033[1m"+`Welcome to eDEX-UI v${electron.remote.app.getVersion()} - Electron v${process.versions.electron}`+"\033[0m");
+    window.term[0].term.writeln("\x1b[1m"+`Welcome to eDEX-UI v${electron.remote.app.getVersion()} - Electron v${process.versions.electron}`+"\x1b[0m");
 
     await _delay(100);
 
@@ -555,7 +556,7 @@ window.focusShellTab = number => {
             if (r.startsWith("ERROR")) {
                 document.getElementById("shell_tab"+number).innerHTML = "<p>ERROR</p>";
             } else if (r.startsWith("SUCCESS")) {
-                let port = Number(r.substr(9));
+                const port = Number(r.substr(9));
 
                 window.term[number] = new Terminal({
                     role: "client",
@@ -606,7 +607,7 @@ window.openSettings = async () => {
     for (let i = 0; i < electron.remote.screen.getAllDisplays().length; i++) {
         if (i !== window.settings.monitor) monitors += `<option>${i}</option>`;
     }
-    let nets = await window.si.networkInterfaces();
+    const nets = await window.si.networkInterfaces();
     nets.forEach(net => {
         if (net.iface !== window.mods.netstat.iface) ifaces += `<option>${net.iface}</option>`;
     });
@@ -860,7 +861,7 @@ window.writeSettingsFile = () => {
 };
 
 window.toggleFullScreen = () => {
-    let useFullscreen = (electronWin.isFullScreen() ? false : true);
+    const useFullscreen = (electronWin.isFullScreen() ? false : true);
     electronWin.setFullScreen(useFullscreen);
 
     //Update settings
@@ -891,7 +892,7 @@ window.openShortcutsHelp = () => {
 
     let appList = "";
     window.shortcuts.filter(e => e.type === "app").forEach(cut => {
-        let action = (cut.action.startsWith("TAB_")) ? "TAB_X" : cut.action;
+        const action = (cut.action.startsWith("TAB_")) ? "TAB_X" : cut.action;
 
         appList += `<tr>
                         <td>${(cut.enabled) ? 'YES' : 'NO'}</td>
@@ -951,8 +952,8 @@ window.openShortcutsHelp = () => {
         window.term[window.currentTerm].term.focus();
     });
 
-    let wrap1 = document.getElementById('shortcutsHelpAccordeon1');
-    let wrap2 = document.getElementById('shortcutsHelpAccordeon2');
+    const wrap1 = document.getElementById('shortcutsHelpAccordeon1');
+    const wrap2 = document.getElementById('shortcutsHelpAccordeon2');
 
     wrap1.addEventListener('toggle', e => {
         wrap2.open = !wrap1.open;
@@ -984,8 +985,8 @@ window.useAppShortcut = action => {
                     window.focusShellTab(0);
                 }
             return true;
-        case "PREVIOUS_TAB":
-                let i = window.currentTerm || 4;
+        case "PREVIOUS_TAB": {
+                const i = window.currentTerm || 4;
                 if (window.term[i] && i !== window.currentTerm) {
                     window.focusShellTab(i);
                 } else if (window.term[i-1]) {
@@ -998,6 +999,7 @@ window.useAppShortcut = action => {
                     window.focusShellTab(i-4);
                 }
             return true;
+        }
         case "TAB_1":
             window.focusShellTab(0);
             return true;
@@ -1054,8 +1056,8 @@ window.registerKeyboardShortcuts = () => {
         if (cut.type === "app") {
             if (cut.action === "TAB_X") {
                 for (let i = 1; i <= 5; i++) {
-                    let trigger = cut.trigger.replace("X", i);
-                    let dfn = () => { window.useAppShortcut(`TAB_${i}`) };
+                    const trigger = cut.trigger.replace("X", i);
+                    const dfn = () => { window.useAppShortcut(`TAB_${i}`) };
                     globalShortcut.register(trigger, dfn);
                 }
             } else {
@@ -1065,7 +1067,7 @@ window.registerKeyboardShortcuts = () => {
             }
         } else if (cut.type === "shell") {
             globalShortcut.register(cut.trigger, () => {
-                let fn = (cut.linebreak) ? "writelr" : "write";
+                const fn = (cut.linebreak) ? "writelr" : "write";
                 window.term[window.currentTerm][fn](cut.action);
             });
         } else {
@@ -1124,12 +1126,12 @@ window.onresize = () => {
 
 // See #413
 window.resizeTimeout = null;
-let electronWin = electron.remote.getCurrentWindow();
+const electronWin = electron.remote.getCurrentWindow();
 electronWin.on("resize", () => {
     if (settings.keepGeometry === false) return;
     clearTimeout(window.resizeTimeout);
     window.resizeTimeout = setTimeout(() => {
-        let win = electron.remote.getCurrentWindow();
+        const win = electron.remote.getCurrentWindow();
         if (win.isFullScreen()) return false;
         if (win.isMaximized()) {
             win.unmaximize();
@@ -1137,7 +1139,7 @@ electronWin.on("resize", () => {
             return false;
         }
 
-        let size = win.getSize();
+        const size = win.getSize();
 
         if (size[0] >= size[1]) {
             win.setSize(size[0], parseInt(size[0] * 9 / 16));

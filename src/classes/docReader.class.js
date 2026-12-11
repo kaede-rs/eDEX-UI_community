@@ -29,7 +29,7 @@ class DocReader {
                     renderTask.promise.then(function () {
                         pageRendering = false;
                         if (pageNumPending !== null) {
-                            renderPage(pageNumPending);
+                            this.renderPage(pageNumPending);
                             pageNumPending = null;
                         }
                     });

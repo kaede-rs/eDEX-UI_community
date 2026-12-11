@@ -7,7 +7,7 @@ class FilesystemDisplay {
         this.cwd = [];
         this.cwd_path = null;
         this.iconcolor = `rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b})`;
-        this._formatBytes = (a,b) => {if(0==a)return"0 Bytes";var c=1024,d=b||2,e=["Bytes","KB","MB","GB","TB","PB","EB","ZB","YB"],f=Math.floor(Math.log(a)/Math.log(c));return parseFloat((a/Math.pow(c,f)).toFixed(d))+" "+e[f]};
+        this._formatBytes = (a,b) => {if(0===a)return"0 Bytes";var c=1024,d=b||2,e=["Bytes","KB","MB","GB","TB","PB","EB","ZB","YB"],f=Math.floor(Math.log(a)/Math.log(c));return parseFloat((a/Math.pow(c,f)).toFixed(d))+" "+e[f]};
         this.fileIconsMatcher = require("./assets/misc/file-icons-match.js");
         this.icons = require("./assets/icons/file-icons.json");
         this.edexIcons = {
@@ -96,7 +96,7 @@ class FilesystemDisplay {
             // Don't follow tabs when running in detached mode, see #432
             if (this._noTracking) return false;
 
-            let num = window.currentTerm;
+            const num = window.currentTerm;
 
             window.term[num].oncwdchange = cwd => {
                 // See #501
@@ -124,7 +124,7 @@ class FilesystemDisplay {
                 this._fsWatcher.close();
             }
             this._fsWatcher = fs.watch(dir, (eventType, filename) => {
-                if (eventType != "change") { // #758 - Don't refresh file view if only file contents have changed.
+                if (eventType !== "change") { // #758 - Don't refresh file view if only file contents have changed.
                     this._runNextTick = true;
                 }
             });
@@ -162,8 +162,8 @@ class FilesystemDisplay {
             }
 
             if (process.platform === "win32" && dir.endsWith(":")) dir = dir+"\\";
-            let tcwd = dir;
-            let content = await this._asyncFSwrapper.readdir(tcwd).catch(err => {
+            const tcwd = dir;
+            const content = await this._asyncFSwrapper.readdir(tcwd).catch(err => {
                 console.warn(err);
                 if (this._noTracking === true && this.dirpath) { // #262
                     this.setFailedState();
@@ -183,13 +183,13 @@ class FilesystemDisplay {
                 if (content.length === 0) resolve();
 
                 content.forEach(async (file, i) => {
-                    let fstat = await this._asyncFSwrapper.lstat(path.join(tcwd, file)).catch(e => {
+                    const fstat = await this._asyncFSwrapper.lstat(path.join(tcwd, file)).catch(e => {
                         if (!e.message.includes("EPERM") && !e.message.includes("EBUSY")) {
                             reject();
                         }
                     });
 
-                    let e = {
+                    const e = {
                         name: window._escapeHtml(file),
                         path: path.resolve(tcwd, file),
                         type: "other",
@@ -236,7 +236,7 @@ class FilesystemDisplay {
 
             if (this.failed) return false;
 
-            let ordering = {
+            const ordering = {
                 dir: 0,
                 symlink: 1,
                 file: 2,
@@ -267,8 +267,8 @@ class FilesystemDisplay {
         this.readDevices = async () => {
             if (this.failed === true) return false;
 
-            let blocks = await window.si.blockDevices();
-            let devices = [];
+            const blocks = await window.si.blockDevices();
+            const devices = [];
             blocks.forEach(block => {
                 if (fs.existsSync(block.mount)) {
                     let type = (block.type === "rom") ? "rom" : "disk";
@@ -289,7 +289,7 @@ class FilesystemDisplay {
 
         this.render = async (originBlockList, isDiskView) => {
             // Work on a clone of the blocklist to avoid altering fsDisp.cwd
-            let blockList = JSON.parse(JSON.stringify(originBlockList));
+            const blockList = JSON.parse(JSON.stringify(originBlockList));
 
             if (this.failed === true) return false;
 
@@ -306,7 +306,7 @@ class FilesystemDisplay {
 
             let filesDOM = ``;
             blockList.forEach((e, blockIndex) => {
-                let hidden = e.hidden ? " hidden" : "";
+                const hidden = e.hidden ? " hidden" : "";
 
                 let cmdPrefix = `if (window.keyboard.container.dataset.isCtrlOn == "true") {
                                 electron.shell.openPath(fsDisp.cwd[${blockIndex}].path);
@@ -379,7 +379,7 @@ class FilesystemDisplay {
                     cmd = `window.openShortcutsHelp()`;
                 }
 
-                let icon = "";
+                let icon;
                 let type = "";
                 switch(e.type) {
                     case "showDisks":
@@ -428,8 +428,8 @@ class FilesystemDisplay {
                         icon = this.edexIcons.kblayoutsDir;
                         type = "eDEX-UI keyboards folder";
                         break;
-                    default:
-                        let iconName = this.fileIconsMatcher(e.name);
+                    default: {
+                        const iconName = this.fileIconsMatcher(e.name);
                         icon = this.icons[iconName];
                         if (typeof icon === "undefined") {
                             if (e.type === "file") icon = this.icons.file;
@@ -444,6 +444,7 @@ class FilesystemDisplay {
                             type = "special folder";
                         }
                         break;
+                    }
                 }
 
                 if (type === "") type = e.type;
@@ -487,7 +488,7 @@ class FilesystemDisplay {
             // Render animation
             let id = 0;
             while (this.filesContainer.childNodes[id]) {
-                let e = this.filesContainer.childNodes[id];
+                const e = this.filesContainer.childNodes[id];
                 e.setAttribute("class", e.className.replace(" animationWait", ""));
 
                 if (window.settings.hideDotfiles !== true || e.className.indexOf("hidden") === -1) {
@@ -520,15 +521,15 @@ class FilesystemDisplay {
         this.renderDiskUsage = async fsBlock => {
             if (document.getElementById("fs_space_bar").getAttribute("onclick") !== "" || fsBlock === null) return;
 
-            let splitter = (process.platform === "win32") ? "\\" : "/";
-            let displayMount = (fsBlock.mount.length < 18) ? fsBlock.mount : "..."+splitter+fsBlock.mount.split(splitter).pop();
+            const splitter = (process.platform === "win32") ? "\\" : "/";
+            const displayMount = (fsBlock.mount.length < 18) ? fsBlock.mount : "..."+splitter+fsBlock.mount.split(splitter).pop();
 
             // See #226
             if (!isNaN(fsBlock.use)) {
                 this.space_bar.text.innerHTML = `Mount <strong>${displayMount}</strong> used <strong>${Math.round(fsBlock.use)}%</strong>`;
                 this.space_bar.bar.value = Math.round(fsBlock.use);
             } else if (!isNaN((fsBlock.size / fsBlock.used) * 100)) {
-                let usage = Math.round((fsBlock.size / fsBlock.used) * 100);
+                const usage = Math.round((fsBlock.size / fsBlock.used) * 100);
 
                 this.space_bar.text.innerHTML = `Mount <strong>${displayMount}</strong> used <strong>${usage}%</strong>`;
                 this.space_bar.bar.value = usage;
@@ -554,14 +555,14 @@ class FilesystemDisplay {
                 name = block.name;
             }
 
-            let mime = require("mime-types");
+            const mime = require("mime-types");
 
             block.path = block.path.replace(/\\/g, "/");
 
-            let filetype = mime.lookup(name.split(".")[name.split(".").length - 1]);
+            const filetype = mime.lookup(name.split(".")[name.split(".").length - 1]);
             switch (filetype) {
-                case "application/pdf":
-                    let html = `<div>
+                case "application/pdf": {
+                    const html = `<div>
                         <div class="pdf_options">
                             <button class="zoom_in">
                                 <svg viewBox="0 0 ${this.icons["zoom-in"].width} ${this.icons["zoom-in"].height}" fill="${this.iconcolor}">
@@ -603,6 +604,7 @@ class FilesystemDisplay {
                         }
                     );
                     break;
+                }
                 default:
                     if (mime.charset(filetype) === "UTF-8") {
                         fs.readFile(block.path, 'utf-8', (err, data) => {

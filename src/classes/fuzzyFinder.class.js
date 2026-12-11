@@ -1,3 +1,5 @@
+const path = require("path");
+
 class FuzzyFinder {
     constructor() {
         if (document.getElementById("fuzzyFinder") || document.getElementById("settingsEditor")) {
@@ -77,9 +79,9 @@ class FuzzyFinder {
     }
 
     search(text) {
-           let files = window.fsDisp.cwd;
+           const files = window.fsDisp.cwd;
            let i = 0;
-           let results = files.filter(file => {
+           const results = files.filter(file => {
                if (i >= 5 || file.type === "showDisks" || file.type === "up") {
                     return false;
                 } else if (file.name.toLowerCase().includes(text.toLowerCase())) {
@@ -117,13 +119,13 @@ class FuzzyFinder {
         this.results.innerHTML = html;
       }
       submit() {
-         let file = document.querySelector("li.fuzzyFinderMatchSelected").innerText;
+         const file = document.querySelector("li.fuzzyFinderMatchSelected").innerText;
          if (file === "No results" || file.length <= 0) {
              this.disp.close();
              return;
         }
         
-        let filePath = path.resolve(window.fsDisp.dirpath, file);
+        const filePath = path.resolve(window.fsDisp.dirpath, file);
         
           window.term[window.currentTerm].write(`'${filePath}'`);
           this.disp.close();

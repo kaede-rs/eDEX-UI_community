@@ -41,8 +41,8 @@ class MediaPlayer {
         this.setFullscreenData = (state) => {
             if (fullscreen === null) { return; }
             mediaContainer.setAttribute("data-fullscreen", !!state);
-            fullscreen.setAttribute("data-state", !!state ? "cancel-fullscreen" : "go-fullscreen");
-            const buttonIcon = !!state ? "fullscreen-exit" : "fullscreen";
+            fullscreen.setAttribute("data-state", state ? "cancel-fullscreen" : "go-fullscreen");
+            const buttonIcon = state ? "fullscreen-exit" : "fullscreen";
             fullscreen.innerHTML = `
                 <svg viewBox="0 0 ${icons[buttonIcon].width} ${icons[buttonIcon].height}" fill="${iconcolor}">
                     ${icons[buttonIcon].svg}
@@ -117,7 +117,7 @@ class MediaPlayer {
         };
 
         this.updateVolumeIcon = (vol) => {
-            let icon = (vol > 0) ? "volume" : "mute";
+            const icon = (vol > 0) ? "volume" : "mute";
             volumeIcon.innerHTML = `<svg viewBox="0 0 ${icons[icon].width} ${icons[icon].height}" fill="${iconcolor}">
                                         ${icons[icon].svg}
                                     </svg>`;
@@ -142,7 +142,7 @@ class MediaPlayer {
         volumeIcon.addEventListener("click", () => {
             media.muted = !media.muted;
             if (media.muted) {
-                let icon = "mute";
+                const icon = "mute";
                 volumeIcon.innerHTML = `<svg viewBox="0 0 ${icons[icon].width} ${icons[icon].height}" fill="${iconcolor}">
                                         ${icons[icon].svg}
                                     </svg>`;

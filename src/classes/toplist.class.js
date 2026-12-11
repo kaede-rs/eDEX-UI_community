@@ -28,7 +28,7 @@ class Toplist {
                 data.list = data.list.sort((a, b) => {
                     return (a.pid-b.pid);
                 }).filter((e, index, a) => {
-                    let i = a.findIndex(x => x.name === e.name);
+                    const i = a.findIndex(x => x.name === e.name);
                     if (i !== -1 && i !== index) {
                         a[i].cpu = a[i].cpu+e.cpu;
                         a[i].mem = a[i].mem+e.mem;
@@ -38,7 +38,7 @@ class Toplist {
                 });
             }
 
-            let list = data.list.sort((a, b) => {
+            const list = data.list.sort((a, b) => {
                 return ((b.cpu-a.cpu)*100 + b.mem-a.mem);
             }).splice(0, 5);
 
@@ -46,7 +46,7 @@ class Toplist {
                 el.remove();
             });
             list.forEach(proc => {
-                let el = document.createElement("tr");
+                const el = document.createElement("tr");
                 el.innerHTML = `<td>${proc.pid}</td>
                                 <td><strong>${proc.name}</strong></td>
                                 <td>${Math.round(proc.cpu*10)/10}%</td>
@@ -81,18 +81,18 @@ class Toplist {
 
         function formatRuntime(ms){
             const msInDay = 24 * 60 * 60 * 1000;
-            let days = Math.floor(ms / msInDay);
+            const days = Math.floor(ms / msInDay);
             let remainingMS = ms % msInDay;
 
             const msInHour = 60 * 60 * 1000;
-            let hours = Math.floor(remainingMS / msInHour);
+            const hours = Math.floor(remainingMS / msInHour);
             remainingMS = ms % msInHour;
 
-            let msInMin = 60 * 1000;
-            let minutes = Math.floor(remainingMS / msInMin);
+            const msInMin = 60 * 1000;
+            const minutes = Math.floor(remainingMS / msInMin);
             remainingMS = ms % msInMin;
 
-            let seconds = Math.floor(remainingMS / 1000);
+            const seconds = Math.floor(remainingMS / 1000);
 
             return `${days < 10 ? "0" : ""}${days}:${hours < 10 ? "0" : ""}${hours}:${minutes < 10 ? "0" : ""}${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
         }
@@ -105,7 +105,7 @@ class Toplist {
                     data.list = data.list.sort((a, b) => {
                         return (a.pid - b.pid);
                     }).filter((e, index, a) => {
-                        let i = a.findIndex(x => x.name === e.name);
+                        const i = a.findIndex(x => x.name === e.name);
                         if (i !== -1 && i !== index) {
                             a[i].cpu = a[i].cpu + e.cpu;
                             a[i].mem = a[i].mem + e.mem;
@@ -120,7 +120,7 @@ class Toplist {
                 });
 
                 currentlyUpdating = false;
-                let list = data.list.sort((a, b) => {
+                const list = data.list.sort((a, b) => {
                     switch (sortKey) {
                         case "PID":
                             if (ascending) return a.pid - b.pid;
@@ -176,7 +176,7 @@ class Toplist {
                     });
 
                     list.forEach(proc => {
-                        let el = document.createElement("tr");
+                        const el = document.createElement("tr");
                         el.innerHTML = `<td class="pid">${proc.pid}</td>
                             <td class="name">${proc.name}</td>
                             <td class="user">${proc.user}</td>
@@ -197,7 +197,7 @@ class Toplist {
                 type: "custom",
                 title: "Active Processes",
                 html: `
-<table id=\"processContainer\">
+<table id="processContainer">
     <thead>
         <tr>
             <td class="pid header">PID</td>
@@ -210,7 +210,7 @@ class Toplist {
             <td class="runtime header">Runtime</td>
         </tr>
     </thead>
-    <tbody id=\"processList\">
+    <tbody id="processList">
     </tbody>
   </table>`,
             },
@@ -220,11 +220,11 @@ class Toplist {
             }
         );
 
-        let headers = document.getElementsByClassName("header");
-        for (let header of headers){
-            let title = header.textContent;
+        const headers = document.getElementsByClassName("header");
+        for (const header of headers){
+            const title = header.textContent;
             header.addEventListener("click", () => {
-                for (let header of headers) {
+                for (const header of headers) {
                     header.textContent = header.textContent.replace('\u25B2', "").replace('\u25BC', "");
                 }
                 setSortKey(title);

@@ -15,7 +15,7 @@ if (cluster.isMaster) {
         exec: require("path").join(__dirname, "_multithread.js")
     });
 
-    let workers = [];
+    const workers = [];
     cluster.on("fork", worker => {
         workers.push(worker.id);
     });

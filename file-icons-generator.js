@@ -17,9 +17,9 @@ const CSON = require("cson-parser");
 var fileIconsObject = {};
 // Get file icons from fontawesome
 fs.readdirSync(path.join(__dirname, "file-icons", "font-awesome", "svgs", "brands")).forEach(icon => {
-    let iconName = icon.replace(".svg", "");
+    const iconName = icon.replace(".svg", "");
 
-    let text = fs.readFileSync(path.join(__dirname, "file-icons", "font-awesome", "svgs", "brands", icon), {encoding: "utf8"});
+    const text = fs.readFileSync(path.join(__dirname, "file-icons", "font-awesome", "svgs", "brands", icon), {encoding: "utf8"});
 
     let width = text.substr(text.indexOf('viewBox="0 0 ')+13);
     width = Number(width.slice(0, width.indexOf(" ")));
@@ -38,9 +38,9 @@ fs.readdirSync(path.join(__dirname, "file-icons", "font-awesome", "svgs", "brand
 });
 // Get file icons from file-icons/source
 fs.readdirSync(path.join(__dirname, "file-icons", "source", "svg")).forEach(icon => {
-    let iconName = icon.toLowerCase().replace(".svg", "").replace("-1", "");
+    const iconName = icon.toLowerCase().replace(".svg", "").replace("-1", "");
 
-    let text = fs.readFileSync(path.join(__dirname, "file-icons", "source", "svg", icon), {encoding: "utf8"});
+    const text = fs.readFileSync(path.join(__dirname, "file-icons", "source", "svg", icon), {encoding: "utf8"});
 
     let width = text.substr(text.indexOf('width="')+7);
     width = Number(width.slice(0, width.indexOf("px")));
@@ -60,9 +60,9 @@ fs.readdirSync(path.join(__dirname, "file-icons", "source", "svg")).forEach(icon
 // Get file icons from file-icons/devopicons
 fs.readdirSync(path.join(__dirname, "file-icons", "devopicons", "svg")).forEach(icon => {
     if (!icon.endsWith(".svg")) return;
-    let iconName = icon.toLowerCase().replace(".svg", "").replace("-1", "");
+    const iconName = icon.toLowerCase().replace(".svg", "").replace("-1", "");
 
-    let text = fs.readFileSync(path.join(__dirname, "file-icons", "devopicons", "svg", icon), {encoding: "utf8"});
+    const text = fs.readFileSync(path.join(__dirname, "file-icons", "devopicons", "svg", icon), {encoding: "utf8"});
 
     let width = text.substr(text.indexOf('width="')+7);
     width = Number(width.slice(0, width.indexOf("px")));
@@ -82,9 +82,9 @@ fs.readdirSync(path.join(__dirname, "file-icons", "devopicons", "svg")).forEach(
 // Get file icons from file-icons/mfixx
 fs.readdirSync(path.join(__dirname, "file-icons", "mfixx", "svg")).forEach(icon => {
     if (!icon.endsWith(".svg")) return;
-    let iconName = icon.toLowerCase().replace(".svg", "").replace("-1", "");
+    const iconName = icon.toLowerCase().replace(".svg", "").replace("-1", "");
 
-    let text = fs.readFileSync(path.join(__dirname, "file-icons", "mfixx", "svg", icon), {encoding: "utf8"});
+    const text = fs.readFileSync(path.join(__dirname, "file-icons", "mfixx", "svg", icon), {encoding: "utf8"});
 
     let width = text.substr(text.indexOf('width="')+7);
     width = Number(width.slice(0, width.indexOf("px")));
@@ -104,13 +104,13 @@ fs.readdirSync(path.join(__dirname, "file-icons", "mfixx", "svg")).forEach(icon 
 // Get file icons from file-icons/bytesize-icons
 fs.readdirSync(path.join(__dirname, "file-icons", "bytesize-icons", "dist", "icons")).forEach(icon => {
     if (!icon.endsWith(".svg")) return;
-    let iconName = icon.toLowerCase().replace(".svg", "");
+    const iconName = icon.toLowerCase().replace(".svg", "");
 
-    let text = fs.readFileSync(path.join(__dirname, "file-icons", "bytesize-icons", "dist", "icons", icon), {encoding: "utf8"});
+    const text = fs.readFileSync(path.join(__dirname, "file-icons", "bytesize-icons", "dist", "icons", icon), {encoding: "utf8"});
 
-    let dimensions = text.match(/viewBox="0 0 (\d+) (\d+)"/);
-    let width = dimensions[1];
-    let height = dimensions[2];
+    const dimensions = text.match(/viewBox="0 0 (\d+) (\d+)"/);
+    const width = dimensions[1];
+    const height = dimensions[2];
 
     let svg = text.substr(text.indexOf(">")+1);
     svg = svg.replace("</svg>", "");
@@ -183,9 +183,9 @@ var fileIconsMatchScript = `/*
 function matchIcon(filename) {\n`;
 
 // Parse the configuration file of file-icons/atom
-let atomConfig = CSON.parse(fs.readFileSync(path.join(__dirname, "file-icons", "atom", "config.cson"), {encoding: "utf8"}));
+const atomConfig = CSON.parse(fs.readFileSync(path.join(__dirname, "file-icons", "atom", "config.cson"), {encoding: "utf8"}));
 Object.keys(atomConfig.directoryIcons).forEach(key => {
-    let config = atomConfig.directoryIcons[key];
+    const config = atomConfig.directoryIcons[key];
     if (config.icon.startsWith("_")) config.icon = config.icon.substr(1);
     if (Array.isArray(config.match)) {
         config.match.forEach(key => {
@@ -204,7 +204,7 @@ Object.keys(atomConfig.directoryIcons).forEach(key => {
     }
 });
 Object.keys(atomConfig.fileIcons).forEach(key => {
-    let config = atomConfig.fileIcons[key];
+    const config = atomConfig.fileIcons[key];
     if (config.icon.startsWith("_")) config.icon = config.icon.substr(1);
     if (Array.isArray(config.match)) {
         config.match.forEach(key => {

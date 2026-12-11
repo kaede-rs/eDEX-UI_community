@@ -14,8 +14,8 @@ class Modal {
         this.onclose = onclose;
         this.classes = "modal_popup";
         let buttons = [];
-        let augs = [];
-        let zindex = 0;
+        const augs = [];
+        let zindex;
 
         // Reserve a slot in window.modals
         window.modals[this.id] = {};
@@ -59,7 +59,7 @@ class Modal {
         </div>`;
 
         this.close = () => {
-            let modalElement = document.getElementById("modal_"+this.id);
+            const modalElement = document.getElementById("modal_"+this.id);
             modalElement.setAttribute("class", "modal_popup "+this.type+" blink");
             window.audioManager.denied.play();
             setTimeout(() => {
@@ -73,7 +73,7 @@ class Modal {
         };
 
         this.focus = () => {
-            let modalElement = document.getElementById("modal_"+this.id);
+            const modalElement = document.getElementById("modal_"+this.id);
             modalElement.setAttribute("class", this.classes+" focus");
             Object.keys(window.modals).forEach(id => {
                 if (id === this.id) return;
@@ -82,13 +82,13 @@ class Modal {
         };
 
         this.unfocus = () => {
-            let modalElement = document.getElementById("modal_"+this.id);
+            const modalElement = document.getElementById("modal_"+this.id);
             modalElement.setAttribute("class", this.classes);
         };
 
-        let tmp = document.createElement("div");
+        const tmp = document.createElement("div");
         tmp.innerHTML = DOMstring;
-        let element = tmp.firstChild;
+        const element = tmp.firstChild;
 
         element.addEventListener("mousedown", () => {
             this.focus();
@@ -113,14 +113,14 @@ class Modal {
         this.focus();
 
         // Allow dragging the modal around
-        let draggedModal = document.getElementById(`modal_${this.id}`);
-        let dragTarget = document.querySelector(`div#modal_${this.id} > h1:first-child`);
+        const draggedModal = document.getElementById(`modal_${this.id}`);
+        const dragTarget = document.querySelector(`div#modal_${this.id} > h1:first-child`);
 
         draggedModal.zindex = draggedModal.getAttribute("style");
 
         // Wait for correct rendering of medias and such before calculating rect size
         setTimeout(() => {
-            let rect = draggedModal.getBoundingClientRect();
+            const rect = draggedModal.getBoundingClientRect();
             draggedModal.posX = rect.left;
             draggedModal.posY = rect.top;
         }, 500);

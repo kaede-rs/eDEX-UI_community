@@ -4,7 +4,7 @@ class RAMwatcher {
 
         // Create DOM
         this.parent = document.getElementById(parentId);
-        let modExtContainer = document.createElement("div");
+        const modExtContainer = document.createElement("div");
         let ramwatcherDOM = `<div id="mod_ramwatcher_inner">
                 <h1>MEMORY<i id="mod_ramwatcher_info"></i></h1>
                 <div id="mod_ramwatcher_pointmap">`;
@@ -42,8 +42,8 @@ class RAMwatcher {
             if (data.free+data.used !== data.total) throw("RAM Watcher Error: Bad memory values");
 
             // Convert the data for the 440-points grid
-            let active = Math.round((440*data.active)/data.total);
-            let available = Math.round((440*(data.available-data.free))/data.total);
+            const active = Math.round((440*data.active)/data.total);
+            const available = Math.round((440*(data.available-data.free))/data.total);
 
             // Update grid
             this.points.slice(0, active).forEach(domPoint => {
@@ -63,15 +63,15 @@ class RAMwatcher {
             });
 
             // Update info text
-            let totalGiB = Math.round((data.total/1073742000)*10)/10; // 1073742000 bytes = 1 Gibibyte (GiB), the *10 is to round to .1 decimal
-            let usedGiB = Math.round((data.active/1073742000)*10)/10;
+            const totalGiB = Math.round((data.total/1073742000)*10)/10; // 1073742000 bytes = 1 Gibibyte (GiB), the *10 is to round to .1 decimal
+            const usedGiB = Math.round((data.active/1073742000)*10)/10;
             document.getElementById("mod_ramwatcher_info").innerText = `USING ${usedGiB} OUT OF ${totalGiB} GiB`;
 
             // Update swap indicator
-            let usedSwap = Math.round((100*data.swapused)/data.swaptotal);
+            const usedSwap = Math.round((100*data.swapused)/data.swaptotal);
             document.getElementById("mod_ramwatcher_swapbar").value = usedSwap || 0;
 
-            let usedSwapGiB = Math.round((data.swapused/1073742000)*10)/10;
+            const usedSwapGiB = Math.round((data.swapused/1073742000)*10)/10;
             document.getElementById("mod_ramwatcher_swaptext").innerText = `${usedSwapGiB} GiB`;
 
             this.currentlyUpdating = false;
@@ -79,7 +79,7 @@ class RAMwatcher {
     }
     shuffleArray(array) {
         for (let i = array.length - 1; i > 0; i--) {
-            let j = Math.floor(Math.random() * (i + 1));
+            const j = Math.floor(Math.random() * (i + 1));
             [array[i], array[j]] = [array[j], array[i]];
         }
     }

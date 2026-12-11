@@ -24,8 +24,8 @@ class LocationGlobe {
 
 
         setTimeout(() => {
-            let container = document.getElementById("mod_globe_innercontainer");
-            let placeholder = document.getElementById("mod_globe_canvas_placeholder");
+            const container = document.getElementById("mod_globe_innercontainer");
+            const placeholder = document.getElementById("mod_globe_canvas_placeholder");
 
             // Create Globe
             this.globe = new this.ENCOM.Globe(placeholder.offsetWidth, placeholder.offsetHeight, {
@@ -72,7 +72,7 @@ class LocationGlobe {
 
             // resize handler
             this.resizeHandler = () => {
-                let canvas = document.querySelector("div#mod_globe canvas");
+                const canvas = document.querySelector("div#mod_globe canvas");
                 window.mods.globe.globe.camera.aspect = canvas.offsetWidth / canvas.offsetHeight;
                 window.mods.globe.globe.camera.updateProjectionMatrix();
                 window.mods.globe.globe.renderer.setSize(canvas.offsetWidth, canvas.offsetHeight);
@@ -88,7 +88,7 @@ class LocationGlobe {
                 } catch {
                     // do nothing
                 }
-                let geo = (data !== null ? data.location : {});
+                const geo = (data !== null ? data.location : {});
                 if (geo.latitude && geo.longitude) {
                     const lat = Number(geo.latitude);
                     const lon = Number(geo.longitude);
@@ -99,13 +99,13 @@ class LocationGlobe {
                 }
             };
             this.removeConn = ip => {
-                let index = this.conns.findIndex(x => x.ip === ip);
+                const index = this.conns.findIndex(x => x.ip === ip);
                 this.conns[index].pin.remove();
                 this.conns.splice(index, 1);
             };
 
             // Add random satellites
-            let constellation = [];
+            const constellation = [];
             for(var i = 0; i< 2; i++){
                 for(var j = 0; j< 3; j++){
                     constellation.push({
@@ -140,8 +140,8 @@ class LocationGlobe {
         this.globe.addMarker(randomLat - 20, randomLong + 150, '', true);
     }
     addTemporaryConnectedMarker(ip) {
-        let data = window.mods.netstat.geoLookup.get(ip);
-        let geo = (data !== null ? data.location : {});
+        const data = window.mods.netstat.geoLookup.get(ip);
+        const geo = (data !== null ? data.location : {});
         if (geo.latitude && geo.longitude) {
             const lat = Number(geo.latitude);
             const lon = Number(geo.longitude);
@@ -150,7 +150,7 @@ class LocationGlobe {
                 ip,
                 pin: window.mods.globe.globe.addPin(lat, lon, "", 1.2)
             });
-            let mark = window.mods.globe.globe.addMarker(lat, lon, '', true);
+            const mark = window.mods.globe.globe.addMarker(lat, lon, '', true);
             setTimeout(() => {
                 mark.remove();
             }, 3000);
@@ -190,7 +190,7 @@ class LocationGlobe {
         }
     }
     async updateConOnlineConnection() {
-        let newgeo = window.mods.netstat.ipinfo.geo;
+        const newgeo = window.mods.netstat.ipinfo.geo;
         newgeo.latitude = Math.round(newgeo.latitude*10000)/10000;
         newgeo.longitude = Math.round(newgeo.longitude*10000)/10000;
 
@@ -212,10 +212,10 @@ class LocationGlobe {
     updateConns() {
         if (!window.mods.globe.globe || window.mods.netstat.offline) return false;
         window.si.networkConnections().then(conns => {
-            let newconns = [];
+            const newconns = [];
             conns.forEach(conn => {
-                let ip = conn.peeraddress;
-                let state = conn.state;
+                const ip = conn.peeraddress;
+                const state = conn.state;
                 if (state === "ESTABLISHED" && ip !== "0.0.0.0" && ip !== "127.0.0.1" && ip !== "::") {
                     newconns.push(ip);
                 }

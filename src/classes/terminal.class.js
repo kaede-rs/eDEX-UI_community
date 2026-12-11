@@ -32,7 +32,7 @@ class Terminal {
             // Parse & validate color filter
             if (window.isTermFilterValidated !== true && typeof window.theme.terminal.colorFilter === "object" && window.theme.terminal.colorFilter.length > 0) {
                 doCustomFilter = window.theme.terminal.colorFilter.every((step, i, a) => {
-                    let func = step.slice(0, step.indexOf("("));
+                    const func = step.slice(0, step.indexOf("("));
 
                     switch(func) {
                         case "negate":
@@ -57,7 +57,7 @@ class Terminal {
                             return false;
                     }
 
-                    let arg = step.slice(step.indexOf("(")+1, step.indexOf(")"));
+                    const arg = step.slice(step.indexOf("(")+1, step.indexOf(")"));
 
                     if (typeof Number(arg) === "number") {
                         a[i] = {
@@ -72,7 +72,7 @@ class Terminal {
                 });
             }
 
-            let color = require("color");
+            const color = require("color");
             let colorify;
             if (doCustomFilter) {
                 colorify = (base, target) => {
@@ -95,7 +95,7 @@ class Terminal {
                 };
             }
 
-            let themeColor = `rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b})`;
+            const themeColor = `rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b})`;
 
             this.term = new this.xTerm({
                 cols: 80,
@@ -135,11 +135,11 @@ class Terminal {
                     brightWhite: window.theme.colors.brightWhite || colorify("#eeeeec", themeColor)
                 }
             });
-            let fitAddon = new FitAddon();
+            const fitAddon = new FitAddon();
             this.term.loadAddon(fitAddon);
             this.term.open(document.getElementById(opts.parentId));
             this.term.loadAddon(new WebglAddon());
-            let ligaturesAddon = new LigaturesAddon();
+            const ligaturesAddon = new LigaturesAddon();
             this.term.loadAddon(ligaturesAddon);
             this.term.attachCustomKeyEventHandler(e => {
                 window.keyboard.keydownHandler(e);
@@ -173,12 +173,12 @@ class Terminal {
                 this.oncwdchange(this.cwd || null);
             };
 
-            let sockHost = opts.host || "127.0.0.1";
-            let sockPort = this.port;
+            const sockHost = opts.host || "127.0.0.1";
+            const sockPort = this.port;
 
             this.socket = new WebSocket("ws://"+sockHost+":"+sockPort);
             this.socket.onopen = () => {
-                let attachAddon = new AttachAddon(this.socket);
+                const attachAddon = new AttachAddon(this.socket);
                 this.term.loadAddon(attachAddon);
                 this.fit();
             };
@@ -191,10 +191,10 @@ class Terminal {
 
             this.lastSoundFX = Date.now();
             this.socket.addEventListener("message", e => {
-                let d = Date.now();
+                const d = Date.now();
 
                 if (d - this.lastSoundFX > 30) {
-                    if(window.passwordMode == "false")
+                    if (window.passwordMode === "false")
                         window.audioManager.stdout.play();
                     this.lastSoundFX = d;
                 }
@@ -213,7 +213,7 @@ class Terminal {
                 }
             });
 
-            let parent = document.getElementById(opts.parentId);
+            const parent = document.getElementById(opts.parentId);
             parent.addEventListener("wheel", e => {
                 this.term.scrollLines(Math.round(e.deltaY/10));
             });
@@ -223,8 +223,8 @@ class Terminal {
             });
             parent.addEventListener("touchmove", e => {
                 if (this._lastTouchY) {
-                    let y = e.changedTouches[0].screenY;
-                    let deltaY = y - this._lastTouchY;
+                    const y = e.changedTouches[0].screenY;
+                    const deltaY = y - this._lastTouchY;
                     this._lastTouchY = y;
                     this.term.scrollLines(-Math.round(deltaY/10));
                 }
@@ -248,15 +248,15 @@ class Terminal {
                 let {cols, rows} = fitAddon.proposeDimensions();
 
                 // Apply custom fixes based on screen ratio, see #302
-                let w = screen.width;
-                let h = screen.height;
+                const w = screen.width;
+                const h = screen.height;
                 let x = 1;
                 let y = 0;
 
                 function gcd(a, b) {
-                    return (b == 0) ? a : gcd(b, a%b);
+                    return (b === 0) ? a : gcd(b, a%b);
                 }
-                let d = gcd(w, h);
+                const d = gcd(w, h);
 
                 if (d === 100) { y = 1; x = 3;}
                 // if (d === 120) y = 1;
@@ -293,7 +293,7 @@ class Terminal {
                     this.clipboard.didCopy = true;
                 },
                 paste: () => {
-                    this.write(remote.clipboard.readText());
+                    this.write(require("electron").clipboard.readText());
                     this.clipboard.didCopy = false;
                 },
                 didCopy: false
@@ -317,7 +317,7 @@ class Terminal {
             this._disableCWDtracking = false;
             this._getTtyCWD = tty => {
                 return new Promise((resolve, reject) => {
-                    let pid = tty._pid;
+                    const pid = tty._pid;
                     switch(require("os").type()) {
                         case "Linux":
                             require("fs").readlink(`/proc/${pid}/cwd`, (e, cwd) => {
@@ -344,7 +344,7 @@ class Terminal {
             };
             this._getTtyProcess = tty => {
                 return new Promise((resolve, reject) => {
-                    let pid = tty._pid;
+                    const pid = tty._pid;
                     switch(require("os").type()) {
                         case "Linux":
                         case "Darwin":
@@ -441,9 +441,9 @@ class Terminal {
                             this.renderer.send("terminal_channel-"+this.port, "Fallback cwd", opts.cwd || process.env.PWD);
                         }
                         break;
-                    case "Resize":
-                        let cols = args[1];
-                        let rows = args[2];
+                    case "Resize": {
+                        const cols = args[1];
+                        const rows = args[2];
                         try {
                             this.tty.resize(Number(cols), Number(rows));
                         } catch (error) {
@@ -451,6 +451,7 @@ class Terminal {
                         }
                         this.onresized(cols, rows);
                         break;
+                    }
                     default:
                         return;
                 }

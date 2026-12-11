@@ -19,7 +19,7 @@ class Clock {
         }, 1000);
     }
     updateClock() {
-        let time = new Date();
+        const time = new Date();
         let array = [time.getHours(), time.getMinutes(), time.getSeconds()];
 
         // 12-hour mode translation
