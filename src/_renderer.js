@@ -186,7 +186,7 @@ function waitForFonts() {
 
 // A proxy function used to add multithreading to systeminformation calls - see backend process manager @ _multithread.js
 function initSystemInformationProxy() {
-    const { nanoid } = require("nanoid/non-secure");
+    const { generateId } = require("./lib/generateId");
 
     window.si = new Proxy(
         {},
@@ -202,7 +202,7 @@ function initSystemInformationProxy() {
                     const callback = typeof args[args.length - 1] === "function" ? true : false;
 
                     return new Promise((resolve, reject) => {
-                        const id = nanoid();
+                        const id = generateId();
                         ipc.once("systeminformation-reply-" + id, (e, res) => {
                             if (callback) {
                                 args[args.length - 1](res);
