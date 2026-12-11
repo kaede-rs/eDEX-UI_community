@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import formatBytes from "../../src/lib/formatBytes.js";
 
-// formatBytes is a port of pretty-bytes 5.6.0 with default options
+// formatBytes is a port of the pretty-bytes algorithm with default options
 // only; pin its output against the real package for a value sweep.
-const require = createRequire(import.meta.url);
-const prettyBytes = require("../../src/node_modules/pretty-bytes/index.js");
+// pretty-bytes 7 is ESM-only, so the reference is loaded by dynamic
+// import (require() would return the module namespace, not the function).
+const { default: prettyBytes } = await import("../../src/node_modules/pretty-bytes/index.js");
 
 const VALUES = [
     0,
@@ -37,7 +37,7 @@ const VALUES = [
     -1234567,
 ];
 
-test("formatBytes matches pretty-bytes 5.6.0 (default options) for a value sweep", () => {
+test("formatBytes matches pretty-bytes 7.2.0 (default options) for a value sweep", () => {
     for (const value of VALUES) {
         assert.equal(formatBytes(value), prettyBytes(value), `value ${value}`);
     }

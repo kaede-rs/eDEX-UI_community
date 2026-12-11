@@ -17,7 +17,7 @@ class Conninfo {
         this.current = document.querySelector("#mod_conninfo_innercontainer > h1 > i");
         this.total = document.querySelector("#mod_conninfo_innercontainer > h2 > i");
         // formatBytes is loaded as a <script> in ui.html (a port of
-        // pretty-bytes 5.6.0, default options only).
+        // pretty-bytes, default options only; parity pinned vs 7.2.0).
         this._pb = window.formatBytes;
 
         // Init Smoothie (loaded as a <script> in ui.html)
