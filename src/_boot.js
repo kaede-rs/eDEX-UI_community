@@ -229,6 +229,12 @@ function createWindow(settings) {
         },
     });
 
+    // @electron/remote needs an explicit per-window enable() since
+    // Electron 14; without it every remote.* call in the renderer
+    // throws. Removed by the Phase 5 bridge along with the dep.
+    // Must run before loadURL: the renderer starts executing after it.
+    require("@electron/remote/main").enable(win.webContents);
+
     win.loadURL(
         url.format({
             pathname: path.join(__dirname, "ui.html"),
