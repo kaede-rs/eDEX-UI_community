@@ -243,6 +243,11 @@ class Toplist {
     }
 }
 
-module.exports = {
-    Toplist,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `Toplist`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        Toplist,
+    };
+}

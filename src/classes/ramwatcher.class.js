@@ -85,6 +85,11 @@ class RAMwatcher {
     }
 }
 
-module.exports = {
-    RAMwatcher,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `RAMwatcher`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        RAMwatcher,
+    };
+}

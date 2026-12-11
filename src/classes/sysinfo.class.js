@@ -4,7 +4,7 @@ class Sysinfo {
 
         // See #255
         let os;
-        switch (require("os").platform()) {
+        switch (window.edexAppInfo.platform) {
             case "darwin":
                 os = "macOS";
                 break;
@@ -12,7 +12,7 @@ class Sysinfo {
                 os = "win";
                 break;
             default:
-                os = require("os").platform();
+                os = window.edexAppInfo.platform;
         }
 
         // Create DOM
@@ -97,9 +97,9 @@ class Sysinfo {
             this.updateDate();
         }, timeToNewDay);
     }
-    updateUptime() {
+    async updateUptime() {
         const uptime = {
-            raw: Math.floor(require("os").uptime()),
+            raw: Math.floor(await window.edex.app.getUptime()),
             days: 0,
             hours: 0,
             minutes: 0,
@@ -139,6 +139,11 @@ class Sysinfo {
     }
 }
 
-module.exports = {
-    Sysinfo,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `Sysinfo`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        Sysinfo,
+    };
+}

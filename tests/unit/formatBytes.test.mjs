@@ -1,0 +1,50 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import formatBytes from "../../src/lib/formatBytes.js";
+
+// formatBytes is a port of pretty-bytes 5.6.0 with default options
+// only; pin its output against the real package for a value sweep.
+const require = createRequire(import.meta.url);
+const prettyBytes = require("../../src/node_modules/pretty-bytes/index.js");
+
+const VALUES = [
+    0,
+    0.5,
+    0.999,
+    1,
+    9,
+    10,
+    999,
+    1000,
+    1023,
+    1024,
+    1500,
+    12345,
+    999499,
+    999500,
+    999900,
+    1000000,
+    1234567,
+    10 ** 9,
+    10 ** 12,
+    10 ** 15,
+    10 ** 18,
+    10 ** 21,
+    10 ** 24,
+    -1,
+    -1500,
+    -1234567,
+];
+
+test("formatBytes matches pretty-bytes 5.6.0 (default options) for a value sweep", () => {
+    for (const value of VALUES) {
+        assert.equal(formatBytes(value), prettyBytes(value), `value ${value}`);
+    }
+});
+
+test("formatBytes throws TypeError for non-finite input", () => {
+    assert.throws(() => formatBytes(NaN), TypeError);
+    assert.throws(() => formatBytes(Infinity), TypeError);
+    assert.throws(() => formatBytes("1024"), TypeError);
+});

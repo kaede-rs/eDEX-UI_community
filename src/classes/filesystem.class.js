@@ -784,6 +784,7 @@ class FilesystemDisplay {
                     modalId: newModal.id,
                     path: block.path,
                     type: block.type,
+                    icons: this.icons,
                 });
             }
         };

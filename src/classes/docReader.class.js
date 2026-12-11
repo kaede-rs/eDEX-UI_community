@@ -94,6 +94,11 @@ class DocReader {
     }
 }
 
-module.exports = {
-    DocReader,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `DocReader`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        DocReader,
+    };
+}

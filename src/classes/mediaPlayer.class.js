@@ -2,7 +2,9 @@ class MediaPlayer {
     constructor(opts) {
         const modalElementId = "modal_" + opts.modalId;
         const type = opts.type;
-        const icons = require("./assets/icons/file-icons.json");
+        // Icons come from the caller (loaded via edex.assets); the
+        // file-icons.json require is gone with the bridge.
+        const icons = opts.icons;
         const iconcolor = `rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b})`;
         const mediaContainer = document.getElementById(modalElementId).querySelector(".media_container");
         const media = document.getElementById(modalElementId).querySelector(type);
@@ -201,6 +203,11 @@ class MediaPlayer {
     }
 }
 
-module.exports = {
-    MediaPlayer,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `MediaPlayer`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        MediaPlayer,
+    };
+}

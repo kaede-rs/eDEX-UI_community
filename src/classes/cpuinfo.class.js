@@ -9,8 +9,8 @@ class Cpuinfo {
         this.container = document.getElementById("mod_cpuinfo");
 
         // Init Smoothie
-        const TimeSeries = require("smoothie").TimeSeries;
-        const SmoothieChart = require("smoothie").SmoothieChart;
+        const TimeSeries = window.TimeSeries;
+        const SmoothieChart = window.SmoothieChart;
 
         this.series = [];
         this.charts = [];
@@ -37,8 +37,8 @@ class Cpuinfo {
                 </div>
                 <div>
                     <div>
-                        <h1>${process.platform === "win32" ? "CORES" : "TEMP"}<br>
-                        <i id="mod_cpuinfo_temp">${process.platform === "win32" ? data.cores : "--°C"}</i></h1>
+                        <h1>${window.edexAppInfo.platform === "win32" ? "CORES" : "TEMP"}<br>
+                        <i id="mod_cpuinfo_temp">${window.edexAppInfo.platform === "win32" ? data.cores : "--°C"}</i></h1>
                     </div>
                     <div>
                         <h1>SPD<br>
@@ -101,7 +101,7 @@ class Cpuinfo {
             // Init updater
             this.updatingCPUload = false;
             this.updateCPUload();
-            if (process.platform !== "win32") {
+            if (window.edexAppInfo.platform !== "win32") {
                 this.updateCPUtemp();
             }
             this.updatingCPUspeed = false;
@@ -111,7 +111,7 @@ class Cpuinfo {
             this.loadUpdater = setInterval(() => {
                 this.updateCPUload();
             }, 500);
-            if (process.platform !== "win32") {
+            if (window.edexAppInfo.platform !== "win32") {
                 this.tempUpdater = setInterval(() => {
                     this.updateCPUtemp();
                 }, 2000);
@@ -189,6 +189,11 @@ class Cpuinfo {
     }
 }
 
-module.exports = {
-    Cpuinfo,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `Cpuinfo`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        Cpuinfo,
+    };
+}

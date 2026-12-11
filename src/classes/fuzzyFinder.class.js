@@ -1,5 +1,3 @@
-const path = require("path");
-
 class FuzzyFinder {
     constructor() {
         if (document.getElementById("fuzzyFinder") || document.getElementById("settingsEditor")) {
@@ -31,6 +29,16 @@ class FuzzyFinder {
 
         this.input = document.getElementById("fuzzyFinder");
         this.results = document.getElementById("fuzzyFinder-results");
+
+        // One delegated click listener for the result items (replaces
+        // the inline onclick on each <li>); it survives search()
+        // re-rendering the list.
+        this.results.addEventListener("click", (e) => {
+            const li = e.target.closest("li[id^='fuzzyFinderMatch-']");
+            if (!li) return;
+            document.querySelector("li.fuzzyFinderMatchSelected")?.removeAttribute("class");
+            li.setAttribute("class", "fuzzyFinderMatchSelected");
+        });
 
         this.input.addEventListener("input", (e) => {
             if ((e.inputType && e.inputType.startsWith("delete")) || (e.detail && e.detail.startsWith("delete"))) {
@@ -116,7 +124,7 @@ class FuzzyFinder {
         }
         let html = "";
         results.forEach((file, i) => {
-            html += `<li id="fuzzyFinderMatch-${i}" class="${i === 0 ? "fuzzyFinderMatchSelected" : ""}" onclick="document.querySelector('li.fuzzyFinderMatchSelected').removeAttribute('class');document.getElementById('fuzzyFinderMatch-${i}').setAttribute('class', 'fuzzyFinderMatchSelected')">${file.name}</li>`;
+            html += `<li id="fuzzyFinderMatch-${i}" class="${i === 0 ? "fuzzyFinderMatchSelected" : ""}">${file.name}</li>`;
         });
         if (results.length !== 5) {
             for (let i = results.length; i < 5; i++) {
@@ -125,20 +133,25 @@ class FuzzyFinder {
         }
         this.results.innerHTML = html;
     }
-    submit() {
+    async submit() {
         const file = document.querySelector("li.fuzzyFinderMatchSelected").innerText;
         if (file === "No results" || file.length <= 0) {
             this.disp.close();
             return;
         }
 
-        const filePath = path.resolve(window.fsDisp.dirpath, file);
+        const filePath = await window.edex.fs.resolvePath(window.fsDisp.dirpath, file);
 
         window.term[window.currentTerm].write(`'${filePath}'`);
         this.disp.close();
     }
 }
 
-module.exports = {
-    FuzzyFinder,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `FuzzyFinder`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        FuzzyFinder,
+    };
+}

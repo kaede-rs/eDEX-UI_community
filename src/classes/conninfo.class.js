@@ -16,11 +16,13 @@ class Conninfo {
 
         this.current = document.querySelector("#mod_conninfo_innercontainer > h1 > i");
         this.total = document.querySelector("#mod_conninfo_innercontainer > h2 > i");
-        this._pb = require("pretty-bytes");
+        // formatBytes is loaded as a <script> in ui.html (a port of
+        // pretty-bytes 5.6.0, default options only).
+        this._pb = window.formatBytes;
 
-        // Init Smoothie
-        const TimeSeries = require("smoothie").TimeSeries;
-        const SmoothieChart = require("smoothie").SmoothieChart;
+        // Init Smoothie (loaded as a <script> in ui.html)
+        const TimeSeries = window.TimeSeries;
+        const SmoothieChart = window.SmoothieChart;
 
         // Set chart options
         const chartOptions = [
@@ -103,6 +105,11 @@ class Conninfo {
     }
 }
 
-module.exports = {
-    Conninfo,
-};
+// Guarded: after the bridge flip the renderer has no `module` global
+// (sandboxed); the class is loaded via <script> and used as bare
+// `Conninfo`.
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        Conninfo,
+    };
+}
