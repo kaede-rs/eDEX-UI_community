@@ -1,4 +1,4 @@
-# Phase 1 ledger — edex-ui refactor, Approach C on Electron
+# Ledger — edex-ui refactor, Approach C on Electron
 
 Source: pristine upstream GitSquared/edex-ui v2.2.8 (commit 04a00c4), copied
 from `~/workspace/edex-ui-ref/` (no git clone, `.git` excluded). Work copy:
@@ -31,3 +31,23 @@ from `~/workspace/edex-ui-ref/` (no git clone, `.git` excluded). Work copy:
 - [x] CONTRIBUTING.md, PR template, YAML issue forms, Dependabot (/ and /src), CHANGELOG.md, README fork banner + Linux-first build.
 - [x] TypeScript groundwork: tsconfig (strict, TSLibrary shape) + typescript@5.9.3 devDep, no JS->TS conversion.
 - [x] Verification: lint/format/typecheck green, CI YAML validated, PHASE-1.md report.
+
+## Phase 2 rulings
+
+- Ruling: The first `npm install` in Phase 2 rewrote both lockfiles' indentation 2-space -> 4-space (npm derives lockfile indent from the prettier-formatted package.json) — accepted as a one-time re-indent in the first bump commit, documented there; substantive diff verified via `git diff -w` (20 lines for systeminformation). Never hand-edit a lockfile to fight it — cost if wrong: every future npm install re-indents again.
+- Ruling: mime-types 3.0.2 declares `engines: node >=18` but is SAFE on Electron 12 / Node 14.16 — verified by actually running lookup/extension/charset/contentType under Electron 12.2.2 (xvfb); all correct. The engines field is advisory; the code paths the app uses need no Node 18 API. Cost if wrong: filesystem.class.js mime lookups would throw at runtime — the Electron-12 test is what rules that out.
+- Ruling: ws 8 delivers EVERY frame as a Buffer, even text frames (verified by loopback test: isBinary=false still yields Buffer). The terminal handler now decodes Buffer -> string before tty.write(), restoring exact ws 7 semantics. This is load-bearing for node-pty's flow-control string comparison (`data === pauseString` can never match a Buffer) and belt-and-braces for the native write. Live pty behaviour with a Buffer stays unverified in this VM (node-pty cannot build here); the normalization makes that moot for this handler.
+- Ruling: Nanoid decision is option (i) MODIFIED — drop nanoid entirely, replace with a shared `src/lib/generateId()` backed by `crypto.randomBytes(16).toString("hex")`. Evidence: (a) grep proved nanoid IDs are runtime-only — modal IDs live in the window.modals map + DOM and are deleted on close, the _renderer id is a per-call IPC correlation id, nothing is persisted to disk; (b) DESIGN's literal option (i), `crypto.randomUUID()`, CANNOT run on Electron 12: Node 14.16.0 has no randomUUID (verified: typeof is "undefined" under Electron 12.2.2 via xvfb) — using it in Phase 2 would throw on every modal and every systeminformation call. The hex format is stable across the Electron hops, so no format churn is planned at Phase 5. This also sets the pattern for the other ESM-only deps: prefer a Node built-in where one exists.
+- Ruling: howler 2.2.4's bare `node -e` require throws ReferenceError in BOTH 2.2.3 and 2.2.4 — it is a `node -e` lexical-scope artifact, not a regression (the same code in a file loads fine, Howl is a function). Verification of browser-oriented packages must use file-based scripts, not `node -e` destructuring. Cost if wrong: a good bump gets reverted on a false signal.
+- Ruling: `node --test tests/unit/` does NOT work on Node 24.22.1 — the runner tries to load the directory as a module. The script uses the glob form `node --test "tests/unit/*.test.mjs"`. Cost if wrong: `npm test` fails with a confusing MODULE_NOT_FOUND.
+- Ruling: The old snyk-based `npm test` script is preserved verbatim as `audit:snyk` (opt-in, never a gate — it needs a token a fork contributor does not have); `npm test` now runs the unit suite. The research plan's matchIcon expectations for `.gitignore` (-> "git") and `README.md` (-> "book") were wrong — the function returns "gear" and "markdown" (verified by running it); the tests pin the real behaviour.
+- Ruling: Launch verification in Phase 2 is the same black-screen state as Phase 1 (node-pty 0.10.1 cannot build under Node 24; `Cannot find module '../build/Release/pty.node'`, process stays alive until timeout). No bump introduced a new error: the launch log contains no mention of systeminformation, mime-types, ws, howler, smoothie, tail or nanoid. Full UI verification still waits on a capable machine or the Electron upgrade.
+
+## Phase 2 tasks
+
+- [x] CJS-safe bumps, one per commit, each verified: systeminformation 5.9.7 -> 5.33.34; mime-types 2.1.33 -> 3.0.2 (root + src); smoothie 1.35.0 -> 1.36.1; tail 2.2.4 -> 2.2.6; howler 2.2.3 -> 2.2.4; ws 7.5.5 -> 8.23.2 + Buffer normalization in terminal.class.js.
+- [x] Nanoid pilot decision (i-modified) implemented: src/lib/generateId.js, modal.class.js + _renderer.js converted, nanoid uninstalled from src/package.json.
+- [x] First unit tests: node:test harness, generateId (3 tests) + matchIcon (5 tests), 8 pass; test:unit script + CI test-unit job (own job, gate from landing).
+- [x] Verification: per-bump lint/format/typecheck green; module load + API spot checks (si.cpu(), mime lookup under Electron 12, smoothie construct, tail watch, howler file-require, ws loopback); launch attempt shows Phase 1 state unchanged.
+- [x] Not bumped, by design: color (ESM-only + 5.0.1 compromise, Phase 5), Electron (stays 12), xterm/pdfjs/augmented-ui (later phases).
+- [x] Verification: PHASE-2.md report.

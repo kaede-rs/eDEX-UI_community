@@ -29,6 +29,28 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   built for Electron 12 on a Node 24 host (see `LEDGER.md` and
   `docs/baseline-screenshots/01-boot.png`).
 
+### Phase 2 — CJS-safe bumps + nanoid pilot + first unit tests
+
+- Bumps, one per commit, each verified: systeminformation 5.9.7 -> 5.33.34,
+  mime-types 2.1.33 -> 3.0.2 (root + src; works under Electron 12 / Node
+  14.16 despite its `engines: node >=18` declaration — verified by running
+  it there), smoothie 1.35.0 -> 1.36.1, tail 2.2.4 -> 2.2.6, howler
+  2.2.3 -> 2.2.4, ws 7.5.5 -> 8.23.2.
+- ws 8 delivers every frame as a Buffer, even text frames (verified by
+  loopback test); the terminal handler now decodes Buffer -> string before
+  `tty.write()`, restoring exact ws 7 semantics.
+- nanoid dropped entirely (option i, modified): IDs are runtime-only
+  (verified by grep — nothing persisted), and `crypto.randomUUID()` does
+  not exist on Electron 12's Node 14.16, so the shared
+  `src/lib/generateId()` uses `crypto.randomBytes(16).toString("hex")`.
+- First unit tests: `node:test` harness, `npm run test:unit`
+  (8 pass: matchIcon golden cases + generateId contract), CI `test-unit`
+  job added as a gate. The old snyk `npm test` flow is preserved as
+  `audit:snyk` (opt-in, never a gate).
+- Not bumped: color, Electron (stays 12), xterm / pdfjs-dist /
+  augmented-ui (later phases). Launch state unchanged from Phase 1
+  (black screen, node-pty missing-module errors only).
+
 ## [2.2.8] — Upstream, archived
 
 - Last upstream release. See the upstream repository for earlier history.
