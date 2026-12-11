@@ -1,3 +1,5 @@
+const { normalizeWsMessage } = require("../lib/normalizeWsMessage");
+
 class Terminal {
     constructor(opts) {
         if (opts.role === "client") {
@@ -501,10 +503,7 @@ class Terminal {
                     this.ondisconnected(code, reason);
                 });
                 ws.on("message", (msg) => {
-                    // ws 8 delivers every frame as a Buffer, even text
-                    // frames; node-pty's write() and its flow-control
-                    // string comparison expect the string ws 7 delivered.
-                    this.tty.write(typeof msg === "string" ? msg : msg.toString());
+                    this.tty.write(normalizeWsMessage(msg));
                 });
                 this.tty.onData((data) => {
                     this._nextTickUpdateTtyCWD = true;
