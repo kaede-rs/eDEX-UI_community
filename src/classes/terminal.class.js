@@ -399,7 +399,10 @@ class Terminal {
                 port: this.port,
                 clientTracking: true,
                 verifyClient: (info) => {
-                    if (this.wss.clients.length >= 1) {
+                    // wss.clients is a Set: .length is undefined (always
+                    // falsy), so the old .length check never limited
+                    // anything. .size is the real client count.
+                    if (this.wss.clients.size >= 1) {
                         return false;
                     } else {
                         return true;
