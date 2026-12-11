@@ -1,0 +1,61 @@
+name: CI
+
+on:
+    push:
+        branches: [master]
+    pull_request:
+        branches: [master]
+
+jobs:
+    lint:
+        name: Lint, format & typecheck
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+                  cache-dependency-path: |
+                      package-lock.json
+                      src/package-lock.json
+            - run: npm ci
+            - run: npm ci --prefix src
+            - run: npm run lint
+            - run: npm run format:check
+            - run: npm run typecheck
+
+    build:
+        name: Build Linux AppImage
+        runs-on: ubuntu-24.04
+        needs: lint
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  submodules: recursive
+            - uses: actions/setup-node@v7
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+                  cache-dependency-path: |
+                      package-lock.json
+                      src/package-lock.json
+            - name: Cache Electron binaries
+              uses: actions/cache@v6
+              with:
+                  path: ~/.cache/electron
+                  key: ${{ runner.os }}-electron-${{ hashFiles('**/package-lock.json') }}
+            - run: npm ci
+            - run: npm ci --prefix src
+            - run: npm run prebuild-linux
+            # Unsigned fork build (no signing secrets exist for a fork) and
+            # x64 only: Electron 44+ dropped ia32/armv7l targets.
+            - run: npx electron-builder --linux --x64 --publish never
+              env:
+                  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: Linux-AppImage
+                  path: dist/*.AppImage
+                  if-no-files-found: error
+                  retention-days: 7

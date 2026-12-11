@@ -1,3 +1,5 @@
+> **Fork note:** the upstream project ([GitSquared/edex-ui](https://github.com/GitSquared/edex-ui)) was archived on Oct 18th, 2021 and is no longer maintained. This fork continues it — dependency upgrades, deprecated-API fixes, and fork/PR tooling — with the look kept unchanged. Pull requests target this fork's `master` branch. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+
 <p align="center">
   <br>
   <img alt="Logo" src="media/logo.png">
@@ -138,33 +140,35 @@ Thanks! If you feel like it, you can [follow me on Twitter](https://gaby.dev/twi
 
 **IMPORTANT NOTE:** the following instructions are meant for running eDEX from the latest unoptimized, unreleased, development version. If you'd like to get stable software instead, refer to [these](#how-do-i-get-it) instructions.
 
-#### Starting from source:
+#### Starting from source (this fork):
 
-on *nix systems (You'll need the Xcode command line tools on macOS):
+Prerequisites: Node 24 (see `.nvmrc`; `nvm use` works), `git`, and on Linux the usual Electron build tools. No secrets or signing certificates are needed; fork builds are unsigned.
 
-- clone the repository
-- `npm run install-linux`
-- `npm run start`
+```sh
+git clone --recurse-submodules <this fork's URL>
+cd edex-ui
+nvm use
+npm ci
+npm ci --prefix src
+npm start
+```
 
-on Windows:
+The `file-icons` submodule is required (`--recurse-submodules` above). The repo has two `package.json` files (`/` and `/src`); install both. Arch/Omarchy equivalents of the Ubuntu CI packages are untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-- start cmd or powershell **as administrator**
-- clone the repository
-- `npm run install-windows`
-- `npm run start`
+Upstream's `npm run install-linux` / `install-windows` scripts still exist but are deprecated in this fork; use `npm ci` as above instead.
 
 #### Building
 
 Note: Due to native modules, you can only build targets for the host OS you are using.
 
-- `npm install` (NOT `install-linux` or `install-windows`)
-- `npm run build-linux` or `build-windows` or `build-darwin`
+- `npm ci` in the repo root and `npm ci --prefix src` (NOT `install-linux` or `install-windows`)
+- `npm run prebuild-linux`, then `npx electron-builder --linux --x64 --publish never` (unsigned fork build)
 
 The script will minify the source code, recompile native dependencies and create distributable assets in the `dist` folder.
 
 #### Getting the bleeding edge
 
-If you're interested in running the latest in-development version but don't want to compile source code yourself, you can can get pre-built nightly binaries on [GitHub Actions](https://github.com/GitSquared/edex-ui/actions): click the latest commits, and download the artifacts bundle for your OS.
+Upstream nightly binaries are gone with the archived upstream repo. For this fork, the latest CI run on `master` publishes an unsigned Linux AppImage as a workflow artifact (see `.github/workflows/ci.yml`).
 
 ## Credits
 

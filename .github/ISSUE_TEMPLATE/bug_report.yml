@@ -1,0 +1,32 @@
+name: Bug report
+description: Something in this fork is broken
+labels: [bug]
+body:
+    - type: textarea
+      id: what
+      attributes:
+          label: What happened?
+          description: What you saw, and what you expected instead.
+      validations:
+          required: true
+    - type: textarea
+      id: steps
+      attributes:
+          label: Steps to reproduce
+          description: Commands run, starting from a clean clone if possible.
+      validations:
+          required: true
+    - type: input
+      id: version
+      attributes:
+          label: Version / commit
+          description: The fork commit (git log --oneline -1) and your OS / Node version (`node --version`).
+      validations:
+          required: true
+    - type: textarea
+      id: logs
+      attributes:
+          label: Logs / screenshots
+          description: Paste relevant log lines. Do not paste secrets, tokens, or personal data.
+      validations:
+          required: false
