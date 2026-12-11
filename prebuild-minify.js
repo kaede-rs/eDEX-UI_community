@@ -21,34 +21,36 @@ function writeMinified(path, data) {
 }
 
 async function recursiveMinify(dirPath) {
-    try { var files = fs.readdirSync(dirPath); }
-    catch(e) { return; }
+    try {
+        var files = fs.readdirSync(dirPath);
+    } catch (e) {
+        return;
+    }
     if (files.length > 0) {
         for (let i = 0; i < files.length; i++) {
-            const filePath = dirPath + '/' + files[i];
+            const filePath = dirPath + "/" + files[i];
             if (fs.statSync(filePath).isFile()) {
-
                 // Do not process grid.json because it's heavy and pre-minified, and themes and keyboard files to leave them in a human-readable state
                 if (filePath.endsWith(".json") && !filePath.endsWith("icons.json")) return;
                 // See #446
                 if (filePath.endsWith("file-icons-match.js")) return;
-                await stdout.write(filePath.slice(filePath.indexOf('prebuild-src/')+13)+'...');
+                await stdout.write(filePath.slice(filePath.indexOf("prebuild-src/") + 13) + "...");
 
                 switch (filePath.split(".").pop()) {
                     case "js": {
-                        const minified = await UglifyJS.minify(fs.readFileSync(filePath, {encoding: "utf-8"}), {
+                        const minified = await UglifyJS.minify(fs.readFileSync(filePath, { encoding: "utf-8" }), {
                             compress: {
                                 dead_code: false,
                                 unused: false,
-                                warnings: true
+                                warnings: true,
                             },
                             output: {
                                 beautify: false,
-                                ecma: 6
-                            }
+                                ecma: 6,
+                            },
                         });
                         if (!minified.error) {
-                            await writeMinified(filePath, minified.code).catch(e => {
+                            await writeMinified(filePath, minified.code).catch((e) => {
                                 throw e;
                             });
                         } else {
@@ -58,12 +60,14 @@ async function recursiveMinify(dirPath) {
                         break;
                     }
                     case "css": {
-                        const output = new CleanCSS({level:2}).minify(fs.readFileSync(filePath, {encoding:"utf-8"}));
+                        const output = new CleanCSS({ level: 2 }).minify(
+                            fs.readFileSync(filePath, { encoding: "utf-8" })
+                        );
                         if (output.errors.length >= 1) {
                             stdout.write(" -  ❌\n\n\n");
                             throw output.errors;
                         } else {
-                            await writeMinified(filePath, output.styles).catch(e => {
+                            await writeMinified(filePath, output.styles).catch((e) => {
                                 throw e;
                             });
                         }
@@ -72,12 +76,12 @@ async function recursiveMinify(dirPath) {
                     case "json": {
                         let out;
                         try {
-                            out = JSON.minify(fs.readFileSync(filePath, {encoding:"utf-8"}));
-                        } catch(err) {
+                            out = JSON.minify(fs.readFileSync(filePath, { encoding: "utf-8" }));
+                        } catch (err) {
                             stdout.write(" -  ❌\n\n\n");
                             throw err;
                         }
-                        await writeMinified(filePath, out).catch(e => {
+                        await writeMinified(filePath, out).catch((e) => {
                             throw e;
                         });
                         break;

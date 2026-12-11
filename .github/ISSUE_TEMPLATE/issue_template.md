@@ -1,9 +1,8 @@
 ---
 name: Bug report
 about: Something's broken or screaming error messages at you? Let's fix it.
-title: ''
+title: ""
 labels: investigation
-
 ---
 
 <!--
@@ -13,23 +12,26 @@ labels: investigation
   Checked checkbox should look like this: [x]
 -->
 
-
 ## Technical information
+
 **Using version:**
- - [ ] `master` (running from GitHub-published source code, currently `v2.2.8-pre`)
- - [ ] `latest` (latest release, currently `v2.2.7`)
- - [ ] `vX.X.X` (specify other version)
+
+- [ ] `master` (running from GitHub-published source code, currently `v2.2.8-pre`)
+- [ ] `latest` (latest release, currently `v2.2.7`)
+- [ ] `vX.X.X` (specify other version)
 
 **Running on:**
- - [ ] Linux
- - [ ] Windows
- - [ ] macOS
+
+- [ ] Linux
+- [ ] Windows
+- [ ] macOS
 
 **How comfortable you are with your system and/or IT in general:**
- - [ ] I'm kind of lost, honestly
- - [ ] I know what's up, I could help you run some commands or checks
- - [ ] My machine is fully under my control, tell me what you need
- - [ ] I attended [Defcon](https://defcon.org) last year
+
+- [ ] I'm kind of lost, honestly
+- [ ] I know what's up, I could help you run some commands or checks
+- [ ] My machine is fully under my control, tell me what you need
+- [ ] I attended [Defcon](https://defcon.org) last year
 
 ---
 

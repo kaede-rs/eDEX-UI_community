@@ -23,25 +23,27 @@ class Conninfo {
         const SmoothieChart = require("smoothie").SmoothieChart;
 
         // Set chart options
-        const chartOptions = [{
-            limitFPS: 40,
-            responsive: true,
-            millisPerPixel: 70,
-            interpolation: 'linear',
-            grid:{
-                millisPerLine: 5000,
-                fillStyle:'transparent',
-                strokeStyle:`rgba(${window.theme.r},${window.theme.g},${window.theme.b},0.4)`,
-                verticalSections:3,
-                borderVisible:false
+        const chartOptions = [
+            {
+                limitFPS: 40,
+                responsive: true,
+                millisPerPixel: 70,
+                interpolation: "linear",
+                grid: {
+                    millisPerLine: 5000,
+                    fillStyle: "transparent",
+                    strokeStyle: `rgba(${window.theme.r},${window.theme.g},${window.theme.b},0.4)`,
+                    verticalSections: 3,
+                    borderVisible: false,
+                },
+                labels: {
+                    fontSize: 10,
+                    fillStyle: `rgb(${window.theme.r},${window.theme.g},${window.theme.b})`,
+                    precision: 2,
+                },
             },
-            labels:{
-                fontSize: 10,
-                fillStyle: `rgb(${window.theme.r},${window.theme.g},${window.theme.b})`,
-                precision: 2
-            }
-        }];
-        chartOptions.push(Object.assign({}, chartOptions[0]));  // Deep copy object, see http://jsben.ch/bWfk9
+        ];
+        chartOptions.push(Object.assign({}, chartOptions[0])); // Deep copy object, see http://jsben.ch/bWfk9
         chartOptions[0].minValue = 0;
         chartOptions[1].maxValue = 0;
 
@@ -49,8 +51,14 @@ class Conninfo {
         this.series = [new TimeSeries(), new TimeSeries()];
         this.charts = [new SmoothieChart(chartOptions[0]), new SmoothieChart(chartOptions[1])];
 
-        this.charts[0].addTimeSeries(this.series[0], {lineWidth:1.7,strokeStyle:`rgb(${window.theme.r},${window.theme.g},${window.theme.b})`});
-        this.charts[1].addTimeSeries(this.series[1], {lineWidth:1.7,strokeStyle:`rgb(${window.theme.r},${window.theme.g},${window.theme.b})`});
+        this.charts[0].addTimeSeries(this.series[0], {
+            lineWidth: 1.7,
+            strokeStyle: `rgb(${window.theme.r},${window.theme.g},${window.theme.b})`,
+        });
+        this.charts[1].addTimeSeries(this.series[1], {
+            lineWidth: 1.7,
+            strokeStyle: `rgb(${window.theme.r},${window.theme.g},${window.theme.b})`,
+        });
 
         this.charts[0].streamTo(document.getElementById("mod_conninfo_canvas_top"), 1000);
         this.charts[1].streamTo(document.getElementById("mod_conninfo_canvas_bottom"), 1000);
@@ -71,8 +79,7 @@ class Conninfo {
             return;
         } else {
             document.querySelector("div#mod_conninfo").setAttribute("class", "");
-            window.si.networkStats(window.mods.netstat.iface).then(data => {
-
+            window.si.networkStats(window.mods.netstat.iface).then((data) => {
                 const max0 = this.series[0].maxValue;
                 const max1 = -this.series[1].minValue;
                 if (max0 > max1) {
@@ -81,16 +88,21 @@ class Conninfo {
                     this.series[0].maxValue = max1;
                 }
 
-                this.series[0].append(time, data[0].tx_sec/125000);
-                this.series[1].append(time, -data[0].rx_sec/125000);
+                this.series[0].append(time, data[0].tx_sec / 125000);
+                this.series[1].append(time, -data[0].rx_sec / 125000);
 
-                this.total.innerText = `${this._pb(data[0].tx_bytes)} OUT, ${this._pb(data[0].rx_bytes)} IN`.toUpperCase();
-                this.current.innerText = "UP " + parseFloat(data[0].tx_sec/125000).toFixed(2) + " DOWN " + parseFloat(data[0].rx_sec/125000).toFixed(2);
+                this.total.innerText =
+                    `${this._pb(data[0].tx_bytes)} OUT, ${this._pb(data[0].rx_bytes)} IN`.toUpperCase();
+                this.current.innerText =
+                    "UP " +
+                    parseFloat(data[0].tx_sec / 125000).toFixed(2) +
+                    " DOWN " +
+                    parseFloat(data[0].rx_sec / 125000).toFixed(2);
             });
         }
     }
 }
 
 module.exports = {
-    Conninfo
+    Conninfo,
 };

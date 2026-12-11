@@ -3,27 +3,29 @@ window.eval = global.eval = function () {
     throw new Error("eval() is disabled for security reasons.");
 };
 // Security helper :)
-window._escapeHtml = text => {
+window._escapeHtml = (text) => {
     const map = {
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#039;'
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;",
     };
-    return text.replace(/[&<>"']/g, m => {return map[m];});
+    return text.replace(/[&<>"']/g, (m) => {
+        return map[m];
+    });
 };
-window._encodePathURI = uri => {
+window._encodePathURI = (uri) => {
     return encodeURI(uri).replace(/#/g, "%23");
 };
-window._purifyCSS = str => {
+window._purifyCSS = (str) => {
     if (typeof str === "undefined") return "";
     if (typeof str !== "string") {
         str = str.toString();
     }
     return str.replace(/[<]/g, "");
 };
-window._delay = ms => {
+window._delay = (ms) => {
     return new Promise((resolve, reject) => {
         setTimeout(resolve, ms);
     });
@@ -70,9 +72,9 @@ ipc.once("getThemeOverride", (e, theme) => {
     if (theme !== null) {
         window.settings.theme = theme;
         window.settings.nointroOverride = true;
-        _loadTheme(require(path.join(themesDir, window.settings.theme+".json")));
+        _loadTheme(require(path.join(themesDir, window.settings.theme + ".json")));
     } else {
-        _loadTheme(require(path.join(themesDir, window.settings.theme+".json")));
+        _loadTheme(require(path.join(themesDir, window.settings.theme + ".json")));
     }
 });
 ipc.send("getThemeOverride");
@@ -86,23 +88,31 @@ ipc.once("getKbOverride", (e, layout) => {
 ipc.send("getKbOverride");
 
 // Load UI theme
-window._loadTheme = theme => {
-
+window._loadTheme = (theme) => {
     if (document.querySelector("style.theming")) {
         document.querySelector("style.theming").remove();
     }
 
     // Load fonts
-    const mainFont = new FontFace(theme.cssvars.font_main, `url("${path.join(fontsDir, theme.cssvars.font_main.toLowerCase().replace(/ /g, '_')+'.woff2').replace(/\\/g, '/')}")`);
-    const lightFont = new FontFace(theme.cssvars.font_main_light, `url("${path.join(fontsDir, theme.cssvars.font_main_light.toLowerCase().replace(/ /g, '_')+'.woff2').replace(/\\/g, '/')}")`);
-    const termFont = new FontFace(theme.terminal.fontFamily, `url("${path.join(fontsDir, theme.terminal.fontFamily.toLowerCase().replace(/ /g, '_')+'.woff2').replace(/\\/g, '/')}")`);
+    const mainFont = new FontFace(
+        theme.cssvars.font_main,
+        `url("${path.join(fontsDir, theme.cssvars.font_main.toLowerCase().replace(/ /g, "_") + ".woff2").replace(/\\/g, "/")}")`
+    );
+    const lightFont = new FontFace(
+        theme.cssvars.font_main_light,
+        `url("${path.join(fontsDir, theme.cssvars.font_main_light.toLowerCase().replace(/ /g, "_") + ".woff2").replace(/\\/g, "/")}")`
+    );
+    const termFont = new FontFace(
+        theme.terminal.fontFamily,
+        `url("${path.join(fontsDir, theme.terminal.fontFamily.toLowerCase().replace(/ /g, "_") + ".woff2").replace(/\\/g, "/")}")`
+    );
 
     document.fonts.add(mainFont);
-    document.fonts.load("12px "+theme.cssvars.font_main);
+    document.fonts.load("12px " + theme.cssvars.font_main);
     document.fonts.add(lightFont);
-    document.fonts.load("12px "+theme.cssvars.font_main_light);
+    document.fonts.load("12px " + theme.cssvars.font_main_light);
     document.fonts.add(termFont);
-    document.fonts.load("12px "+theme.terminal.fontFamily);
+    document.fonts.load("12px " + theme.terminal.fontFamily);
 
     document.querySelector("head").innerHTML += `<style class="theming">
     :root {
@@ -123,11 +133,11 @@ window._loadTheme = theme => {
 
     body {
         font-family: var(--font_main), sans-serif;
-        cursor: ${(window.settings.nocursorOverride || window.settings.nocursor) ? "none" : "default"} !important;
+        cursor: ${window.settings.nocursorOverride || window.settings.nocursor ? "none" : "default"} !important;
     }
 
     * {
-   	   ${(window.settings.nocursorOverride || window.settings.nocursor) ? "cursor: none !important;" : ""}
+   	   ${window.settings.nocursorOverride || window.settings.nocursor ? "cursor: none !important;" : ""}
 	}
 
     ${window._purifyCSS(theme.injectCSS || "")}
@@ -145,7 +155,7 @@ function initGraphicalErrorHandling() {
         const errorModal = new Modal({
             type: "error",
             title: error,
-            message: `${msg}<br/>        at ${path}  ${line}:${col}`
+            message: `${msg}<br/>        at ${path}  ${line}:${col}`,
         });
         window.edexErrorsModals.push(errorModal);
 
@@ -155,7 +165,7 @@ function initGraphicalErrorHandling() {
 }
 
 function waitForFonts() {
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
         if (document.readyState !== "complete" || document.fonts.status !== "loaded") {
             document.addEventListener("readystatechange", () => {
                 if (document.readyState === "complete") {
@@ -178,26 +188,33 @@ function waitForFonts() {
 function initSystemInformationProxy() {
     const { nanoid } = require("nanoid/non-secure");
 
-    window.si = new Proxy({}, {
-        apply: () => {throw new Error("Cannot use sysinfo proxy directly as a function")},
-        set: () => {throw new Error("Cannot set a property on the sysinfo proxy")},
-        get: (target, prop, receiver) => {
-            return function(...args) {
-                const callback = (typeof args[args.length - 1] === "function") ? true : false;
+    window.si = new Proxy(
+        {},
+        {
+            apply: () => {
+                throw new Error("Cannot use sysinfo proxy directly as a function");
+            },
+            set: () => {
+                throw new Error("Cannot set a property on the sysinfo proxy");
+            },
+            get: (target, prop, receiver) => {
+                return function (...args) {
+                    const callback = typeof args[args.length - 1] === "function" ? true : false;
 
-                return new Promise((resolve, reject) => {
-                    const id = nanoid();
-                    ipc.once("systeminformation-reply-"+id, (e, res) => {
-                        if (callback) {
-                            args[args.length - 1](res);
-                        }
-                        resolve(res);
+                    return new Promise((resolve, reject) => {
+                        const id = nanoid();
+                        ipc.once("systeminformation-reply-" + id, (e, res) => {
+                            if (callback) {
+                                args[args.length - 1](res);
+                            }
+                            resolve(res);
+                        });
+                        ipc.send("systeminformation-call", prop, id, ...args);
                     });
-                    ipc.send("systeminformation-call", prop, id, ...args);
-                });
-            };
+                };
+            },
         }
-    });
+    );
 }
 
 // Init audio
@@ -220,12 +237,17 @@ if (window.settings.nointro || window.settings.nointroOverride) {
 // Startup boot log
 function displayLine() {
     const bootScreen = document.getElementById("boot_screen");
-    const log = fs.readFileSync(path.join(__dirname, "assets", "misc", "boot_log.txt")).toString().split('\n');
+    const log = fs
+        .readFileSync(path.join(__dirname, "assets", "misc", "boot_log.txt"))
+        .toString()
+        .split("\n");
 
     function isArchUser() {
-        return require("os").platform() === "linux"
-                && fs.existsSync("/etc/os-release")
-                && fs.readFileSync("/etc/os-release").toString().includes("arch");
+        return (
+            require("os").platform() === "linux" &&
+            fs.existsSync("/etc/os-release") &&
+            fs.readFileSync("/etc/os-release").toString().includes("arch")
+        );
     }
 
     if (typeof log[i] === "undefined") {
@@ -238,13 +260,13 @@ function displayLine() {
     } else {
         window.audioManager.stdout.play();
     }
-    bootScreen.innerHTML += log[i]+"<br/>";
+    bootScreen.innerHTML += log[i] + "<br/>";
     i++;
 
-    switch(true) {
+    switch (true) {
         case i === 2:
             bootScreen.innerHTML += `eDEX-UI Kernel version ${electron.remote.app.getVersion()} boot at ${Date().toString()}; root:xnu-1699.22.73~1/RELEASE_X86_64`;
-            // falls through
+        // falls through
         case i === 4:
             setTimeout(displayLine, 500);
             break;
@@ -261,15 +283,14 @@ function displayLine() {
             setTimeout(displayLine, 25);
             break;
         case i === 83:
-            if (isArchUser())
-                bootScreen.innerHTML += "btw i use arch<br/>";
+            if (isArchUser()) bootScreen.innerHTML += "btw i use arch<br/>";
             setTimeout(displayLine, 25);
             break;
-        case i >= log.length-2 && i < log.length:
+        case i >= log.length - 2 && i < log.length:
             setTimeout(displayLine, 300);
             break;
         default:
-            setTimeout(displayLine, Math.pow(1 - (i/1000), 3)*25);
+            setTimeout(displayLine, Math.pow(1 - i / 1000, 3) * 25);
     }
 }
 
@@ -298,7 +319,10 @@ async function displayTitleScreen() {
 
     await _delay(100);
 
-    title.setAttribute("style", `background-color: rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});border-bottom: 5px solid rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});`);
+    title.setAttribute(
+        "style",
+        `background-color: rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});border-bottom: 5px solid rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});`
+    );
 
     await _delay(300);
 
@@ -331,12 +355,13 @@ async function displayTitleScreen() {
 // Returns the user's desired display name
 async function getDisplayName() {
     let user = settings.username || null;
-    if (user)
-        return user;
+    if (user) return user;
 
     try {
         user = await require("username")();
-    } catch (e) { /* Best-effort: keep going without a username. */ }
+    } catch (e) {
+        /* Best-effort: keep going without a username. */
+    }
 
     return user;
 }
@@ -373,8 +398,8 @@ async function initUI() {
     <section id="keyboard" style="opacity:0;">
     </section>`;
     window.keyboard = new Keyboard({
-        layout: path.join(keyboardsDir, settings.keyboard+".json"),
-        container: "keyboard"
+        layout: path.join(keyboardsDir, settings.keyboard + ".json"),
+        container: "keyboard",
     });
 
     await _delay(10);
@@ -385,7 +410,7 @@ async function initUI() {
 
     const greeter = document.getElementById("main_shell_greeting");
 
-    getDisplayName().then(user => {
+    getDisplayName().then((user) => {
         if (user) {
             greeter.innerHTML += `Welcome back, <em>${user}</em>`;
         } else {
@@ -433,7 +458,7 @@ async function initUI() {
     window.mods.conninfo = new Conninfo("mod_column_right");
 
     // Fade-in animations
-    document.querySelectorAll(".mod_column").forEach(e => {
+    document.querySelectorAll(".mod_column").forEach((e) => {
         e.setAttribute("class", "mod_column activated");
     });
     let i = 0;
@@ -477,23 +502,27 @@ async function initUI() {
         0: new Terminal({
             role: "client",
             parentId: "terminal0",
-            port: window.settings.port || 3000
-        })
+            port: window.settings.port || 3000,
+        }),
     };
     window.currentTerm = 0;
-    window.term[0].onprocesschange = p => {
+    window.term[0].onprocesschange = (p) => {
         document.getElementById("shell_tab0").innerHTML = `<p>MAIN - ${p}</p>`;
     };
     // Prevent losing hardware keyboard focus on the terminal when using touch keyboard
-    window.onmouseup = e => {
+    window.onmouseup = (e) => {
         if (window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
     };
-    window.term[0].term.writeln("\x1b[1m"+`Welcome to eDEX-UI v${electron.remote.app.getVersion()} - Electron v${process.versions.electron}`+"\x1b[0m");
+    window.term[0].term.writeln(
+        "\x1b[1m" +
+            `Welcome to eDEX-UI v${electron.remote.app.getVersion()} - Electron v${process.versions.electron}` +
+            "\x1b[0m"
+    );
 
     await _delay(100);
 
     window.fsDisp = new FilesystemDisplay({
-        parentId: "filesystem"
+        parentId: "filesystem",
     });
 
     await _delay(200);
@@ -510,37 +539,37 @@ async function initUI() {
     window.updateCheck = new UpdateChecker();
 }
 
-window.themeChanger = theme => {
+window.themeChanger = (theme) => {
     ipc.send("setThemeOverride", theme);
     setTimeout(() => {
         window.location.reload(true);
     }, 100);
 };
 
-window.remakeKeyboard = layout => {
+window.remakeKeyboard = (layout) => {
     document.getElementById("keyboard").innerHTML = "";
     window.keyboard = new Keyboard({
-        layout: path.join(keyboardsDir, layout+".json" || settings.keyboard+".json"),
-        container: "keyboard"
+        layout: path.join(keyboardsDir, layout + ".json" || settings.keyboard + ".json"),
+        container: "keyboard",
     });
     ipc.send("setKbOverride", layout);
 };
 
-window.focusShellTab = number => {
+window.focusShellTab = (number) => {
     window.audioManager.folder.play();
 
     if (number !== window.currentTerm && window.term[number]) {
         window.currentTerm = number;
 
-        document.querySelectorAll(`ul#main_shell_tabs > li:not(:nth-child(${number+1}))`).forEach(e => {
+        document.querySelectorAll(`ul#main_shell_tabs > li:not(:nth-child(${number + 1}))`).forEach((e) => {
             e.setAttribute("class", "");
         });
-        document.getElementById("shell_tab"+number).setAttribute("class", "active");
+        document.getElementById("shell_tab" + number).setAttribute("class", "active");
 
-        document.querySelectorAll(`div#main_shell_innercontainer > pre:not(:nth-child(${number+1}))`).forEach(e => {
+        document.querySelectorAll(`div#main_shell_innercontainer > pre:not(:nth-child(${number + 1}))`).forEach((e) => {
             e.setAttribute("class", "");
         });
-        document.getElementById("terminal"+number).setAttribute("class", "active");
+        document.getElementById("terminal" + number).setAttribute("class", "active");
 
         window.term[number].fit();
         window.term[number].term.focus();
@@ -550,34 +579,34 @@ window.focusShellTab = number => {
     } else if (number > 0 && number <= 4 && window.term[number] !== null && typeof window.term[number] !== "object") {
         window.term[number] = null;
 
-        document.getElementById("shell_tab"+number).innerHTML = "<p>LOADING...</p>";
+        document.getElementById("shell_tab" + number).innerHTML = "<p>LOADING...</p>";
         ipc.send("ttyspawn", "true");
         ipc.once("ttyspawn-reply", (e, r) => {
             if (r.startsWith("ERROR")) {
-                document.getElementById("shell_tab"+number).innerHTML = "<p>ERROR</p>";
+                document.getElementById("shell_tab" + number).innerHTML = "<p>ERROR</p>";
             } else if (r.startsWith("SUCCESS")) {
                 const port = Number(r.substr(9));
 
                 window.term[number] = new Terminal({
                     role: "client",
-                    parentId: "terminal"+number,
-                    port
+                    parentId: "terminal" + number,
+                    port,
                 });
 
-                window.term[number].onclose = e => {
+                window.term[number].onclose = (e) => {
                     delete window.term[number].onprocesschange;
-                    document.getElementById("shell_tab"+number).innerHTML = "<p>EMPTY</p>";
-                    document.getElementById("terminal"+number).innerHTML = "";
+                    document.getElementById("shell_tab" + number).innerHTML = "<p>EMPTY</p>";
+                    document.getElementById("terminal" + number).innerHTML = "";
                     window.term[number].term.dispose();
                     delete window.term[number];
                     window.useAppShortcut("PREVIOUS_TAB");
                 };
 
-                window.term[number].onprocesschange = p => {
-                    document.getElementById("shell_tab"+number).innerHTML = `<p>#${number+1} - ${p}</p>`;
+                window.term[number].onprocesschange = (p) => {
+                    document.getElementById("shell_tab" + number).innerHTML = `<p>#${number + 1} - ${p}</p>`;
                 };
 
-                document.getElementById("shell_tab"+number).innerHTML = `<p>::${port}</p>`;
+                document.getElementById("shell_tab" + number).innerHTML = `<p>::${port}</p>`;
                 setTimeout(() => {
                     window.focusShellTab(number);
                 }, 500);
@@ -592,13 +621,13 @@ window.openSettings = async () => {
 
     // Build lists of available keyboards, themes, monitors
     let keyboards, themes, monitors, ifaces;
-    fs.readdirSync(keyboardsDir).forEach(kb => {
+    fs.readdirSync(keyboardsDir).forEach((kb) => {
         if (!kb.endsWith(".json")) return;
         kb = kb.replace(".json", "");
         if (kb === window.settings.keyboard) return;
         keyboards += `<option>${kb}</option>`;
     });
-    fs.readdirSync(themesDir).forEach(th => {
+    fs.readdirSync(themesDir).forEach((th) => {
         if (!th.endsWith(".json")) return;
         th = th.replace(".json", "");
         if (th === window.settings.theme) return;
@@ -608,17 +637,18 @@ window.openSettings = async () => {
         if (i !== window.settings.monitor) monitors += `<option>${i}</option>`;
     }
     const nets = await window.si.networkInterfaces();
-    nets.forEach(net => {
+    nets.forEach((net) => {
         if (net.iface !== window.mods.netstat.iface) ifaces += `<option>${net.iface}</option>`;
     });
 
     // Unlink the tactile keyboard from the terminal emulator to allow filling in the settings fields
     window.keyboard.detach();
 
-    new Modal({
-        type: "custom",
-        title: `Settings <i>(v${electron.remote.app.getVersion()})</i>`,
-        html: `<table id="settingsEditor">
+    new Modal(
+        {
+            type: "custom",
+            title: `Settings <i>(v${electron.remote.app.getVersion()})</i>`,
+            html: `<table id="settingsEditor">
                     <tr>
                         <th>Key</th>
                         <th>Description</th>
@@ -632,7 +662,7 @@ window.openSettings = async () => {
                     <tr>
                         <td>shellArgs</td>
                         <td>Arguments to pass to the shell</td>
-                        <td><input type="text" id="settingsEditor-shellArgs" value="${window.settings.shellArgs || ''}"></td>
+                        <td><input type="text" id="settingsEditor-shellArgs" value="${window.settings.shellArgs || ""}"></td>
                     </tr>
                     <tr>
                         <td>cwd</td>
@@ -681,7 +711,7 @@ window.openSettings = async () => {
                     <tr>
                         <td>audioVolume</td>
                         <td>Set default volume for sound effects (0.0 - 1.0)</td>
-                        <td><input type="number" id="settingsEditor-audioVolume" value="${window.settings.audioVolume || '1.0'}"></td>
+                        <td><input type="number" id="settingsEditor-audioVolume" value="${window.settings.audioVolume || "1.0"}"></td>
                     </tr>
                     <tr>
                         <td>disableFeedbackAudio</td>
@@ -705,20 +735,20 @@ window.openSettings = async () => {
                         <td>clockHours</td>
                         <td>Clock format (12/24 hours)</td>
                         <td><select id="settingsEditor-clockHours">
-                            <option>${(window.settings.clockHours === 12) ? "12" : "24"}</option>
-                            <option>${(window.settings.clockHours === 12) ? "24" : "12"}</option>
+                            <option>${window.settings.clockHours === 12 ? "12" : "24"}</option>
+                            <option>${window.settings.clockHours === 12 ? "24" : "12"}</option>
                         </select></td>
                     <tr>
                         <td>monitor</td>
                         <td>Which monitor to spawn the UI in (defaults to primary display)</td>
                         <td><select id="settingsEditor-monitor">
-                            ${(typeof window.settings.monitor !== "undefined") ? "<option>"+window.settings.monitor+"</option>" : ""}
+                            ${typeof window.settings.monitor !== "undefined" ? "<option>" + window.settings.monitor + "</option>" : ""}
                             ${monitors}
                         </select></td>
                     </tr>
                     <tr>
                         <td>nointro</td>
-                        <td>Skip the intro boot log and logo${(window.settings.nointroOverride) ? " (Currently overridden by CLI flag)" : ""}</td>
+                        <td>Skip the intro boot log and logo${window.settings.nointroOverride ? " (Currently overridden by CLI flag)" : ""}</td>
                         <td><select id="settingsEditor-nointro">
                             <option>${window.settings.nointro}</option>
                             <option>${!window.settings.nointro}</option>
@@ -726,7 +756,7 @@ window.openSettings = async () => {
                     </tr>
                     <tr>
                         <td>nocursor</td>
-                        <td>Hide the mouse cursor${(window.settings.nocursorOverride) ? " (Currently overridden by CLI flag)" : ""}</td>
+                        <td>Hide the mouse cursor${window.settings.nocursorOverride ? " (Currently overridden by CLI flag)" : ""}</td>
                         <td><select id="settingsEditor-nocursor">
                             <option>${window.settings.nocursor}</option>
                             <option>${!window.settings.nocursor}</option>
@@ -752,8 +782,8 @@ window.openSettings = async () => {
                         <td>keepGeometry</td>
                         <td>Try to keep a 16:9 aspect ratio in windowed mode</td>
                         <td><select id="settingsEditor-keepGeometry">
-                            <option>${(window.settings.keepGeometry === false) ? 'false' : 'true'}</option>
-                            <option>${(window.settings.keepGeometry === false) ? 'true' : 'false'}</option>
+                            <option>${window.settings.keepGeometry === false ? "false" : "true"}</option>
+                            <option>${window.settings.keepGeometry === false ? "true" : "false"}</option>
                         </select></td>
                     </tr>
                     <tr>
@@ -799,19 +829,24 @@ window.openSettings = async () => {
                 </table>
                 <h6 id="settingsEditorStatus">Loaded values from memory</h6>
                 <br>`,
-        buttons: [
-            {label: "Open in External Editor", action:`electron.shell.openPath('${settingsFile}');electronWin.minimize();`},
-            {label: "Save to Disk", action: "window.writeSettingsFile()"},
-            {label: "Reload UI", action: "window.location.reload(true);"},
-            {label: "Restart eDEX", action: "electron.remote.app.relaunch();electron.remote.app.quit();"}
-        ]
-    }, () => {
-        // Link the keyboard back to the terminal
-        window.keyboard.attach();
+            buttons: [
+                {
+                    label: "Open in External Editor",
+                    action: `electron.shell.openPath('${settingsFile}');electronWin.minimize();`,
+                },
+                { label: "Save to Disk", action: "window.writeSettingsFile()" },
+                { label: "Reload UI", action: "window.location.reload(true);" },
+                { label: "Restart eDEX", action: "electron.remote.app.relaunch();electron.remote.app.quit();" },
+            ],
+        },
+        () => {
+            // Link the keyboard back to the terminal
+            window.keyboard.attach();
 
-        // Focus back on the term
-        window.term[window.currentTerm].term.focus();
-    });
+            // Focus back on the term
+            window.term[window.currentTerm].term.focus();
+        }
+    );
 };
 
 window.writeFile = (path) => {
@@ -830,38 +865,39 @@ window.writeSettingsFile = () => {
         keyboard: document.getElementById("settingsEditor-keyboard").value,
         theme: document.getElementById("settingsEditor-theme").value,
         termFontSize: Number(document.getElementById("settingsEditor-termFontSize").value),
-        audio: (document.getElementById("settingsEditor-audio").value === "true"),
+        audio: document.getElementById("settingsEditor-audio").value === "true",
         audioVolume: Number(document.getElementById("settingsEditor-audioVolume").value),
-        disableFeedbackAudio: (document.getElementById("settingsEditor-disableFeedbackAudio").value === "true"),
+        disableFeedbackAudio: document.getElementById("settingsEditor-disableFeedbackAudio").value === "true",
         pingAddr: document.getElementById("settingsEditor-pingAddr").value,
         clockHours: Number(document.getElementById("settingsEditor-clockHours").value),
         port: Number(document.getElementById("settingsEditor-port").value),
         monitor: Number(document.getElementById("settingsEditor-monitor").value),
-        nointro: (document.getElementById("settingsEditor-nointro").value === "true"),
-        nocursor: (document.getElementById("settingsEditor-nocursor").value === "true"),
+        nointro: document.getElementById("settingsEditor-nointro").value === "true",
+        nocursor: document.getElementById("settingsEditor-nocursor").value === "true",
         iface: document.getElementById("settingsEditor-iface").value,
-        allowWindowed: (document.getElementById("settingsEditor-allowWindowed").value === "true"),
+        allowWindowed: document.getElementById("settingsEditor-allowWindowed").value === "true",
         forceFullscreen: window.settings.forceFullscreen,
-        keepGeometry: (document.getElementById("settingsEditor-keepGeometry").value === "true"),
-        excludeThreadsFromToplist: (document.getElementById("settingsEditor-excludeThreadsFromToplist").value === "true"),
-        hideDotfiles: (document.getElementById("settingsEditor-hideDotfiles").value === "true"),
-        fsListView: (document.getElementById("settingsEditor-fsListView").value === "true"),
-        experimentalGlobeFeatures: (document.getElementById("settingsEditor-experimentalGlobeFeatures").value === "true"),
-        experimentalFeatures: (document.getElementById("settingsEditor-experimentalFeatures").value === "true")
+        keepGeometry: document.getElementById("settingsEditor-keepGeometry").value === "true",
+        excludeThreadsFromToplist: document.getElementById("settingsEditor-excludeThreadsFromToplist").value === "true",
+        hideDotfiles: document.getElementById("settingsEditor-hideDotfiles").value === "true",
+        fsListView: document.getElementById("settingsEditor-fsListView").value === "true",
+        experimentalGlobeFeatures: document.getElementById("settingsEditor-experimentalGlobeFeatures").value === "true",
+        experimentalFeatures: document.getElementById("settingsEditor-experimentalFeatures").value === "true",
     };
 
-    Object.keys(window.settings).forEach(key => {
+    Object.keys(window.settings).forEach((key) => {
         if (window.settings[key] === "undefined") {
             delete window.settings[key];
         }
     });
 
     fs.writeFileSync(settingsFile, JSON.stringify(window.settings, "", 4));
-    document.getElementById("settingsEditorStatus").innerText = "New values written to settings.json file at "+new Date().toTimeString();
+    document.getElementById("settingsEditorStatus").innerText =
+        "New values written to settings.json file at " + new Date().toTimeString();
 };
 
 window.toggleFullScreen = () => {
-    const useFullscreen = (electronWin.isFullScreen() ? false : true);
+    const useFullscreen = electronWin.isFullScreen() ? false : true;
     electronWin.setFullScreen(useFullscreen);
 
     //Update settings
@@ -875,50 +911,56 @@ window.openShortcutsHelp = () => {
     if (document.getElementById("settingsEditor")) return;
 
     const shortcutsDefinition = {
-        "COPY": "Copy selected buffer from the terminal.",
-        "PASTE": "Paste system clipboard to the terminal.",
-        "NEXT_TAB": "Switch to the next opened terminal tab (left to right order).",
-        "PREVIOUS_TAB": "Switch to the previous opened terminal tab (right to left order).",
-        "TAB_X": "Switch to terminal tab <strong>X</strong>, or create it if it hasn't been opened yet.",
-        "SETTINGS": "Open the settings editor.",
-        "SHORTCUTS": "List and edit available keyboard shortcuts.",
-        "FUZZY_SEARCH": "Search for entries in the current working directory.",
-        "FS_LIST_VIEW": "Toggle between list and grid view in the file browser.",
-        "FS_DOTFILES": "Toggle hidden files and directories in the file browser.",
-        "KB_PASSMODE": "Toggle the on-screen keyboard's \"Password Mode\", which allows you to safely<br>type sensitive information even if your screen might be recorded (disable visual input feedback).",
-        "DEV_DEBUG": "Open Chromium Dev Tools, for debugging purposes.",
-        "DEV_RELOAD": "Trigger front-end hot reload."
+        COPY: "Copy selected buffer from the terminal.",
+        PASTE: "Paste system clipboard to the terminal.",
+        NEXT_TAB: "Switch to the next opened terminal tab (left to right order).",
+        PREVIOUS_TAB: "Switch to the previous opened terminal tab (right to left order).",
+        TAB_X: "Switch to terminal tab <strong>X</strong>, or create it if it hasn't been opened yet.",
+        SETTINGS: "Open the settings editor.",
+        SHORTCUTS: "List and edit available keyboard shortcuts.",
+        FUZZY_SEARCH: "Search for entries in the current working directory.",
+        FS_LIST_VIEW: "Toggle between list and grid view in the file browser.",
+        FS_DOTFILES: "Toggle hidden files and directories in the file browser.",
+        KB_PASSMODE:
+            'Toggle the on-screen keyboard\'s "Password Mode", which allows you to safely<br>type sensitive information even if your screen might be recorded (disable visual input feedback).',
+        DEV_DEBUG: "Open Chromium Dev Tools, for debugging purposes.",
+        DEV_RELOAD: "Trigger front-end hot reload.",
     };
 
     let appList = "";
-    window.shortcuts.filter(e => e.type === "app").forEach(cut => {
-        const action = (cut.action.startsWith("TAB_")) ? "TAB_X" : cut.action;
+    window.shortcuts
+        .filter((e) => e.type === "app")
+        .forEach((cut) => {
+            const action = cut.action.startsWith("TAB_") ? "TAB_X" : cut.action;
 
-        appList += `<tr>
-                        <td>${(cut.enabled) ? 'YES' : 'NO'}</td>
+            appList += `<tr>
+                        <td>${cut.enabled ? "YES" : "NO"}</td>
                         <td><input disabled type="text" maxlength=25 value="${cut.trigger}"></td>
                         <td>${shortcutsDefinition[action]}</td>
                     </tr>`;
-    });
+        });
 
     let customList = "";
-    window.shortcuts.filter(e => e.type === "shell").forEach(cut => {
-        customList += `<tr>
-                            <td>${(cut.enabled) ? 'YES' : 'NO'}</td>
+    window.shortcuts
+        .filter((e) => e.type === "shell")
+        .forEach((cut) => {
+            customList += `<tr>
+                            <td>${cut.enabled ? "YES" : "NO"}</td>
                             <td><input disabled type="text" maxlength=25 value="${cut.trigger}"></td>
                             <td>
                                 <input disabled type="text" placeholder="Run terminal command..." value="${cut.action}">
-                                <input disabled type="checkbox" name="shortcutsHelpNew_Enter" ${(cut.linebreak) ? 'checked' : ''}>
+                                <input disabled type="checkbox" name="shortcutsHelpNew_Enter" ${cut.linebreak ? "checked" : ""}>
                                 <label for="shortcutsHelpNew_Enter">Enter</label>
                             </td>
                         </tr>`;
-    });
+        });
 
     window.keyboard.detach();
-    new Modal({
-        type: "custom",
-        title: `Available Keyboard Shortcuts <i>(v${electron.remote.app.getVersion()})</i>`,
-        html: `<h5>Using either the on-screen or a physical keyboard, you can use the following shortcuts:</h5>
+    new Modal(
+        {
+            type: "custom",
+            title: `Available Keyboard Shortcuts <i>(v${electron.remote.app.getVersion()})</i>`,
+            html: `<h5>Using either the on-screen or a physical keyboard, you can use the following shortcuts:</h5>
                 <details open id="shortcutsHelpAccordeon1">
                     <summary>Emulator shortcuts</summary>
                     <table class="shortcutsHelp">
@@ -943,29 +985,34 @@ window.openShortcutsHelp = () => {
                     </table>
                 </details>
                 <br>`,
-        buttons: [
-            {label: "Open Shortcuts File", action:`electron.shell.openPath('${shortcutsFile}');electronWin.minimize();`},
-            {label: "Reload UI", action: "window.location.reload(true);"},
-        ]
-    }, () => {
-        window.keyboard.attach();
-        window.term[window.currentTerm].term.focus();
-    });
+            buttons: [
+                {
+                    label: "Open Shortcuts File",
+                    action: `electron.shell.openPath('${shortcutsFile}');electronWin.minimize();`,
+                },
+                { label: "Reload UI", action: "window.location.reload(true);" },
+            ],
+        },
+        () => {
+            window.keyboard.attach();
+            window.term[window.currentTerm].term.focus();
+        }
+    );
 
-    const wrap1 = document.getElementById('shortcutsHelpAccordeon1');
-    const wrap2 = document.getElementById('shortcutsHelpAccordeon2');
+    const wrap1 = document.getElementById("shortcutsHelpAccordeon1");
+    const wrap2 = document.getElementById("shortcutsHelpAccordeon2");
 
-    wrap1.addEventListener('toggle', e => {
+    wrap1.addEventListener("toggle", (e) => {
         wrap2.open = !wrap1.open;
     });
 
-    wrap2.addEventListener('toggle', e => {
+    wrap2.addEventListener("toggle", (e) => {
         wrap1.open = !wrap2.open;
     });
 };
 
-window.useAppShortcut = action => {
-    switch(action) {
+window.useAppShortcut = (action) => {
+    switch (action) {
         case "COPY":
             window.term[window.currentTerm].clipboard.copy();
             return true;
@@ -973,31 +1020,31 @@ window.useAppShortcut = action => {
             window.term[window.currentTerm].clipboard.paste();
             return true;
         case "NEXT_TAB":
-                if (window.term[window.currentTerm+1]) {
-                    window.focusShellTab(window.currentTerm+1);
-                } else if (window.term[window.currentTerm+2]) {
-                    window.focusShellTab(window.currentTerm+2);
-                } else if (window.term[window.currentTerm+3]) {
-                    window.focusShellTab(window.currentTerm+3);
-                } else if (window.term[window.currentTerm+4]) {
-                    window.focusShellTab(window.currentTerm+4);
-                } else {
-                    window.focusShellTab(0);
-                }
+            if (window.term[window.currentTerm + 1]) {
+                window.focusShellTab(window.currentTerm + 1);
+            } else if (window.term[window.currentTerm + 2]) {
+                window.focusShellTab(window.currentTerm + 2);
+            } else if (window.term[window.currentTerm + 3]) {
+                window.focusShellTab(window.currentTerm + 3);
+            } else if (window.term[window.currentTerm + 4]) {
+                window.focusShellTab(window.currentTerm + 4);
+            } else {
+                window.focusShellTab(0);
+            }
             return true;
         case "PREVIOUS_TAB": {
-                const i = window.currentTerm || 4;
-                if (window.term[i] && i !== window.currentTerm) {
-                    window.focusShellTab(i);
-                } else if (window.term[i-1]) {
-                    window.focusShellTab(i-1);
-                } else if (window.term[i-2]) {
-                    window.focusShellTab(i-2);
-                } else if (window.term[i-3]) {
-                    window.focusShellTab(i-3);
-                } else if (window.term[i-4]) {
-                    window.focusShellTab(i-4);
-                }
+            const i = window.currentTerm || 4;
+            if (window.term[i] && i !== window.currentTerm) {
+                window.focusShellTab(i);
+            } else if (window.term[i - 1]) {
+                window.focusShellTab(i - 1);
+            } else if (window.term[i - 2]) {
+                window.focusShellTab(i - 2);
+            } else if (window.term[i - 3]) {
+                window.focusShellTab(i - 3);
+            } else if (window.term[i - 4]) {
+                window.focusShellTab(i - 4);
+            }
             return true;
         }
         case "TAB_1":
@@ -1050,14 +1097,16 @@ const globalShortcut = electron.remote.globalShortcut;
 globalShortcut.unregisterAll();
 
 window.registerKeyboardShortcuts = () => {
-    window.shortcuts.forEach(cut => {
+    window.shortcuts.forEach((cut) => {
         if (!cut.enabled) return;
 
         if (cut.type === "app") {
             if (cut.action === "TAB_X") {
                 for (let i = 1; i <= 5; i++) {
                     const trigger = cut.trigger.replace("X", i);
-                    const dfn = () => { window.useAppShortcut(`TAB_${i}`) };
+                    const dfn = () => {
+                        window.useAppShortcut(`TAB_${i}`);
+                    };
                     globalShortcut.register(trigger, dfn);
                 }
             } else {
@@ -1067,7 +1116,7 @@ window.registerKeyboardShortcuts = () => {
             }
         } else if (cut.type === "shell") {
             globalShortcut.register(cut.trigger, () => {
-                const fn = (cut.linebreak) ? "writelr" : "write";
+                const fn = cut.linebreak ? "writelr" : "write";
                 window.term[window.currentTerm][fn](cut.action);
             });
         } else {
@@ -1087,7 +1136,7 @@ window.addEventListener("blur", () => {
 });
 
 // Prevent showing menu, exiting fullscreen or app with keyboard shortcuts
-document.addEventListener("keydown", e => {
+document.addEventListener("keydown", (e) => {
     if (e.key === "Alt") {
         e.preventDefault();
     }
@@ -1106,7 +1155,7 @@ document.addEventListener("keydown", e => {
 });
 
 // Fix #265
-window.addEventListener("keyup", e => {
+window.addEventListener("keyup", (e) => {
     if (require("os").platform() === "win32" && e.key === "F4" && e.altKey === true) {
         electron.remote.app.quit();
     }
@@ -1142,9 +1191,9 @@ electronWin.on("resize", () => {
         const size = win.getSize();
 
         if (size[0] >= size[1]) {
-            win.setSize(size[0], parseInt(size[0] * 9 / 16));
+            win.setSize(size[0], parseInt((size[0] * 9) / 16));
         } else {
-            win.setSize(size[1], parseInt(size[1] * 9 / 16));
+            win.setSize(size[1], parseInt((size[1] * 9) / 16));
         }
     }, 100);
 });

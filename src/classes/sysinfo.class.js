@@ -52,7 +52,7 @@ class Sysinfo {
         document.querySelector("#mod_sysinfo > div:first-child > h1").innerHTML = time.getFullYear();
 
         let month = time.getMonth();
-        switch(month) {
+        switch (month) {
             case 0:
                 month = "JAN";
                 break;
@@ -90,9 +90,9 @@ class Sysinfo {
                 month = "DEC";
                 break;
         }
-        document.querySelector("#mod_sysinfo > div:first-child > h2").innerHTML = month+" "+time.getDate();
+        document.querySelector("#mod_sysinfo > div:first-child > h2").innerHTML = month + " " + time.getDate();
 
-        const timeToNewDay = ((23 - time.getHours()) * 3600000) + ((59 - time.getMinutes()) * 60000);
+        const timeToNewDay = (23 - time.getHours()) * 3600000 + (59 - time.getMinutes()) * 60000;
         setTimeout(() => {
             this.updateDate();
         }, timeToNewDay);
@@ -102,22 +102,27 @@ class Sysinfo {
             raw: Math.floor(require("os").uptime()),
             days: 0,
             hours: 0,
-            minutes: 0
+            minutes: 0,
         };
 
-        uptime.days = Math.floor(uptime.raw/86400);
-        uptime.raw -= uptime.days*86400;
-        uptime.hours = Math.floor(uptime.raw/3600);
-        uptime.raw -= uptime.hours*3600;
-        uptime.minutes = Math.floor(uptime.raw/60);
+        uptime.days = Math.floor(uptime.raw / 86400);
+        uptime.raw -= uptime.days * 86400;
+        uptime.hours = Math.floor(uptime.raw / 3600);
+        uptime.raw -= uptime.hours * 3600;
+        uptime.minutes = Math.floor(uptime.raw / 60);
 
-        if (uptime.hours.toString().length !== 2) uptime.hours = "0"+uptime.hours;
-        if (uptime.minutes.toString().length !== 2) uptime.minutes = "0"+uptime.minutes;
+        if (uptime.hours.toString().length !== 2) uptime.hours = "0" + uptime.hours;
+        if (uptime.minutes.toString().length !== 2) uptime.minutes = "0" + uptime.minutes;
 
-        document.querySelector("#mod_sysinfo > div:nth-child(2) > h2").innerHTML = uptime.days + '<span style="opacity:0.5;">d</span>' + uptime.hours + '<span style="opacity:0.5;">:</span>' + uptime.minutes;
+        document.querySelector("#mod_sysinfo > div:nth-child(2) > h2").innerHTML =
+            uptime.days +
+            '<span style="opacity:0.5;">d</span>' +
+            uptime.hours +
+            '<span style="opacity:0.5;">:</span>' +
+            uptime.minutes;
     }
     updateBattery() {
-        window.si.battery().then(bat => {
+        window.si.battery().then((bat) => {
             const indicator = document.querySelector("#mod_sysinfo > div:last-child > h2");
             if (bat.hasBattery) {
                 if (bat.isCharging) {
@@ -125,7 +130,7 @@ class Sysinfo {
                 } else if (bat.acConnected) {
                     indicator.innerHTML = "WIRED";
                 } else {
-                    indicator.innerHTML = bat.percent+"%";
+                    indicator.innerHTML = bat.percent + "%";
                 }
             } else {
                 indicator.innerHTML = "ON";
@@ -135,5 +140,5 @@ class Sysinfo {
 }
 
 module.exports = {
-    Sysinfo
+    Sysinfo,
 };

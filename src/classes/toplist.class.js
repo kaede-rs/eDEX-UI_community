@@ -23,63 +23,65 @@ class Toplist {
         if (this.currentlyUpdating) return;
 
         this.currentlyUpdating = true;
-        window.si.processes().then(data => {
+        window.si.processes().then((data) => {
             if (window.settings.excludeThreadsFromToplist === true) {
-                data.list = data.list.sort((a, b) => {
-                    return (a.pid-b.pid);
-                }).filter((e, index, a) => {
-                    const i = a.findIndex(x => x.name === e.name);
-                    if (i !== -1 && i !== index) {
-                        a[i].cpu = a[i].cpu+e.cpu;
-                        a[i].mem = a[i].mem+e.mem;
-                        return false;
-                    }
-                    return true;
-                });
+                data.list = data.list
+                    .sort((a, b) => {
+                        return a.pid - b.pid;
+                    })
+                    .filter((e, index, a) => {
+                        const i = a.findIndex((x) => x.name === e.name);
+                        if (i !== -1 && i !== index) {
+                            a[i].cpu = a[i].cpu + e.cpu;
+                            a[i].mem = a[i].mem + e.mem;
+                            return false;
+                        }
+                        return true;
+                    });
             }
 
-            const list = data.list.sort((a, b) => {
-                return ((b.cpu-a.cpu)*100 + b.mem-a.mem);
-            }).splice(0, 5);
+            const list = data.list
+                .sort((a, b) => {
+                    return (b.cpu - a.cpu) * 100 + b.mem - a.mem;
+                })
+                .splice(0, 5);
 
-            document.querySelectorAll("#mod_toplist_table > tr").forEach(el => {
+            document.querySelectorAll("#mod_toplist_table > tr").forEach((el) => {
                 el.remove();
             });
-            list.forEach(proc => {
+            list.forEach((proc) => {
                 const el = document.createElement("tr");
                 el.innerHTML = `<td>${proc.pid}</td>
                                 <td><strong>${proc.name}</strong></td>
-                                <td>${Math.round(proc.cpu*10)/10}%</td>
-                                <td>${Math.round(proc.mem*10)/10}%</td>`;
+                                <td>${Math.round(proc.cpu * 10) / 10}%</td>
+                                <td>${Math.round(proc.mem * 10) / 10}%</td>`;
                 document.getElementById("mod_toplist_table").append(el);
             });
             this.currentlyUpdating = false;
         });
     }
 
-    processList(){
+    processList() {
         let sortKey;
         let ascending = false;
         let removed = false;
         let currentlyUpdating = false;
 
-        function setSortKey(fieldName){
-            if (sortKey === fieldName){
-                if (ascending){
+        function setSortKey(fieldName) {
+            if (sortKey === fieldName) {
+                if (ascending) {
                     sortKey = undefined;
                     ascending = false;
-                }
-                else{
+                } else {
                     ascending = true;
                 }
-            }
-            else {
+            } else {
                 sortKey = fieldName;
                 ascending = false;
             }
         }
 
-        function formatRuntime(ms){
+        function formatRuntime(ms) {
             const msInDay = 24 * 60 * 60 * 1000;
             const days = Math.floor(ms / msInDay);
             let remainingMS = ms % msInDay;
@@ -100,22 +102,24 @@ class Toplist {
         function updateProcessList() {
             if (currentlyUpdating) return;
             currentlyUpdating = true;
-            window.si.processes().then(data => {
+            window.si.processes().then((data) => {
                 if (window.settings.excludeThreadsFromToplist === true) {
-                    data.list = data.list.sort((a, b) => {
-                        return (a.pid - b.pid);
-                    }).filter((e, index, a) => {
-                        const i = a.findIndex(x => x.name === e.name);
-                        if (i !== -1 && i !== index) {
-                            a[i].cpu = a[i].cpu + e.cpu;
-                            a[i].mem = a[i].mem + e.mem;
-                            return false;
-                        }
-                        return true;
-                    });
+                    data.list = data.list
+                        .sort((a, b) => {
+                            return a.pid - b.pid;
+                        })
+                        .filter((e, index, a) => {
+                            const i = a.findIndex((x) => x.name === e.name);
+                            if (i !== -1 && i !== index) {
+                                a[i].cpu = a[i].cpu + e.cpu;
+                                a[i].mem = a[i].mem + e.mem;
+                                return false;
+                            }
+                            return true;
+                        });
                 }
 
-                data.list.forEach(proc => {
+                data.list.forEach((proc) => {
                     proc.runtime = new Date(Date.now() - Date.parse(proc.started));
                 });
 
@@ -130,8 +134,7 @@ class Toplist {
                                 if (a.name > b.name) return -1;
                                 if (a.name < b.name) return 1;
                                 return 0;
-                            }
-                            else {
+                            } else {
                                 if (a.name < b.name) return -1;
                                 if (a.name > b.name) return 1;
                                 return 0;
@@ -141,8 +144,7 @@ class Toplist {
                                 if (a.user > b.user) return -1;
                                 if (a.user < b.user) return 1;
                                 return 0;
-                            }
-                            else {
+                            } else {
                                 if (a.user < b.user) return -1;
                                 if (a.user > b.user) return 1;
                                 return 0;
@@ -165,17 +167,17 @@ class Toplist {
                             else return b.runtime - a.runtime;
                         default:
                             // default to the same sorting as the toplist
-                            return ((b.cpu - a.cpu) * 100 + b.mem - a.mem);
+                            return (b.cpu - a.cpu) * 100 + b.mem - a.mem;
                     }
                 });
 
                 if (removed) clearInterval(updateInterval);
                 else {
-                    document.querySelectorAll("#processList > tr").forEach(el => {
+                    document.querySelectorAll("#processList > tr").forEach((el) => {
                         el.remove();
                     });
 
-                    list.forEach(proc => {
+                    list.forEach((proc) => {
                         const el = document.createElement("tr");
                         el.innerHTML = `<td class="pid">${proc.pid}</td>
                             <td class="name">${proc.name}</td>
@@ -221,15 +223,15 @@ class Toplist {
         );
 
         const headers = document.getElementsByClassName("header");
-        for (const header of headers){
+        for (const header of headers) {
             const title = header.textContent;
             header.addEventListener("click", () => {
                 for (const header of headers) {
-                    header.textContent = header.textContent.replace('\u25B2', "").replace('\u25BC', "");
+                    header.textContent = header.textContent.replace("\u25B2", "").replace("\u25BC", "");
                 }
                 setSortKey(title);
-                if (sortKey){
-                    header.textContent = `${title}${ascending ? '\u25B2' : '\u25BC'}`;
+                if (sortKey) {
+                    header.textContent = `${title}${ascending ? "\u25B2" : "\u25BC"}`;
                 }
             });
         }
@@ -242,5 +244,5 @@ class Toplist {
 }
 
 module.exports = {
-    Toplist
+    Toplist,
 };

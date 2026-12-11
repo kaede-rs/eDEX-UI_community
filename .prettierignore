@@ -1,0 +1,12 @@
+# Generated / vendored / data files: never formatted by hand.
+package-lock.json
+**/package-lock.json
+dist/
+prebuild-src/
+node_modules/
+file-icons/
+media/
+docs/baseline-screenshots/
+src/assets/**/*.json
+src/assets/misc/file-icons-match.js
+src/assets/vendor/

@@ -25,14 +25,14 @@ class Netstat {
         </div>`;
 
         this.offline = false;
-        this.lastconn = {finished: false}; // Prevent geoip lookup attempt until maxminddb is loaded
+        this.lastconn = { finished: false }; // Prevent geoip lookup attempt until maxminddb is loaded
         this.iface = null;
         this.failedAttempts = {};
         this.runsBeforeGeoIPUpdate = 0;
 
         this._httpsAgent = new require("https").Agent({
             keepAlive: false,
-            maxSockets: 10
+            maxSockets: 10,
         });
 
         // Init updaters
@@ -43,21 +43,28 @@ class Netstat {
 
         // Init GeoIP integrated backend
         this.geoLookup = {
-            get: () => null
+            get: () => null,
         };
         const geolite2 = require("geolite2-redist");
         const maxmind = require("maxmind");
-        geolite2.downloadDbs(require("path").join(require("@electron/remote").app.getPath("userData"), "geoIPcache")).then(() => {
-           geolite2.open('GeoLite2-City', path => {
-                return maxmind.open(path);
-            }).catch(e => {throw e}).then(lookup => {
-                this.geoLookup = lookup;
-                this.lastconn.finished = true;
+        geolite2
+            .downloadDbs(require("path").join(require("@electron/remote").app.getPath("userData"), "geoIPcache"))
+            .then(() => {
+                geolite2
+                    .open("GeoLite2-City", (path) => {
+                        return maxmind.open(path);
+                    })
+                    .catch((e) => {
+                        throw e;
+                    })
+                    .then((lookup) => {
+                        this.geoLookup = lookup;
+                        this.lastconn.finished = true;
+                    });
             });
-        });
     }
     updateInfo() {
-        window.si.networkInterfaces().then(async data => {
+        window.si.networkInterfaces().then(async (data) => {
             let offline = false;
 
             let net = data[0];
@@ -87,9 +94,12 @@ class Netstat {
                         document.getElementById("mod_netstat_iname").innerText = "Interface: (offline)";
 
                         this.offline = true;
-                        document.querySelector("#mod_netstat_innercontainer > div:first-child > h2").innerHTML = "OFFLINE";
-                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML = "--.--.--.--";
-                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2").innerHTML = "--ms";
+                        document.querySelector("#mod_netstat_innercontainer > div:first-child > h2").innerHTML =
+                            "OFFLINE";
+                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML =
+                            "--.--.--.--";
+                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2").innerHTML =
+                            "--ms";
                         break;
                     }
                 }
@@ -99,54 +109,75 @@ class Netstat {
 
             this.iface = net.iface;
             this.internalIPv4 = net.ip4;
-            document.getElementById("mod_netstat_iname").innerText = "Interface: "+net.iface;
+            document.getElementById("mod_netstat_iname").innerText = "Interface: " + net.iface;
 
             if (net.ip4 !== "127.0.0.1") {
                 if (this.runsBeforeGeoIPUpdate === 0 && this.lastconn.finished) {
-                    this.lastconn = require("https").get({host: "myexternalip.com", port: 443, path: "/json", localAddress: net.ip4, agent: this._httpsAgent}, res => {
-                        let rawData = "";
-                        res.on("data", chunk => {
-                            rawData += chunk;
-                        });
-                        res.on("end", () => {
-                            try {
-                                const data = JSON.parse(rawData);
-                                this.ipinfo = {
-                                    ip: data.ip,
-                                    geo: this.geoLookup.get(data.ip).location
-                                };
+                    this.lastconn = require("https")
+                        .get(
+                            {
+                                host: "myexternalip.com",
+                                port: 443,
+                                path: "/json",
+                                localAddress: net.ip4,
+                                agent: this._httpsAgent,
+                            },
+                            (res) => {
+                                let rawData = "";
+                                res.on("data", (chunk) => {
+                                    rawData += chunk;
+                                });
+                                res.on("end", () => {
+                                    try {
+                                        const data = JSON.parse(rawData);
+                                        this.ipinfo = {
+                                            ip: data.ip,
+                                            geo: this.geoLookup.get(data.ip).location,
+                                        };
 
-                                const ip = this.ipinfo.ip;
-                                document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML = window._escapeHtml(ip);
+                                        const ip = this.ipinfo.ip;
+                                        document.querySelector(
+                                            "#mod_netstat_innercontainer > div:nth-child(2) > h2"
+                                        ).innerHTML = window._escapeHtml(ip);
 
-                                this.runsBeforeGeoIPUpdate = 10;
-                            } catch(e) {
-                                this.failedAttempts[e] = (this.failedAttempts[e] || 0) + 1;
-                                if (this.failedAttempts[e] > 2) return false;
-                                console.warn(e);
-                                console.info(rawData.toString());
-                                const electron = require("electron");
-                                electron.ipcRenderer.send("log", "note", "NetStat: Error parsing data from myexternalip.com");
-                                electron.ipcRenderer.send("log", "debug", `Error: ${e}`);
+                                        this.runsBeforeGeoIPUpdate = 10;
+                                    } catch (e) {
+                                        this.failedAttempts[e] = (this.failedAttempts[e] || 0) + 1;
+                                        if (this.failedAttempts[e] > 2) return false;
+                                        console.warn(e);
+                                        console.info(rawData.toString());
+                                        const electron = require("electron");
+                                        electron.ipcRenderer.send(
+                                            "log",
+                                            "note",
+                                            "NetStat: Error parsing data from myexternalip.com"
+                                        );
+                                        electron.ipcRenderer.send("log", "debug", `Error: ${e}`);
+                                    }
+                                });
                             }
+                        )
+                        .on("error", (e) => {
+                            // Drop it
                         });
-                    }).on("error", e => {
-                        // Drop it
-                    });
                 } else if (this.runsBeforeGeoIPUpdate !== 0) {
                     this.runsBeforeGeoIPUpdate = this.runsBeforeGeoIPUpdate - 1;
                 }
 
-                const p = await this.ping(window.settings.pingAddr || "1.1.1.1", 80, net.ip4).catch(() => { offline = true });
+                const p = await this.ping(window.settings.pingAddr || "1.1.1.1", 80, net.ip4).catch(() => {
+                    offline = true;
+                });
 
                 this.offline = offline;
                 if (offline) {
                     document.querySelector("#mod_netstat_innercontainer > div:first-child > h2").innerHTML = "OFFLINE";
-                    document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML = "--.--.--.--";
+                    document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML =
+                        "--.--.--.--";
                     document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2").innerHTML = "--ms";
                 } else {
                     document.querySelector("#mod_netstat_innercontainer > div:first-child > h2").innerHTML = "ONLINE";
-                    document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2").innerHTML = Math.round(p)+"ms";
+                    document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2").innerHTML =
+                        Math.round(p) + "ms";
                 }
             }
         });
@@ -156,22 +187,25 @@ class Netstat {
             const s = new require("net").Socket();
             const start = process.hrtime();
 
-            s.connect({
-                port,
-                host: target,
-                localAddress: local,
-                family: 4
-            }, () => {
-                const time_arr = process.hrtime(start);
-                const time = (time_arr[0] * 1e9 + time_arr[1]) / 1e6;
-                resolve(time);
-                s.destroy();
-            });
-            s.on('error', e => {
+            s.connect(
+                {
+                    port,
+                    host: target,
+                    localAddress: local,
+                    family: 4,
+                },
+                () => {
+                    const time_arr = process.hrtime(start);
+                    const time = (time_arr[0] * 1e9 + time_arr[1]) / 1e6;
+                    resolve(time);
+                    s.destroy();
+                }
+            );
+            s.on("error", (e) => {
                 s.destroy();
                 reject(e);
             });
-            s.setTimeout(1900, function() {
+            s.setTimeout(1900, function () {
                 s.destroy();
                 reject(new Error("Socket timeout"));
             });
@@ -180,5 +214,5 @@ class Netstat {
 }
 
 module.exports = {
-    Netstat
+    Netstat,
 };
