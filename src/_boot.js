@@ -30,7 +30,6 @@ if (!gotLock) {
 signale.time("Startup");
 
 const electron = require("electron");
-require("@electron/remote/main").initialize();
 const ipc = electron.ipcMain;
 const path = require("path");
 const url = require("url");
@@ -46,10 +45,6 @@ const { validateSettings, validateWindowState } = require("./lib/validateSetting
 const matchIcon = require("./assets/misc/file-icons-match.js");
 const fileIcons = require("./assets/icons/file-icons.json");
 const Terminal = require("./classes/terminal.class.js").Terminal;
-
-ipc.on("log", (e, type, content) => {
-    signale[type](content);
-});
 
 // --- eDEX bridge (Phase 5a): main side of the `window.edex` preload API ---
 // The renderer talks to main only through contextBridge; these handlers are
@@ -128,7 +123,9 @@ ipc.handle("edex:app:getAppInfo", () => {
 ipc.handle("edex:app:getPaths", () => ({
     userData: app.getPath("userData"),
     themesDir,
-    keyboardsDir,
+    // The const is named kblayoutsDir in _boot.js; the bridge property
+    // stays keyboardsDir (what the renderer reads).
+    keyboardsDir: kblayoutsDir,
     fontsDir,
     geoIPCacheDir: path.join(app.getPath("userData"), "geoIPcache"),
 }));
@@ -221,7 +218,7 @@ ipc.handle("edex:assets:matchIcons", (e, names) => {
     });
 });
 
-// log (new channel; the old "log" handler above stays until the flip)
+// log
 // Unknown type → signale.warn + drop; content truncated to 4096 chars (§2.4).
 const LOG_TYPES = [
     "fatal",
@@ -916,29 +913,19 @@ function createWindow(settings) {
         webPreferences: {
             devTools: true,
             preload: path.join(__dirname, "preload.js"),
-            enableRemoteModule: true,
-            contextIsolation: false,
-            // INTERIM (Phase 3): Electron 20 sandboxes renderers by
-            // default, which would cut off this app's nodeIntegration
-            // renderer. sandbox stays off until the Phase 5 bridge
-            // (preload + contextBridge + IPC) replaces remote and the
-            // renderer's direct Node access — that phase deletes this
-            // line. Do not remove it before then.
-            sandbox: false,
+            // FLIP (Phase 5a): the renderer is sandboxed and talks to
+            // main only through the preload bridge (window.edex).
+            // nodeIntegration and @electron/remote are gone.
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true,
             backgroundThrottling: false,
             webSecurity: true,
-            nodeIntegration: true,
             nodeIntegrationInSubFrames: false,
             allowRunningInsecureContent: false,
             experimentalFeatures: settings.experimentalFeatures || false,
         },
     });
-
-    // @electron/remote needs an explicit per-window enable() since
-    // Electron 14; without it every remote.* call in the renderer
-    // throws. Removed by the Phase 5 bridge along with the dep.
-    // Must run before loadURL: the renderer starts executing after it.
-    require("@electron/remote/main").enable(win.webContents);
 
     win.loadURL(
         url.format({

@@ -38,8 +38,10 @@ export default [
         },
     },
     {
-        // Renderer: browser globals on top of Node (nodeIntegration era).
-        // The bridge phases will narrow this to browser-only.
+        // Renderer: browser-only after the Phase 5a bridge flip
+        // (sandboxed, nodeIntegration off, contextBridge only). The
+        // `module` global is declared because every class file guards
+        // its module.exports with `typeof module !== "undefined"`.
         // The class names below are real runtime globals: ui.html loads the
         // 18 class scripts and _renderer.js as classic <script> tags, and
         // _renderer.js publishes helpers/settings on window.
@@ -48,8 +50,8 @@ export default [
             ecmaVersion: 2022,
             sourceType: "commonjs",
             globals: {
-                ...globals.node,
                 ...globals.browser,
+                module: "readonly",
                 Modal: "readonly",
                 Terminal: "readonly",
                 Clock: "readonly",
@@ -72,9 +74,29 @@ export default [
                 _escapeHtml: "readonly",
                 _loadTheme: "readonly",
                 settings: "readonly",
-                settingsDir: "readonly",
-                themesDir: "readonly",
-                keyboardsDir: "readonly",
+            },
+        },
+    },
+    {
+        // Main process + preload + hybrid terminal class: plain Node.
+        // terminal.class.js is hybrid (client half runs in the renderer,
+        // server half is required by main), so it gets both globals.
+        files: [
+            "src/_boot.js",
+            "src/_multithread.js",
+            "src/preload.js",
+            "src/lib/geoLookup.js",
+            "src/lib/updateStatus.js",
+            "src/lib/validateSettings.js",
+            "src/lib/normalizeWsMessage.js",
+            "src/classes/terminal.class.js",
+        ],
+        languageOptions: {
+            ecmaVersion: 2022,
+            sourceType: "commonjs",
+            globals: {
+                ...globals.node,
+                ...globals.browser,
             },
         },
     },
