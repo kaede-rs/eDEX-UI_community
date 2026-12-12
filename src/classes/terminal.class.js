@@ -37,6 +37,11 @@ class Terminal {
             // load failed), fall back to the unfiltered base colors.
             const termColors = window.termColors || {};
 
+            // Configured size is physical px (upstream/XWayland DPR 1);
+            // divide by devicePixelRatio so native-Wayland fractional
+            // scaling doesn't enlarge glyphs. See lib/terminalFontSize.js.
+            this._configuredFontSize = window.theme.terminal.fontSize || window.settings.termFontSize || 15;
+
             this.term = new this.xTerm({
                 cols: 80,
                 rows: 24,
@@ -44,7 +49,7 @@ class Terminal {
                 cursorStyle: window.theme.terminal.cursorStyle || "block",
                 allowTransparency: window.theme.terminal.allowTransparency || false,
                 fontFamily: window.theme.terminal.fontFamily || "Fira Mono",
-                fontSize: window.theme.terminal.fontSize || window.settings.termFontSize || 15,
+                fontSize: window.terminalFontSize(this._configuredFontSize, window.devicePixelRatio),
                 fontWeight: window.theme.terminal.fontWeight || "normal",
                 fontWeightBold: window.theme.terminal.fontWeightBold || "bold",
                 letterSpacing: window.theme.terminal.letterSpacing || 0,
@@ -205,6 +210,12 @@ class Terminal {
 
             this.fit = () => {
                 this.lastRefit = Date.now();
+                // Re-derive on every fit so moving the window to an
+                // output with a different scale keeps physical size.
+                const effectiveFontSize = window.terminalFontSize(this._configuredFontSize, window.devicePixelRatio);
+                if (Math.abs(this.term.options.fontSize - effectiveFontSize) > 0.01) {
+                    this.term.options.fontSize = effectiveFontSize;
+                }
                 let { cols, rows } = fitAddon.proposeDimensions();
 
                 // Apply custom fixes based on screen ratio, see #302
