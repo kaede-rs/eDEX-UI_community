@@ -905,10 +905,17 @@ function createWindow(settings) {
     } else {
         display = electron.screen.getPrimaryDisplay();
     }
-    const { x, y } = display.bounds;
-    let { width, height } = display.bounds;
-    width++;
-    height++;
+    // Size from the work area (DIP), not bounds+1: on Wayland with
+    // fractional scaling, bounds can report physical pixels while the
+    // window is sized in DIP, so a bounds-sized frameless window
+    // overflows the logical screen — right panel and keyboard cropped,
+    // vh-based text oversized (real-machine report, Phase 7). The
+    // work area is the logical size the compositor will actually give
+    // us; fullscreen lets the compositor decide entirely.
+    signale.info(
+        `Display bounds ${JSON.stringify(display.bounds)} workArea ${JSON.stringify(display.workArea)} scaleFactor ${display.scaleFactor}`
+    );
+    const { x, y, width, height } = display.workArea;
     win = new BrowserWindow({
         title: "eDEX-UI",
         x,
