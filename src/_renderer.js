@@ -3,10 +3,12 @@
 // no Node `global` — that assignment threw ReferenceError at load and
 // killed this whole file before boot() ran. window.eval is the only
 // eval in this context.)
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.eval = function () {
     throw new Error("eval() is disabled for security reasons.");
 };
 // Security helper :)
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._escapeHtml = (text) => {
     const map = {
         "&": "&amp;",
@@ -19,6 +21,7 @@ window._escapeHtml = (text) => {
         return map[m];
     });
 };
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._encodePathURI = (uri) => {
     // Encode per path segment so quotes, #, ? and spaces in a file
     // name cannot break out of the src attribute or change the URL.
@@ -27,6 +30,7 @@ window._encodePathURI = (uri) => {
         .map((segment) => encodeURIComponent(segment))
         .join("/");
 };
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._purifyCSS = (str) => {
     if (typeof str === "undefined") return "";
     if (typeof str !== "string") {
@@ -41,6 +45,7 @@ window._purifyCSS = (str) => {
         .replace(/expression\s*\([^)]*\)/gi, "")
         .replace(/javascript\s*:/gi, "");
 };
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._safeCssColor = (value, fallback) => {
     if (typeof value !== "string") return fallback;
     const trimmed = value.trim();
@@ -51,13 +56,16 @@ window._safeCssColor = (value, fallback) => {
     if (/^[a-zA-Z]{1,32}$/.test(trimmed)) return trimmed;
     return fallback;
 };
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._safeFontName = (value, fallback) => {
     return typeof value === "string" && /^[A-Za-z0-9 _-]{1,64}$/.test(value) ? value : fallback;
 };
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._safeRgbComponent = (value, fallback) => {
     const n = Number(value);
     return Number.isInteger(n) && n >= 0 && n <= 255 ? n : fallback;
 };
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._delay = (ms) => {
     return new Promise((resolve) => {
         setTimeout(resolve, ms);
@@ -81,6 +89,7 @@ try {
 }
 
 // Initiate basic error handling
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.onerror = (msg, path, line, col, error) => {
     const bootScreen = document.getElementById("boot_screen");
     if (!bootScreen) return;
@@ -112,12 +121,17 @@ async function boot() {
     // (window.edexPaths.fontsDir, window.edexAppInfo.platform, ...);
     // the module-level lets alone do not create window properties
     // (top-level `let` never does), so publish them here.
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.edexAppInfo = edexAppInfo;
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.edexPaths = edexPaths;
 
     // Load config
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.settings = settings;
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.shortcuts = shortcuts;
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.lastWindowState = lastWindowState;
 
     // Load CLI parameters
@@ -149,6 +163,7 @@ async function boot() {
     window.registerKeyboardShortcuts();
 
     // Init audio
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.audioManager = new AudioManager();
 
     // See #223
@@ -196,6 +211,7 @@ function reportBootFailure(err) {
 boot().catch(reportBootFailure);
 
 // Load UI theme
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._loadTheme = async (theme) => {
     if (document.querySelector("style.theming")) {
         document.querySelector("style.theming").remove();
@@ -284,6 +300,7 @@ window._loadTheme = async (theme) => {
     `;
     document.head.appendChild(style);
 
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.theme = theme;
     window.theme.r = r;
     window.theme.g = g;
@@ -295,17 +312,21 @@ window._loadTheme = async (theme) => {
     // leave it undefined and the terminal falls back to the unfiltered
     // base colors.
     try {
+        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
         window.termColors = await window.edex.terminal.computeColors(
             theme.terminal.colorFilter,
             `rgb(${r}, ${g}, ${b})`
         );
     } catch {
+        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
         window.termColors = undefined;
     }
 };
 
 function initGraphicalErrorHandling() {
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.edexErrorsModals = [];
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.onerror = (msg, path, line, col, error) => {
         const errorModal = new Modal({
             type: "error",
@@ -388,6 +409,7 @@ function initSystemInformationProxy() {
     document.addEventListener("visibilitychange", () => {
         window.edex.sysinfo.setActive(!document.hidden);
     });
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.si = new Proxy(
         {},
         {
@@ -632,6 +654,7 @@ function loadPanelClasses() {
 }
 // Settings shortcut can fire during the intro, before
 // settingsEditor.js replaces this stub with the real editor.
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.openSettings = async () => {
     await loadPanelClasses();
     return window.openSettings();
@@ -676,6 +699,7 @@ function createMainTerminal() {
         const tab = e.target.closest("[data-shell-tab]");
         if (tab) window.focusShellTab(Number(tab.dataset.shellTab));
     });
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.term = {
         0: new Terminal({
             role: "client",
@@ -683,6 +707,7 @@ function createMainTerminal() {
             port: edexAppInfo.terminalPort || window.settings.port || 3000,
         }),
     };
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.currentTerm = 0;
     window.term[0].onprocesschange = (p) => {
         const label = document.createElement("p");
@@ -745,6 +770,7 @@ async function initUI() {
     // caller instead of hanging on the boot screen.
     await loadPanelClasses();
     try {
+        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
         window.keyboard = await Keyboard.create({
             layout: settings.keyboard,
             container: "keyboard",
@@ -752,6 +778,7 @@ async function initUI() {
     } catch (err) {
         console.warn(`Keyboard layout "${settings.keyboard}" failed to load (${err.message}); using "en-US".`);
         settings.keyboard = "en-US";
+        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
         window.keyboard = await Keyboard.create({ layout: "en-US", container: "keyboard" });
     }
 
@@ -796,6 +823,7 @@ async function initUI() {
     greeter.remove();
 
     // Initialize modules
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.mods = {};
 
     // Left column
@@ -844,12 +872,14 @@ async function initUI() {
     // usable" in the main log is the socket connect while the shell
     // was still invisible, seconds before this reveal + focus.
     window.edex.app.bootTiming("terminal visible + focused", performance.now());
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.onmouseup = () => {
         if (window.keyboard && window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
     };
 
     await _delay(100);
 
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.fsDisp = new FilesystemDisplay({
         parentId: "filesystem",
     });
@@ -865,9 +895,11 @@ async function initUI() {
 
     await _delay(200);
 
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.updateCheck = new UpdateChecker();
 }
 
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.themeChanger = async (theme) => {
     await window.edex.settings.setThemeOverride(theme);
     setTimeout(() => {
@@ -875,8 +907,10 @@ window.themeChanger = async (theme) => {
     }, 100);
 };
 
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.remakeKeyboard = async (layout) => {
     document.getElementById("keyboard").innerHTML = "";
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.keyboard = await Keyboard.create({
         layout: layout || settings.keyboard,
         container: "keyboard",
@@ -884,10 +918,12 @@ window.remakeKeyboard = async (layout) => {
     await window.edex.settings.setKbOverride(layout);
 };
 
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.focusShellTab = async (number) => {
     window.audioManager.folder.play();
 
     if (number !== window.currentTerm && window.term[number]) {
+        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
         window.currentTerm = number;
 
         document.querySelectorAll(`ul#main_shell_tabs > li:not(:nth-child(${number + 1}))`).forEach((e) => {
@@ -952,6 +988,7 @@ window.focusShellTab = async (number) => {
 };
 
 // Settings editor
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.toggleFullScreen = async () => {
     const useFullscreen = await window.edex.window.toggleFullscreen();
 
@@ -960,6 +997,7 @@ window.toggleFullScreen = async () => {
 };
 
 // Display available keyboard shortcuts and custom shortcuts helper
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.openShortcutsHelp = () => {
     if (document.getElementById("settingsEditor")) return;
 
@@ -1067,6 +1105,7 @@ window.openShortcutsHelp = () => {
     });
 };
 
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.useAppShortcut = async (action) => {
     switch (action) {
         case "COPY":
@@ -1126,6 +1165,7 @@ window.useAppShortcut = async (action) => {
             return true;
         case "FUZZY_SEARCH":
             await loadPanelClasses();
+            // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
             window.activeFuzzyFinder = new FuzzyFinder();
             return true;
         case "FS_LIST_VIEW":
@@ -1152,6 +1192,7 @@ window.useAppShortcut = async (action) => {
 // Global keyboard shortcuts (main owns registration; the renderer only
 // supplies the list and receives trigger events — see #361 for the
 // blur/unregister, focus/re-register lifecycle).
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.registerKeyboardShortcuts = async () => {
     const { registered, failed } = await window.edex.shortcuts.registerAll(window.shortcuts);
     if (failed.length > 0) {
@@ -1210,6 +1251,7 @@ window.addEventListener("keyup", (e) => {
 });
 
 // Resize terminal with window
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.onresize = () => {
     if (typeof window.currentTerm !== "undefined") {
         if (typeof window.term[window.currentTerm] !== "undefined") {
@@ -1219,10 +1261,12 @@ window.onresize = () => {
 };
 
 // See #413
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.resizeTimeout = null;
 window.edex.window.onResize(() => {
     if (settings.keepGeometry === false) return;
     clearTimeout(window.resizeTimeout);
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.resizeTimeout = setTimeout(async () => {
         if (await window.edex.window.isFullscreen()) return false;
         if (await window.edex.window.isMaximized()) {

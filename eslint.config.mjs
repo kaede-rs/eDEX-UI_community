@@ -118,7 +118,19 @@ export default [
         rules: {
             eqeqeq: ["error", "always"],
             "prefer-const": "error",
-            "no-unused-vars": "warn",
+            "no-unused-vars": "error",
+            // New renderer state goes on window.edexState (single
+            // interim home until the ESM conversion), not on fresh
+            // window.* globals. Pre-existing assignments carry a
+            // per-site eslint-disable with this reason; a new site
+            // warns and fails --max-warnings 0.
+            "no-restricted-syntax": [
+                "warn",
+                {
+                    selector: "AssignmentExpression[left.object.name='window']",
+                    message: "Do not add new window.* globals; put new shared renderer state on window.edexState.",
+                },
+            ],
         },
     },
 ];

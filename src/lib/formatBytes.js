@@ -61,9 +61,13 @@ const formatNetworkBytes = formatBytes;
 const formatDiskSize = formatBytesLegacy;
 
 if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-restricted-syntax -- lib dual-export for classic-script renderer
     /** @type {any} */ (window).formatBytes = formatBytes;
+    // eslint-disable-next-line no-restricted-syntax -- lib dual-export for classic-script renderer
     /** @type {any} */ (window).formatBytesLegacy = formatBytesLegacy;
+    // eslint-disable-next-line no-restricted-syntax -- lib dual-export for classic-script renderer
     /** @type {any} */ (window).formatNetworkBytes = formatNetworkBytes;
+    // eslint-disable-next-line no-restricted-syntax -- lib dual-export for classic-script renderer
     /** @type {any} */ (window).formatDiskSize = formatDiskSize;
 }
 if (typeof module !== "undefined" && module.exports) {

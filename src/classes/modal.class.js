@@ -3,6 +3,7 @@
 // click listener on the modal element dispatches by data-modal-button.
 // window.generateId comes from lib/generateId.js (classic script in
 // ui.html, loaded before this file).
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.modals = {};
 
 class Modal {

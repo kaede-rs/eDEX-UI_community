@@ -36,6 +36,7 @@ function quoteShellArg(value, platform, shell) {
 }
 
 if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-restricted-syntax -- lib dual-export for classic-script renderer
     /** @type {any} */ (window).shellQuote = quoteShellArg;
 }
 if (typeof module !== "undefined" && module.exports) {

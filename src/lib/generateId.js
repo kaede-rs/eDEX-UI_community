@@ -6,6 +6,7 @@ function generateId() {
 }
 
 if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-restricted-syntax -- lib dual-export for classic-script renderer
     /** @type {any} */ (window).generateId = generateId;
 }
 if (typeof module !== "undefined" && module.exports) {

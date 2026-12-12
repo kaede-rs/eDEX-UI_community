@@ -3,6 +3,7 @@
 // everything it needs is on window (settings, edex bridge, Modal).
 // Defining window.openSettings here replaces the boot stub.
 
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.openSettings = async () => {
     if (document.getElementById("settingsEditor")) return;
 
@@ -260,6 +261,7 @@ window.openSettings = async () => {
     );
 };
 
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.writeFile = async (path) => {
     try {
         await window.edex.fs.writeFile(path, document.getElementById("fileEdit").value);
@@ -275,7 +277,9 @@ window.writeFile = async (path) => {
     }
 };
 
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.writeSettingsFile = async () => {
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.settings = {
         shell: document.getElementById("settingsEditor-shell").value,
         shellArgs: document.getElementById("settingsEditor-shellArgs").value,

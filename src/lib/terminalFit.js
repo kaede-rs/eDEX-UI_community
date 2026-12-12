@@ -30,6 +30,7 @@ function terminalFitCorrection(width, height, termFontSize) {
 }
 
 if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-restricted-syntax -- lib dual-export for classic-script renderer
     /** @type {any} */ (window).terminalFitCorrection = terminalFitCorrection;
 }
 if (typeof module !== "undefined" && module.exports) {

@@ -10,6 +10,7 @@ function terminalFontSize(configured, devicePixelRatio) {
 }
 
 if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-restricted-syntax -- lib dual-export for classic-script renderer
     /** @type {any} */ (window).terminalFontSize = terminalFontSize;
 }
 if (typeof module !== "undefined" && module.exports) {

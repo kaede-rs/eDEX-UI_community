@@ -15,6 +15,7 @@ function sanitizePasteText(text) {
 }
 
 if (typeof window !== "undefined") {
+    // eslint-disable-next-line no-restricted-syntax -- lib dual-export for classic-script renderer
     /** @type {any} */ (window).sanitizePasteText = sanitizePasteText;
 }
 if (typeof module !== "undefined" && module.exports) {
