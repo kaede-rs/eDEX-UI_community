@@ -30,23 +30,22 @@ class Netstat {
         this.failedAttempts = {};
         this.runsBeforeGeoIPUpdate = 0;
 
-        // GeoIP lives in main now (edex.geo). lookup() returns the
-        // location object for an IP (or null); ready() reports whether
-        // the MaxMind reader is loaded. lastconn.finished means the DB
-        // is ready (as before).
-        this.geoLookup = async (ip) => {
-            try {
-                return await window.edex.geo.lookup(ip);
-            } catch {
-                return null;
-            }
-        };
-
         // Init updaters
         this.updateInfo();
         this.infoUpdater = pollWhileVisible(() => {
             this.updateInfo();
         }, 2000);
+    }
+    // GeoIP lives in main (edex.geo). lookup() returns the location
+    // object for an IP (or null); ready() reports whether the
+    // MaxMind reader is loaded. lastconn.finished means the DB is
+    // ready (as before).
+    async geoLookup(ip) {
+        try {
+            return await window.edex.geo.lookup(ip);
+        } catch {
+            return null;
+        }
     }
     async updateInfo() {
         if (document.hidden) return;
@@ -115,7 +114,7 @@ class Netstat {
                         // A null geo (private/IPv6-without-record IP)
                         // is not an error: show the IP anyway and back
                         // off like a success, instead of throwing and
-                        // retrying (and logging) every poll (Phase 7).
+                        // retrying (and logging) every poll.
                         this.ipinfo = { ip, geo };
 
                         document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").textContent = ip;
