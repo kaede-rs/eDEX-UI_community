@@ -154,13 +154,13 @@ electron-rebuild step recompiles node-pty against Electron's ABI.
 
 The repo has two `package.json` files (`/` and `/src`); install both. The file-icon assets are committed as plain files (`src/assets/icons/file-icons.json`), so no submodule checkout is needed; `tools/file-icons-generator.js` regenerates those assets (needs the upstream file-icons repos cloned alongside; see its header). Arch/Omarchy equivalents of the Ubuntu CI packages are untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Upstream's `npm run install-linux` / `install-windows` scripts still exist but are deprecated in this fork; use `npm ci` as above instead. To save ~65MB of disk, the `src/` install may use `npm ci --prefix src --omit=optional` (skips pdfjs-dist's Node-only `@napi-rs/canvas` and the macOS-only temperature sensor); never omit optional deps in the root install — TypeScript's platform binary and `postject` are optional there and typecheck/packaging break without them. See [CONTRIBUTING.md](CONTRIBUTING.md).
+To save ~65MB of disk, the `src/` install may use `npm ci --prefix src --omit=optional` (skips pdfjs-dist's Node-only `@napi-rs/canvas` and the macOS-only temperature sensor); never omit optional deps in the root install — TypeScript's platform binary and `postject` are optional there and typecheck/packaging break without them. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 #### Building
 
 Note: Due to native modules, you can only build targets for the host OS you are using.
 
-- `npm ci` in the repo root and `npm ci --prefix src` (NOT `install-linux` or `install-windows`)
+- `npm ci` in the repo root and `npm ci --prefix src`, then `cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty && cd ..` (the old upstream `install-linux` / `install-windows` scripts were removed: they ran `npm install`, which can rewrite the lockfiles)
 - `npm run prebuild-linux`, then `npx electron-builder --linux --x64 --publish never` (unsigned fork build)
 
 The script will minify the source code, recompile native dependencies and create distributable assets in the `dist` folder.

@@ -12,20 +12,35 @@ const {
 } = require("electron");
 let win, tty, extraTtys;
 
+// Dialog + teardown + exit exactly once: a second exception
+// during teardown (or a placeholder extra-tty slot with no close)
+// must not stack error dialogs or keep the crashed process alive.
+let uncaughtHandled = false;
 process.on("uncaughtException", (e) => {
-    signale.fatal(e);
-    dialog.showErrorBox("eDEX-UI crashed", e.message || "Cannot retrieve error message.");
-    if (typeof tty !== "undefined" && tty) {
-        tty.close();
+    if (uncaughtHandled) {
+        try {
+            signale.fatal(e);
+        } finally {
+            process.exit(1);
+        }
     }
-    if (typeof extraTtys !== "undefined" && extraTtys) {
-        Object.keys(extraTtys).forEach((key) => {
-            if (extraTtys[key] !== null) {
-                extraTtys[key].close();
-            }
-        });
+    uncaughtHandled = true;
+    try {
+        signale.fatal(e);
+        dialog.showErrorBox("eDEX-UI crashed", e.message || "Cannot retrieve error message.");
+        if (typeof tty !== "undefined" && tty) {
+            tty.close();
+        }
+        if (typeof extraTtys !== "undefined" && extraTtys) {
+            Object.keys(extraTtys).forEach((key) => {
+                if (extraTtys[key] !== null && typeof extraTtys[key].close === "function") {
+                    extraTtys[key].close();
+                }
+            });
+        }
+    } finally {
+        process.exit(1);
     }
-    process.exit(1);
 });
 
 signale.start(`Starting eDEX-UI v${app.getVersion()}`);

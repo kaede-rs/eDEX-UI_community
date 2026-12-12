@@ -652,12 +652,25 @@ function loadPanelClasses() {
     return panelClassesPromise;
 }
 // Settings shortcut can fire during the intro, before
-// settingsEditor.js replaces this stub with the real editor.
-// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-window.openSettings = async () => {
-    await loadPanelClasses();
+// settingsEditor.js replaces this stub with the real editor. If
+// the panel classes fail to load (or settingsEditor.js did not
+// replace the stub), log and no-op instead of recursing into the
+// stub forever.
+const openSettingsStub = async () => {
+    try {
+        await loadPanelClasses();
+    } catch (err) {
+        console.warn(`Settings editor unavailable: panel classes failed to load (${err.message})`);
+        return;
+    }
+    if (window.openSettings === openSettingsStub) {
+        console.warn("Settings editor unavailable: settingsEditor.js did not load");
+        return;
+    }
     return window.openSettings();
 };
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+window.openSettings = openSettingsStub;
 
 // Build the tab strip + main terminal client. Called at the very
 // start of initUI so connection overlaps the intro animation.
@@ -968,13 +981,20 @@ window.focusShellTab = async (number) => {
                 port,
             });
 
-            window.term[number].onclose = () => {
-                delete window.term[number].onprocesschange;
+            const extraTerm = window.term[number];
+            extraTerm.onclose = () => {
+                // Double-fire / stale-tab guard: only the terminal
+                // still registered for this tab tears it down, once.
+                if (window.term[number] !== extraTerm) return;
+                delete window.term[number];
+                delete extraTerm.onprocesschange;
                 document.getElementById("shell_tab" + number).innerHTML = "<p>EMPTY</p>";
                 document.getElementById("terminal" + number).innerHTML = "";
-                window.term[number].term.dispose();
-                delete window.term[number];
-                window.useAppShortcut("PREVIOUS_TAB");
+                extraTerm.term.dispose();
+                // Only a visible tab's disconnect moves focus; a
+                // background tab dying must not yank the user away
+                // from the tab they are looking at.
+                if (window.currentTerm === number) window.useAppShortcut("PREVIOUS_TAB");
             };
 
             window.term[number].onprocesschange = (p) => {
