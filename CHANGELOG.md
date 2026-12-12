@@ -5,6 +5,23 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 11b — Performance + quality hardening (re-grading)
+
+- Terminal connects during the boot intro instead of after it
+  (usable +8.6s → +0.9s intro, +5.9s → ~+1s `--nointro`, measured
+  Xvfb); howler/smoothie/xterm-webgl load lazily at first use
+  (first paint +1328ms → +727–954ms).
+- Polling unified behind `pollWhileVisible`; processes() trimmed
+  views for toplist/cpuinfo; renderer-side poll dedupe; si
+  executions 59 → 39–47/10s. One sysinfo worker steady-state
+  (~120MB RSS saved), idle-stop after 30s. Background throttling
+  enabled; grid.json via structured clone; toplist/filesystem DOM
+  diff updates; locales trimmed to en-US+ja, maximum compression.
+- Lint `--max-warnings 0`, checkJs expanded to preload + smallest
+  classes, coverage script, preload/main channel parity tests,
+  vendor sha256 recorded, LEDGER slimmed to a summary layer.
+  Details: docs/PHASE-11b.md.
+
 ### Phase 11a — Security + correctness hardening (re-grading)
 
 - Filesystem bridge narrowed further: seed roots are userData +
