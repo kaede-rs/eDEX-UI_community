@@ -64,6 +64,7 @@ const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/va
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities, displayOnlyEntries } = require("./lib/fsCapabilities.js");
 const { registerApp } = require("./bridge/app.js");
+const { registerClipboard } = require("./bridge/clipboard.js");
 const { registerShortcuts } = require("./bridge/shortcuts.js");
 const { registerWindow } = require("./bridge/window.js");
 const { registerLog } = require("./bridge/log.js");
@@ -347,19 +348,7 @@ registerWindow(ctx);
 
 registerShortcuts(ctx);
 
-// clipboard
-// Clipboard read cannot be tied to a paste gesture from main (the
-// bridge call carries no user-activation proof); it stays available
-// for the terminal paste shortcut and is recorded as a residual
-// renderer-compromise impact (Phase 11a).
-handle(ipc, "edex:clipboard:readText", () => clipboard.readText());
-handle(ipc, "edex:clipboard:writeText", (e, text) => {
-    if (typeof text !== "string" || text.length > 1024 * 1024) {
-        reject("clipboard text must be a string of at most 1 MiB");
-    }
-    clipboard.writeText(text);
-    return true;
-});
+registerClipboard(ctx);
 
 // shell
 // Only http(s) ever reaches shell.openExternal — arbitrary schemes
