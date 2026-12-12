@@ -64,6 +64,7 @@ const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/va
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities, displayOnlyEntries } = require("./lib/fsCapabilities.js");
 const { registerApp } = require("./bridge/app.js");
+const { registerShell, requireHttpUrl } = require("./bridge/shell.js");
 const { registerClipboard } = require("./bridge/clipboard.js");
 const { registerShortcuts } = require("./bridge/shortcuts.js");
 const { registerWindow } = require("./bridge/window.js");
@@ -350,29 +351,7 @@ registerShortcuts(ctx);
 
 registerClipboard(ctx);
 
-// shell
-// Only http(s) ever reaches shell.openExternal — arbitrary schemes
-// (file:, ms-*, app-specific protocol handlers) are an execution
-// vector from renderer content (Phase 10a).
-function requireHttpUrl(urlString) {
-    if (typeof urlString !== "string" || urlString.length > 4096) {
-        reject("openExternal only allows http(s) URLs");
-    }
-    let parsed;
-    try {
-        parsed = new URL(urlString);
-    } catch {
-        reject("openExternal only allows http(s) URLs");
-    }
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        reject("openExternal only allows http(s) URLs");
-    }
-    return parsed.href;
-}
-handle(ipc, "edex:shell:openExternal", async (e, urlString) => {
-    await shell.openExternal(requireHttpUrl(urlString));
-    return true;
-});
+registerShell(ctx);
 
 function refreshMountRoots() {
     if (process.platform === "win32") {
@@ -397,41 +376,6 @@ function refreshMountRoots() {
     }
 }
 refreshMountRoots();
-
-const EXECUTABLE_EXTENSIONS = new Set([
-    ".exe",
-    ".bat",
-    ".cmd",
-    ".com",
-    ".scr",
-    ".ps1",
-    ".sh",
-    ".bash",
-    ".zsh",
-    ".desktop",
-    ".appimage",
-    ".msi",
-    ".jar",
-    ".run",
-    ".bin",
-]);
-handle(ipc, "edex:shell:openPath", async (e, targetPath) => {
-    const resolved = requireAbsolutePath(targetPath, "openPath path");
-    if (!fsCaps.canOpen(resolved)) {
-        reject("openPath denied: path was not listed in the file browser");
-    }
-    const stat = await fs.promises.stat(resolved).catch(() => null);
-    if (!stat) reject("openPath denied: path does not exist");
-    if (!stat.isDirectory()) {
-        if (EXECUTABLE_EXTENSIONS.has(path.extname(resolved).toLowerCase())) {
-            reject("openPath denied: executable file types are not opened");
-        }
-        if (process.platform !== "win32" && (stat.mode & 0o111) !== 0) {
-            reject("openPath denied: executable files are not opened");
-        }
-    }
-    return shell.openPath(resolved);
-});
 
 // update: the fork has no release repository yet. Checking upstream
 // GitSquared/edex-ui would offer upstream binaries as "updates" to
@@ -1256,7 +1200,7 @@ app.on("web-contents-created", (e, contents) => {
     // Prevent creating more than one window
     contents.setWindowOpenHandler(({ url }) => {
         try {
-            shell.openExternal(requireHttpUrl(url));
+            shell.openExternal(requireHttpUrl(url, reject));
         } catch {
             signale.warn(`Blocked window.open to non-http(s) URL: ${String(url).slice(0, 256)}`);
         }
