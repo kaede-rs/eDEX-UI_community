@@ -1,15 +1,16 @@
-> **Fork note:** the upstream project ([GitSquared/edex-ui](https://github.com/GitSquared/edex-ui)) was archived on Oct 18th, 2021 and is no longer maintained. This fork continues it — dependency upgrades, deprecated-API fixes, and fork/PR tooling — with the look kept unchanged. Pull requests target this fork's `master` branch. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Unofficial fork:** eDEX-UI Community is an unofficial, community-maintained fork of [GitSquared/edex-ui](https://github.com/GitSquared/edex-ui), which was archived on Oct 18th, 2021 and is no longer maintained upstream. This fork (maintained by [kaede-rs](https://github.com/kaede-rs)) continues it — dependency upgrades, deprecated-API fixes, security hardening, and fork/PR tooling — with the look kept as close to upstream as possible. It is not affiliated with or endorsed by the upstream author. Pull requests target this fork's `master` branch. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 <p align="center">
   <br>
   <img alt="Logo" src="media/logo.png">
   <br><br>
-  Fork build — no public releases yet. Build from source (below);
-  release artifacts, when published, ship with SHA256SUMS.
+  eDEX-UI Community 3.0.0 — unofficial fork. Build from source
+  (below) or use a release artifact when published; release
+  artifacts ship with SHA256SUMS and are unsigned.
   <br><br>
 </p>
 
-eDEX-UI is a fullscreen, cross-platform terminal emulator and system monitor that looks and feels like a sci-fi computer interface.
+eDEX-UI Community is a fullscreen, cross-platform terminal emulator and system monitor that looks and feels like a sci-fi computer interface.
 
 ---
 
@@ -42,39 +43,53 @@ It might or might not be a joke taken too seriously.
 
 ## Screenshots
 
+The screenshots below are upstream eDEX-UI 2.2 captures, kept for
+reference; this fork's UI is intentionally near-identical, except
+the main font is now IBM Plex Sans Condensed (see Third-party).
+
 ![Default screenshot](media/screenshot_default.png)
 
-_[neofetch](https://github.com/dylanaraps/neofetch) on eDEX-UI 2.2 with the default "tron" theme & QWERTY keyboard_
+_[neofetch](https://github.com/dylanaraps/neofetch) on upstream eDEX-UI 2.2 with the default "tron" theme & QWERTY keyboard_
 
 ![Blade screenshot](media/screenshot_blade.png)
 
-_Checking out available themes in [eDEX's config dir](https://github.com/GitSquared/edex-ui/wiki/userData) with [`ranger`](https://github.com/ranger/ranger) on eDEX-UI 2.2 with the "blade" theme_
+_Checking out available themes in the config dir with [`ranger`](https://github.com/ranger/ranger) on upstream eDEX-UI 2.2 with the "blade" theme_
 
 ![Disrupted screenshot](media/screenshot_disrupted.png)
 
-_[cmatrix](https://github.com/abishekvashok/cmatrix) on eDEX-UI 2.2 with the experimental "tron-disrupted" theme, and the user-contributed DVORAK keyboard_
+_[cmatrix](https://github.com/abishekvashok/cmatrix) on upstream eDEX-UI 2.2 with the experimental "tron-disrupted" theme, and the user-contributed DVORAK keyboard_
 
 ![Horizon screenshot](media/screenshot_horizon.png)
 
-_Editing eDEX-UI source code with `nvim` on eDEX-UI 2.2 with the custom [`horizon-full`](https://github.com/GitSquared/horizon-edex-theme) theme_
+_Editing eDEX-UI source code with `nvim` on upstream eDEX-UI 2.2 with the custom [`horizon-full`](https://github.com/GitSquared/horizon-edex-theme) theme_
 
 ## Q&A
 
 #### How do I get it?
 
-This fork has no public releases yet — build from source (see
-"Contributor Instructions" below). The upstream v2.2.8 binaries are
-from 2021 and do not include this fork's changes. Fork builds are
-unsigned; verify downloads against the published `SHA256SUMS` when
-releases exist. On Linux, `chmod +x` the AppImage to run it. Only
-the Linux x64 build is CI-verified; macOS/Windows/arm64 packaging
-scripts exist but are unverified.
+Build from source (see "Contributor Instructions" below), or
+download a release artifact from [this fork's releases](https://github.com/kaede-rs/eDEX-UI_community/releases)
+when one is published. The upstream v2.2.8 binaries are from 2021
+and do not include this fork's changes. Fork builds are unsigned;
+verify downloads against the published `SHA256SUMS`. On Linux,
+`chmod +x` the AppImage to run it. Only the Linux x64 build is
+CI-verified; macOS/Windows/arm64 packaging scripts exist but are
+unverified.
+
+Upgrading from upstream eDEX-UI (or an earlier fork build): the
+app identity changed to eDEX-UI Community, so the config directory
+moved (e.g. `~/.config/eDEX-UI Community` on Linux). On first start,
+your existing `settings.json`, `shortcuts.json`, themes, keyboards
+and fonts are copied over once from the old `eDEX-UI` config
+directory; existing files are never overwritten and the old
+directory is left untouched.
 
 #### I have a problem!
 
-Search this fork's issues first (TODO(fork owner): link once the
-fork repository is public). Upstream issues are archived and not
-monitored for this fork.
+Search [this fork's issues](https://github.com/kaede-rs/eDEX-UI_community/issues) first. Upstream issues
+are archived and not monitored for this fork. Security issues:
+see [SECURITY.md](SECURITY.md) (private vulnerability reporting,
+not a public issue).
 
 #### Can you disable the keyboard/the filesystem display?
 
@@ -97,24 +112,21 @@ The upstream project was archived in 2021. This fork is maintained
 — dependency upgrades, security hardening, and fork/PR tooling —
 with the look kept unchanged.
 
-#### How did you make this?
+#### How was this made?
 
-Glad you're interested! See [#272](https://github.com/GitSquared/edex-ui/issues/272).
+The original eDEX-UI was created by [Squared](https://github.com/GitSquared);
+this fork modernizes it (Electron 45, sandboxed renderer, current
+dependencies) while keeping the look. See [CHANGELOG.md](CHANGELOG.md)
+for what changed since upstream v2.2.8.
 
-#### This is so cool.
-
-Thanks! If you feel like it, you can [follow me on Twitter](https://gaby.dev/twitter) to hear about new stuff I'm making.
-
-<img width="220" src="https://78.media.tumblr.com/35d4ef4447e0112f776b629bffd99188/tumblr_mk4gf8zvyC1s567uwo1_500.gif" />
-
-## Featured in...
+## Featured in... (upstream coverage)
 
 - [Linux Uprising Blog](https://www.linuxuprising.com/2018/11/edex-ui-fully-functioning-sci-fi.html)
-- [My post on r/unixporn](https://www.reddit.com/r/unixporn/comments/9ysbx7/oc_a_little_project_that_ive_been_working_on/)
+- [Upstream author's post on r/unixporn](https://www.reddit.com/r/unixporn/comments/9ysbx7/oc_a_little_project_that_ive_been_working_on/)
 - [Korben article (in french)](https://korben.info/une-interface-futuriste-pour-vos-ecrans-tactiles.html)
 - [Hacker News](https://news.ycombinator.com/item?id=18509828)
-- [This tweet that made me smile](https://twitter.com/mikemaccana/status/1065615451940667396)
-- [BoingBoing article](https://boingboing.net/2018/11/23/simulacrum-sf.html) - Apparently i'm a "French hacker"
+- [A tweet about upstream eDEX-UI](https://twitter.com/mikemaccana/status/1065615451940667396)
+- [BoingBoing article](https://boingboing.net/2018/11/23/simulacrum-sf.html)
 - [OReilly 4 short links](https://www.oreilly.com/ideas/four-short-links-23-november-2018)
 - [Hackaday](https://hackaday.com/2018/11/23/look-like-a-movie-hacker/)
 - [Developpez.com (another french link)](https://www.developpez.com/actu/234808/Une-application-de-bureau-ressemble-a-une-interface-d-ordinateur-de-science-fiction-inspiree-des-effets-du-film-TRON-Legacy/)
@@ -136,8 +148,8 @@ Thanks! If you feel like it, you can [follow me on Twitter](https://gaby.dev/twi
 Prerequisites: Node 24 (see `.nvmrc`; `nvm use` works), `git`, and on Linux the usual Electron build tools. No secrets or signing certificates are needed; fork builds are unsigned.
 
 ```sh
-git clone <this fork's URL>
-cd edex-ui
+git clone https://github.com/kaede-rs/eDEX-UI_community.git
+cd eDEX-UI_community
 nvm use
 npm ci
 npm ci --prefix src
@@ -179,25 +191,29 @@ Upstream nightly binaries are gone with the archived upstream repo. For this for
 
 ## Credits
 
-eDEX-UI's source code was primarily written by me, [Squared](https://github.com/GitSquared). If you want to get in touch with me or find other projects I'm involved in, check out [my website](https://gaby.dev).
+eDEX-UI was originally created by [Squared](https://github.com/GitSquared)
+([website](https://gaby.dev)). This unofficial fork is maintained
+by [kaede-rs](https://github.com/kaede-rs); please report fork
+issues to [this repository](https://github.com/kaede-rs/eDEX-UI_community/issues),
+not to the upstream author.
 
-[PixelyIon](https://github.com/PixelyIon) helped me get started with Windows compatibility and offered some precious advice when I started to work on this project seriously.
+[PixelyIon](https://github.com/PixelyIon) helped upstream get started with Windows compatibility.
 
-[IceWolf](https://soundcloud.com/iamicewolf) composed the sound effects on v2.1.x and above. He makes really cool stuff, check out his music!
+[IceWolf](https://soundcloud.com/iamicewolf) composed the sound effects on v2.1.x and above.
 
 ## Thanks
 
-Of course, eDEX would never have existed if I hadn't stumbled upon the amazing work of [Seena](https://github.com/seenaburns) on [r/unixporn](https://reddit.com/r/unixporn).
+eDEX-UI was inspired by the work of [Seena](https://github.com/seenaburns) on [r/unixporn](https://reddit.com/r/unixporn).
 
-This project uses a bunch of open-source libraries, frameworks and tools, see [the full dependency graph](https://github.com/GitSquared/edex-ui/network/dependencies).
+This project uses a bunch of open-source libraries, frameworks and tools, see [the full dependency graph](https://github.com/kaede-rs/eDEX-UI_community/network/dependencies).
 
-I want to namely thank the developers behind [xterm.js](https://github.com/xtermjs/xterm.js), [systeminformation](https://github.com/sebhildebrandt/systeminformation) and [SmoothieCharts](https://github.com/joewalnes/smoothie).
+Thanks namely to the developers behind [xterm.js](https://github.com/xtermjs/xterm.js), [systeminformation](https://github.com/sebhildebrandt/systeminformation) and [SmoothieCharts](https://github.com/joewalnes/smoothie).
 
 Huge thanks to [Rob "Arscan" Scanlon](https://github.com/arscan) for making the fantastic [ENCOM Globe](https://github.com/arscan/encom-globe), also inspired by the TRON: Legacy movie, and distributing it freely. His work really puts the icing on the cake.
 
 ## Licensing
 
-Licensed under the [GPLv3.0](https://github.com/GitSquared/edex-ui/blob/master/LICENSE).
+Licensed under the [GPL-3.0](LICENSE), same as upstream.
 
 ## Third-party
 

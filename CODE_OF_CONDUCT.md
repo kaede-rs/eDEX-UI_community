@@ -59,9 +59,10 @@ appointed representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-TODO(fork owner): insert a real enforcement contact (email address or form
-URL) owned by the fork before publishing; no contact is published yet.
+reported to the repository maintainers through GitHub: for sensitive
+reports use [private vulnerability reporting](https://github.com/kaede-rs/eDEX-UI_community/security/advisories/new)
+(it reaches the maintainers privately), otherwise open an issue in
+[this repository](https://github.com/kaede-rs/eDEX-UI_community/issues). No public email contact is published.
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

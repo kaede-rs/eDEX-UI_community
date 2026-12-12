@@ -2,15 +2,29 @@
 
 ## Supported Versions
 
-This is a fork of the archived
+eDEX-UI Community is an unofficial fork of the archived
 [GitSquared/edex-ui](https://github.com/GitSquared/edex-ui). The
 upstream project is no longer maintained and does **not** receive
 security reports for this fork.
 
+| Version | Supported                       |
+| ------- | ------------------------------- |
+| 3.x     | Yes                             |
+| < 3.0   | No (upstream / pre-fork builds) |
+
 ## Reporting a Vulnerability
 
-TODO(fork owner): publish a security contact for this fork here
-before public release. Until then, do not send reports to the
-upstream author's address — they cannot fix this fork.
+Please report vulnerabilities privately through GitHub private
+vulnerability reporting on this repository:
 
-Please include a description of the issue and steps to reproduce.
+<https://github.com/kaede-rs/eDEX-UI_community/security/advisories/new>
+
+Do not open a public issue for a security problem, and do not send
+reports to the upstream author's address — they cannot fix this
+fork. No public email contact is published; the private reporting
+form above is the contact.
+
+Please include a description of the issue, the version/commit, and
+steps to reproduce. You should receive an acknowledgement through
+the advisory thread; fixes ship in a new release with the advisory
+published alongside it.
