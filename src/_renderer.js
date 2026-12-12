@@ -1,5 +1,9 @@
 // Disable eval()
-window.eval = global.eval = function () {
+// (Upstream also assigned global.eval, but the sandboxed renderer has
+// no Node `global` — that assignment threw ReferenceError at load and
+// killed this whole file before boot() ran. window.eval is the only
+// eval in this context.)
+window.eval = function () {
     throw new Error("eval() is disabled for security reasons.");
 };
 // Security helper :)
