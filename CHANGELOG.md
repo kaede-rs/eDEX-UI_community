@@ -51,6 +51,122 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   augmented-ui (later phases). Launch state unchanged from Phase 1
   (black screen, node-pty missing-module errors only).
 
+### Phase 3 — Electron 12.2.2 -> 20.3.12
+
+- Electron 20.3.12 (Node 16.15.0 / Chrome 104). `@electron/remote`
+  1.2.2 -> 2.1.4 with per-window `enable(webContents)` before `loadURL`;
+  `new-window` -> `setWindowOpenHandler` (deny + `shell.openExternal`,
+  identical behaviour); `app.on("ready")` -> `app.whenReady()`;
+  `sandbox: false` made explicit with a comment naming the Phase 5 bridge
+  as the removal condition (Electron 20 sandboxes by default).
+- `normalizeWsMessage` extracted to `src/lib/` with unit tests (12 pass).
+- The app still cannot fully launch in the build VM (`node-pty` 0.10.1's
+  NAN 2.14 does not compile against Electron 20's V8 headers); the touched
+  Electron APIs were verified with scratch smoke tests instead.
+
+### Phase 4 — Electron 20.3.12 -> 28.3.3
+
+- Electron 28.3.3 (Node 18.18.2 / Chrome 120). Grep audit: the Electron 28
+  removals (`ipcRenderer.sendTo`, `File.path`, `BrowserView`,
+  `protocol.register*`, dialog `defaultPath`, ...) do not touch this
+  codebase; the `backgroundThrottling` change is a no-op for this
+  single-window app. `@electron/remote` 2.1.4 re-verified on 28.
+- Launch still stops at the missing `pty.node` (the 2021 rebuild toolchain
+  cannot even detect Electron 28's ABI); no new errors.
+
+### Phase 5a — Electron 35.7.5 + renderer bridge (sandbox flip)
+
+- Electron 35.7.5 (Node 22.16.0 / Chrome 134).
+- The renderer is no longer main-process code in disguise: a plain-JS
+  `src/preload.js` exposes 14 namespaces / 66 methods / 5 subscriptions on
+  `window.edex` (contextBridge + ipcRenderer + webFrame only, already
+  compliant with the Electron 45 sandboxed-preload rules). All renderer
+  call sites migrated; then the flip: `nodeIntegration: false`,
+  `contextIsolation: true`, `sandbox: true`, `@electron/remote` deleted
+  entirely. ESLint narrowed to browser-only for `src/**`, which caught a
+  real latent `ReferenceError` in the new `getPaths` handler.
+- `src/lib/formatBytes.js`: faithful pretty-bytes 5.6.0 port for the
+  renderer (the package has no browser build), parity pinned by tests.
+- Ligatures addon skipped (4.x UMD cannot run sandboxed).
+
+### Phase 5b — ESM batch (main side)
+
+- color 3.2.1 -> 5.0.3 ONLY (5.0.1 was compromised, GHSA-qrmh-qg46-72pp;
+  cache purged, tarball sha512 verified). Loaded via
+  `require("color").default` (require(esm) namespace trap).
+- pretty-bytes 5.6.0 -> 7.2.0; the renderer port updated for 7.x's
+  round-up promotion (999500 B -> "1 MB", not "1000 kB"); 26-value parity
+  sweep green.
+- shell-env 3.0.1 -> 4.0.3 and username 5.1.0 -> 7.0.0 — both are
+  NAMED-export only (no default); call sites use dynamic `import()`.
+- geolite2-redist 4 + maxmind 5: install blocked by an execution-risk
+  check; manifests reverted, deferred (retried in Phase 6 with fresh
+  approval).
+
+### Phase 5c — Terminal batch (first full UI render)
+
+- `@electron/rebuild` 2.3.5 -> 4.2.1; `node-pty` 0.10.1 -> 1.1.0 (N-API),
+  rebuilt for Electron 35; two 1.x API fixes (`tty.pid`, `onExit` single
+  `{exitCode, signal}` object).
+- xterm 4.14.1 -> `@xterm/xterm` 6.0.0 + addon-attach 0.12.0 / fit 0.11.0
+  / webgl 0.19.0 (UMD loads still work). WebGL load is try/catch +
+  `onContextLoss` dispose. Ligatures 0.10.0 stays skipped (ESM-only, no
+  module loader in the renderer yet). xterm 6's new overlay scrollbar is
+  hidden to restore the old look; wheel scrolling verified live.
+- ws 8 live verification found and fixed a pre-existing bug:
+  `verifyClient` used `wss.clients.length` on a `Set` (`.size`), so the
+  1-client limit never worked.
+- Two Phase 5a latent bugs blocked renderer boot and were fixed
+  (`window.eval = global.eval` ReferenceError; `window.edexPaths` /
+  `window.edexAppInfo` never assigned).
+- electron-builder 22.14.5 -> 26.18.0 (`--ia32 --armv7l` dropped);
+  terser `ecma: 6` -> `ecma: 2024` + `module: true` retry only on
+  classic-parse failure (top-level await).
+- First full UI render of the refactor; packaged AppImage built, extracted
+  and launched (130,955,743 bytes). Screenshots
+  `docs/baseline-screenshots/02`–`06`.
+
+### Phase 6 — Electron 45.7.0, pdfjs 6, augmented-ui 2, geolite2/maxmind
+
+- Electron 35.7.5 -> 45.7.0 (latest 45.x; bundled Node 24.23.0 /
+  Chromium 156.0.8078.129). No code change needed for the 45 specifics:
+  the preload already honours the sandboxed-preload rules and the renderer
+  clipboard already goes through the main bridge. Full UI renders
+  (`07-main-ui-45.png`); packaged ASAR build verified (below).
+- pdfjs-dist 2.11.338 -> 6.5.438, `docReader` rewritten:
+  `getDocument({data})` with bytes read in main via the new
+  `edex.fs.readFileBytes` bridge method (not a `file://` URL), legacy build
+  via dynamic `import()`, loading-task `destroy()` on modal close. Fixes
+  the pre-existing bare-`renderPage` latent bug and the double
+  `getDocument` task leak. Verified live with a seeded 2-page fixture
+  (`08-pdf.png`), including inside the packaged ASAR.
+- augmented-ui 1.1.2 -> 2.0.0 (CSS rewrite, full screenshot diff): v2
+  matches only `[data-augmented-ui]`; the v1 `exe` token is replaced by
+  `border` (main shell) / `both` (modals); `--aug-inset` -> `--aug-inlay-all`;
+  border size moved `--aug-border` -> `--aug-border-all`. Main UI, settings
+  and all four modal types render identically to Phase 5c
+  (`09-settings-aug2.png`, `10-modal-error-aug2.png`).
+- geolite2-redist 2.0.4 -> 4.0.0 + maxmind 4.3.2 -> 5.1.1, retried with
+  maintainer approval (2026-12-12 09:38 JST) after the Phase 5b block.
+  `downloadDbs` now takes an options object (`{path, dbList}` pinned to
+  `["GeoLite2-City"]`); live smoke downloaded the 50 MB database and
+  resolved 8.8.8.8 -> US.
+- Pre-existing upstream bug fixed: `waitForFonts()` could hang forever
+  (its `onloadingdone` handler was only attached inside a
+  `readystatechange` listener that might never fire again), leaving a
+  black screen with zero console output. Now `return document.fonts.ready`.
+- `desktopName` set in both manifests + `linux.syncDesktopName`, fixing the
+  electron-builder window-association warning.
+- Packaged build verified on Electron 45: prebuild (rsync + terser) +
+  electron-builder AppImage (174,123,559 bytes), extracted and launched —
+  full UI, terminal echo round-trip, PDF renders inside the ASAR
+  (`11-packaged-appimage-45.png`, `12-packaged-pdf.png`). README
+  clean-clone steps re-verified end to end.
+- ESM/TypeScript conversion is NOT done: the app is still plain JS
+  (preload included, per the Phase 5a ruling); `tsconfig.json` groundwork
+  only. The conversion plan remains follow-on work — see
+  `docs/PHASE-6.md`.
+
 ## [2.2.8] — Upstream, archived
 
 - Last upstream release. See the upstream repository for earlier history.

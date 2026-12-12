@@ -75,3 +75,55 @@ jobs:
                   path: dist/*.AppImage
                   if-no-files-found: error
                   retention-days: 7
+
+    # Launch smoke: boots the real app under Xvfb and waits for the
+    # frontend to connect, then captures a screenshot. NOT a PR gate yet
+    # (continue-on-error): per the test-harness plan it must first prove
+    # itself with 5 consecutive green runs plus one deliberately-broken
+    # run that goes red, before it is promoted to a required check.
+    launch-smoke:
+        name: Launch smoke (non-gating)
+        runs-on: ubuntu-24.04
+        continue-on-error: true
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+                  cache-dependency-path: |
+                      package-lock.json
+                      src/package-lock.json
+            - name: Install Xvfb + Electron runtime libraries
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y xvfb imagemagick libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libdrm2 libgbm1 libasound2t64
+            - run: npm ci
+            - run: npm ci --prefix src
+            - name: Launch under Xvfb, wait for frontend connection
+              run: |
+                  Xvfb :99 -screen 0 1920x1080x24 &
+                  export DISPLAY=:99
+                  ./node_modules/.bin/electron --no-sandbox src --nointro > launch.log 2>&1 &
+                  APP_PID=$!
+                  for i in $(seq 1 45); do
+                      if grep -q "Connected to frontend" launch.log; then
+                          echo "frontend connected after ~$((i * 2))s"
+                          break
+                      fi
+                      sleep 2
+                  done
+                  sleep 5
+                  import -window root launch-smoke.png || true
+                  kill $APP_PID || true
+                  cat launch.log
+                  grep -q "Connected to frontend" launch.log
+            - uses: actions/upload-artifact@v7
+              if: always()
+              with:
+                  name: launch-smoke
+                  path: |
+                      launch-smoke.png
+                      launch.log
+                  if-no-files-found: ignore
+                  retention-days: 7
