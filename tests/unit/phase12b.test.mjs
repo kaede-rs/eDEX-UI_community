@@ -87,3 +87,29 @@ test("sysinfo policy allows processesAggTop view, still rejects unknown", () => 
     assert.throws(() => validateSysinfoCall("processesAggTop", ["x"]), /takes no arguments/);
     assert.throws(() => validateSysinfoCall("nope", []), /not allowed/);
 });
+
+import { planRowDiff } from "../../src/lib/fsRowDiff.js";
+
+test("planRowDiff: reuse unchanged, create new, changed on signature, remove vanished", () => {
+    const prev = new Map([
+        ["open-file:/a.txt", "sig-a"],
+        ["open-file:/b.txt", "sig-b"],
+        ["cd-dir:/gone", "sig-g"],
+    ]);
+    const plan = planRowDiff(prev, [
+        { key: "open-file:/a.txt", html: "sig-a" },
+        { key: "open-file:/b.txt", html: "sig-b2" },
+        { key: "open-file:/c.txt", html: "sig-c" },
+    ]);
+    assert.deepEqual(plan.reuse, ["open-file:/a.txt"]);
+    assert.deepEqual(plan.changed, ["open-file:/b.txt"]);
+    assert.deepEqual(plan.create, ["open-file:/c.txt"]);
+    assert.deepEqual(plan.remove, ["cd-dir:/gone"]);
+    const identical = planRowDiff(
+        prev,
+        [...prev].map(([key, html]) => ({ key, html }))
+    );
+    assert.deepEqual(identical.create, []);
+    assert.deepEqual(identical.changed, []);
+    assert.deepEqual(identical.remove, []);
+});

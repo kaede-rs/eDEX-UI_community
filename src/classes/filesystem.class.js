@@ -79,6 +79,12 @@ class FilesystemDisplay {
         // devices array in disk view) — the delegated click listener
         // below reads path/name from it by index.
         this._renderedList = [];
+        // Row element reuse (Phase 12b): key -> element / signature
+        // of the last render, diffed via window.planRowDiff.
+        this._rowEls = new Map();
+        this._rowSigs = new Map();
+        this._renderToken = 0;
+        this._iconNamesCache = { key: null, names: null };
 
         // One delegated click listener for the file blocks (no onclick
         // code strings — the renderer has no eval after the bridge flip):
@@ -420,9 +426,21 @@ class FilesystemDisplay {
 
             if (this.failed === true) return false;
 
+            // Overlapping renders (watcher + cd) must not interleave
+            // their DOM reconciliation/animation (Phase 12b).
+            const token = ++this._renderToken;
             await this._ensureIcons();
-            // One round-trip for all icon matches (main owns the matcher).
-            const iconNames = await window.edex.assets.matchIcons(blockList.map((e) => e.name));
+            // One round-trip for all icon matches (main owns the
+            // matcher), skipped when the name list is unchanged.
+            const namesKey = JSON.stringify(blockList.map((e) => e.name));
+            let iconNames;
+            if (this._iconNamesCache.key === namesKey) {
+                iconNames = this._iconNamesCache.names;
+            } else {
+                iconNames = await window.edex.assets.matchIcons(blockList.map((e) => e.name));
+                this._iconNamesCache = { key: namesKey, names: iconNames };
+            }
+            if (token !== this._renderToken) return false;
             this._isDiskView = !!isDiskView;
             this._renderedList = blockList;
 
@@ -438,7 +456,7 @@ class FilesystemDisplay {
                     "FILESYSTEM - TRACKING FAILED, RUNNING DETACHED FROM TTY";
             }
 
-            let filesDOM = ``;
+            const rows = [];
             blockList.forEach((e, blockIndex) => {
                 const hidden = e.hidden ? " hidden" : "";
 
@@ -561,34 +579,80 @@ class FilesystemDisplay {
                 }
 
                 const safeTypeClass = String(e.type).replace(/[^A-Za-z0-9_-]/g, "-");
-                filesDOM += `<div class="fs_disp_${safeTypeClass}${hidden} animationWait" data-fs-index="${blockIndex}" data-fs-action="${action}">
-                                <svg viewBox="0 0 ${icon.width} ${icon.height}" fill="${this.iconcolor}">
+                const className = `fs_disp_${safeTypeClass}${hidden}`;
+                const innerHTML = `<svg viewBox="0 0 ${icon.width} ${icon.height}" fill="${this.iconcolor}">
                                     ${icon.svg}
                                 </svg>
                                 <h3>${window._escapeHtml(e.name)}</h3>
                                 <h4>${window._escapeHtml(type)}</h4>
                                 <h4>${window._escapeHtml(e.size)}</h4>
-                                <h4>${window._escapeHtml(e.lastAccessed)}</h4>
-                            </div>`;
+                                <h4>${window._escapeHtml(e.lastAccessed)}</h4>`;
+                rows.push({
+                    // Identity across renders: action + path (name
+                    // for the path-less showDisks/up entries).
+                    key: `${action}:${e.path || e.name}`,
+                    html: `${className}|${action}|${innerHTML}`,
+                    className,
+                    action,
+                    innerHTML,
+                    blockIndex,
+                });
             });
-            // Diff update: identical listing keeps its DOM (no
-            // rebuild, no re-animation, no folder sounds).
-            if (filesDOM === this._lastFilesDOM && this.filesContainer.childNodes.length) return;
-            this._lastFilesDOM = filesDOM;
-            this.filesContainer.innerHTML = filesDOM;
 
-            // Render animation
-            let id = 0;
-            while (this.filesContainer.childNodes[id]) {
-                const e = this.filesContainer.childNodes[id];
-                e.setAttribute("class", e.className.replace(" animationWait", ""));
+            // Row reuse/diff (Phase 12b, lib/fsRowDiff.js): identical
+            // listing touches no DOM; a one-file change updates one
+            // row instead of rebuilding + re-animating the whole
+            // list. Unchanged rows keep their element (scroll and
+            // hover survive watcher refreshes).
+            const plan = window.planRowDiff(this._rowSigs, rows);
+            const animateKeys = new Set([...plan.create, ...plan.changed]);
+            // Identical listing: no DOM work — unless a superseded
+            // render left rows mid-reveal (animationWait), which
+            // this render must finish revealing.
+            const pendingReveal = this.filesContainer.querySelector(".animationWait");
+            if (!animateKeys.size && !plan.remove.length && !pendingReveal && this.filesContainer.childNodes.length) {
+                return;
+            }
+            for (const key of plan.remove) {
+                const el = this._rowEls.get(key);
+                if (el) el.remove();
+                this._rowEls.delete(key);
+            }
+            const nextSigs = new Map();
+            const toReveal = [];
+            for (const row of rows) {
+                nextSigs.set(row.key, row.html);
+                let el = this._rowEls.get(row.key);
+                if (!el) {
+                    el = document.createElement("div");
+                    this._rowEls.set(row.key, el);
+                }
+                if (animateKeys.has(row.key) || el.classList.contains("animationWait")) {
+                    el.className = `${row.className} animationWait`;
+                    el.innerHTML = row.innerHTML;
+                    toReveal.push(el);
+                }
+                if (el.dataset.fsIndex !== String(row.blockIndex)) el.dataset.fsIndex = row.blockIndex;
+                if (el.dataset.fsAction !== row.action) el.dataset.fsAction = row.action;
+                // appendChild moves existing rows into display order.
+                this.filesContainer.appendChild(el);
+            }
+            this._rowSigs = nextSigs;
 
-                if (window.settings.hideDotfiles !== true || e.className.indexOf("hidden") === -1) {
+            // Reveal animation for new/changed rows only, capped:
+            // the first 40 trickle at 30ms with folder sounds as
+            // before; beyond that rows appear at once instead of a
+            // large directory taking 30ms x N (500 files = ~15s)
+            // to finish rendering (Phase 12b).
+            let revealed = 0;
+            for (const el of toReveal) {
+                if (token !== this._renderToken) return;
+                el.classList.remove("animationWait");
+                if (revealed < 40 && (window.settings.hideDotfiles !== true || el.className.indexOf("hidden") === -1)) {
                     window.audioManager.folder.play();
+                    revealed++;
                     await _delay(30);
                 }
-
-                id++;
             }
         };
 
