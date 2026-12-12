@@ -113,6 +113,7 @@ contextBridge.exposeInMainWorld("edex", {
     },
     fs: {
         listDir: (dirPath) => invoke("fs", "listDir", dirPath),
+        grantMount: (dirPath) => invoke("fs", "grantMount", dirPath),
         watchDir: (dirPath) => invoke("fs", "watchDir", dirPath),
         onFsChanged: (handler) => subscribe("edex:fs:changed", handler),
         unwatch: () => invoke("fs", "unwatch"),

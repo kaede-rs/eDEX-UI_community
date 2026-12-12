@@ -132,7 +132,8 @@ class DocReader {
             return;
         }
         this.zoom = this.zoom + 10;
-        this.canvas.style.zoom = this.zoom + "%";
+        this.canvas.style.transform = `scale(${this.zoom / 100})`;
+        this.canvas.style.transformOrigin = "top left";
     };
 
     zoomOut = () => {
@@ -140,7 +141,8 @@ class DocReader {
             return;
         }
         this.zoom = this.zoom - 10;
-        this.canvas.style.zoom = this.zoom + "%";
+        this.canvas.style.transform = `scale(${this.zoom / 100})`;
+        this.canvas.style.transformOrigin = "top left";
     };
 }
 

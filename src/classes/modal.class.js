@@ -31,7 +31,7 @@ class Modal {
                 zindex = 1500;
                 buttons.push(
                     { label: "PANIC", action: () => this.close() },
-                    { label: "RELOAD", action: () => window.location.reload(true) }
+                    { label: "RELOAD", action: () => window.location.reload() }
                 );
                 augs.push("tr-clip", "bl-rect", "r-clip");
                 break;

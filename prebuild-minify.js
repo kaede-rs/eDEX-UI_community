@@ -31,9 +31,9 @@ async function recursiveMinify(dirPath) {
             const filePath = dirPath + "/" + files[i];
             if (fs.statSync(filePath).isFile()) {
                 // Do not process grid.json because it's heavy and pre-minified, and themes and keyboard files to leave them in a human-readable state
-                if (filePath.endsWith(".json") && !filePath.endsWith("icons.json")) return;
+                if (filePath.endsWith(".json") && !filePath.endsWith("icons.json")) continue;
                 // See #446
-                if (filePath.endsWith("file-icons-match.js")) return;
+                if (filePath.endsWith("file-icons-match.js")) continue;
                 await stdout.write(filePath.slice(filePath.indexOf("prebuild-src/") + 13) + "...");
 
                 switch (filePath.split(".").pop()) {
@@ -120,4 +120,7 @@ async function recursiveMinify(dirPath) {
     }
 }
 
-recursiveMinify(path.join(__dirname, "prebuild-src"));
+recursiveMinify(path.join(__dirname, "prebuild-src")).catch((err) => {
+    console.error(err);
+    process.exit(1);
+});

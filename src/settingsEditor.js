@@ -96,7 +96,7 @@ window.openSettings = async () => {
                     <tr>
                         <td>audioVolume</td>
                         <td>Set default volume for sound effects (0.0 - 1.0)</td>
-                        <td><input type="number" id="settingsEditor-audioVolume" value="${window._escapeHtml(window.settings.audioVolume || "1.0")}"></td>
+                        <td><input type="number" id="settingsEditor-audioVolume" value="${window._escapeHtml(window.settings.audioVolume ?? "1.0")}"></td>
                     </tr>
                     <tr>
                         <td>disableFeedbackAudio</td>
@@ -151,7 +151,7 @@ window.openSettings = async () => {
                         <td>iface</td>
                         <td>Override the interface used for network monitoring</td>
                         <td><select id="settingsEditor-iface">
-                            <option>${window._escapeHtml(window.mods.netstat.iface)}</option>
+                            <option>${window._escapeHtml(window.mods.netstat.iface || "")}</option>
                             ${ifaces}
                         </select></td>
                     </tr>
@@ -204,6 +204,14 @@ window.openSettings = async () => {
                         </select></td>
                     </tr>
                     <tr>
+                        <td>externalIpLookup</td>
+                        <td>Query myexternalip.com for the external IP / GeoIP display</td>
+                        <td><select id="settingsEditor-externalIpLookup">
+                            <option>${window.settings.externalIpLookup !== false}</option>
+                            <option>${window.settings.externalIpLookup === false}</option>
+                        </select></td>
+                    </tr>
+                    <tr>
                         <td>experimentalFeatures</td>
                         <td>Toggle Chrome's experimental web features (DANGEROUS)</td>
                         <td><select id="settingsEditor-experimentalFeatures">
@@ -223,7 +231,7 @@ window.openSettings = async () => {
                     },
                 },
                 { label: "Save to Disk", action: () => window.writeSettingsFile() },
-                { label: "Reload UI", action: () => window.location.reload(true) },
+                { label: "Reload UI", action: () => window.location.reload() },
                 {
                     label: "Restart eDEX",
                     action: () => {
@@ -277,7 +285,7 @@ window.writeSettingsFile = async () => {
         monitor: Number(document.getElementById("settingsEditor-monitor").value),
         nointro: document.getElementById("settingsEditor-nointro").value === "true",
         nocursor: document.getElementById("settingsEditor-nocursor").value === "true",
-        iface: document.getElementById("settingsEditor-iface").value,
+        iface: document.getElementById("settingsEditor-iface").value || false,
         allowWindowed: document.getElementById("settingsEditor-allowWindowed").value === "true",
         forceFullscreen: window.settings.forceFullscreen,
         keepGeometry: document.getElementById("settingsEditor-keepGeometry").value === "true",
@@ -286,6 +294,7 @@ window.writeSettingsFile = async () => {
         fsListView: document.getElementById("settingsEditor-fsListView").value === "true",
         experimentalGlobeFeatures: document.getElementById("settingsEditor-experimentalGlobeFeatures").value === "true",
         experimentalFeatures: document.getElementById("settingsEditor-experimentalFeatures").value === "true",
+        externalIpLookup: document.getElementById("settingsEditor-externalIpLookup").value === "true",
     };
 
     Object.keys(window.settings).forEach((key) => {

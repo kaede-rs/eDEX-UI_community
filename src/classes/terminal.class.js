@@ -10,10 +10,6 @@ class Terminal {
             const { AttachAddon } = window.AttachAddon;
             const { FitAddon } = window.FitAddon;
             const { WebglAddon } = window.WebglAddon;
-            // LigaturesAddon is NOT loaded (its UMD needs bare `global`
-            // plus fs/font-finder — it cannot run sandboxed); skip it
-            // with a warning when the global is absent.
-            const LigaturesAddon = window.LigaturesAddon;
 
             this.port = opts.port || 3000;
             this.cwd = "";
@@ -86,19 +82,26 @@ class Terminal {
             // Ligatures first, so the WebGL glyph atlas picks up the
             // font-feature settings (upstream guidance); WebGL layered
             // on top with a DOM-renderer fallback — a failed context
-            // must not throw at terminal construction.
-            if (typeof LigaturesAddon === "function") {
-                this.term.loadAddon(new LigaturesAddon());
-            } else {
-                console.warn("LigaturesAddon unavailable in the sandboxed renderer; ligatures disabled.");
-            }
-            try {
-                const webglAddon = new WebglAddon();
-                webglAddon.onContextLoss(() => webglAddon.dispose());
-                this.term.loadAddon(webglAddon);
-            } catch (e) {
-                console.warn("WebGL renderer unavailable, using the DOM renderer.", e);
-            }
+            // must not throw at terminal construction. The ligatures
+            // addon ships ESM-only; dynamic import() from the file://
+            // page loads it sandboxed (Phase 11a). Failure is a quiet
+            // no-op, not a warning on every terminal creation.
+            (async () => {
+                try {
+                    const { LigaturesAddon } =
+                        await import("./node_modules/@xterm/addon-ligatures/lib/addon-ligatures.mjs");
+                    this.term.loadAddon(new LigaturesAddon());
+                } catch {
+                    // Ligatures unavailable; terminal works without.
+                }
+                try {
+                    const webglAddon = new WebglAddon();
+                    webglAddon.onContextLoss(() => webglAddon.dispose());
+                    this.term.loadAddon(webglAddon);
+                } catch (e) {
+                    console.warn("WebGL renderer unavailable, using the DOM renderer.", e);
+                }
+            })();
             this.term.attachCustomKeyEventHandler((e) => {
                 window.keyboard.keydownHandler(e);
                 return true;
@@ -141,9 +144,8 @@ class Terminal {
             this._socketQueue = [];
             this._connectSocket = async () => {
                 const connection = await window.edex.terminal.getConnection(this.port);
-                const socket = new WebSocket(
-                    `ws://127.0.0.1:${connection.port}/?token=${encodeURIComponent(connection.token)}`
-                );
+                // Token in the subprotocol header, not the URL (Phase 11a).
+                const socket = new WebSocket(`ws://127.0.0.1:${connection.port}/`, ["edex-terminal", connection.token]);
                 this.socket = socket;
                 socket.onopen = () => {
                     const attachAddon = new AttachAddon(socket);
@@ -270,7 +272,16 @@ class Terminal {
                 if (this.socket && this.socket.readyState === WebSocket.OPEN) {
                     this.socket.send(cmd);
                 } else {
+                    // Bounded queue: input typed while disconnected
+                    // must not accumulate without limit (Phase 11a).
+                    // Oldest entries drop first; there is no
+                    // auto-reconnect — a closed tab is recreated by
+                    // the tab UI, which re-reads the connection.
                     this._socketQueue.push(cmd);
+                    let queuedBytes = this._socketQueue.reduce((sum, entry) => sum + entry.length, 0);
+                    while (this._socketQueue.length > 100 || queuedBytes > 1024 * 1024) {
+                        queuedBytes -= this._socketQueue.shift().length;
+                    }
                 }
             };
 
@@ -287,7 +298,18 @@ class Terminal {
                 },
                 paste: async () => {
                     const text = await window.edex.clipboard.readText();
-                    if (text) this.write(text);
+                    if (text) {
+                        const multiline = /[\r\n]/.test(text);
+                        const bracketed = this.term.modes && this.term.modes.bracketedPasteMode;
+                        if (multiline && bracketed) {
+                            this.write("\x1b[200~" + text + "\x1b[201~");
+                        } else if (multiline && !window.confirm("Paste multiple lines into the terminal?")) {
+                            this.clipboard.didCopy = false;
+                            return;
+                        } else {
+                            this.write(text);
+                        }
+                    }
                     this.clipboard.didCopy = false;
                 },
                 didCopy: false,
@@ -305,7 +327,12 @@ class Terminal {
             this.renderer = null;
             this.port = opts.port || 3000;
 
-            this._closed = false;
+            // Separate flags (Phase 11a): _ttyExited is set by
+            // onExit, _tornDown by close(). Sharing one flag made
+            // close() early-return after shell exit, leaking the
+            // interval/wss/IPC listener and colliding on respawn.
+            this._ttyExited = false;
+            this._tornDown = false;
             this.onclosed = () => {};
             this.onopened = () => {};
             this.onresize = () => {};
@@ -398,7 +425,7 @@ class Terminal {
                             }
                         })
                         .catch((e) => {
-                            if (!this._closed) {
+                            if (!this._tornDown) {
                                 console.log("Error while tracking TTY working directory: ", e);
                                 this._disableCWDtracking = true;
                                 try {
@@ -426,7 +453,7 @@ class Terminal {
                             }
                         })
                         .catch((e) => {
-                            if (!this._closed) {
+                            if (!this._tornDown) {
                                 console.log("Error while retrieving TTY subprocess: ", e);
                                 try {
                                     this.renderer.send("terminal_channel-" + this.port, "New process", "");
@@ -454,7 +481,7 @@ class Terminal {
             // object (0.x passed (code, signal)); destructure here so the
             // (code, signal) contract of onclosed() is preserved.
             this.tty.onExit(({ exitCode, signal }) => {
-                this._closed = true;
+                this._ttyExited = true;
                 this.onclosed(exitCode, signal);
             });
 
@@ -466,13 +493,23 @@ class Terminal {
                 host: "127.0.0.1",
                 port: this.port,
                 clientTracking: true,
+                maxPayload: 1024 * 1024,
+                handleProtocols: () => "edex-terminal",
                 verifyClient: (info) => {
                     if (this.wss.clients.size >= 1) return false;
                     return isAuthorizedTerminalClient(
-                        { remoteAddress: info.req.socket.remoteAddress, url: info.req.url },
+                        {
+                            remoteAddress: info.req.socket.remoteAddress,
+                            protocols: info.req.headers["sec-websocket-protocol"],
+                        },
                         this.token
                     );
                 },
+            });
+            this.wss.on("error", (err) => {
+                // e.g. EADDRINUSE on respawn: log, never crash main
+                // via uncaughtException (Phase 11a).
+                console.error(`Terminal websocket error on port ${this.port}:`, err.message);
             });
             this._ipcHandler = (e, ...args) => {
                 try {
@@ -518,6 +555,9 @@ class Terminal {
                         this._dataDisposable.dispose();
                         this._dataDisposable = null;
                     }
+                    // Rotate the token: a reconnect must fetch a
+                    // fresh connection through the bridge.
+                    this.token = generateTerminalToken();
                     this.ondisconnected(code, reason);
                 });
                 ws.on("message", (msg) => {
@@ -535,8 +575,8 @@ class Terminal {
             });
 
             this.close = () => {
-                if (this._closed) return;
-                this._closed = true;
+                if (this._tornDown) return;
+                this._tornDown = true;
                 clearInterval(this._tick);
                 if (this._dataDisposable) {
                     this._dataDisposable.dispose();

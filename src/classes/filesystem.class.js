@@ -173,6 +173,10 @@ class FilesystemDisplay {
                     break;
                 case "cd-disk":
                     if (this._noTracking) {
+                        // Detached mode has no terminal cwd grant:
+                        // picking the mount in disk view is the grant
+                        // (Phase 11a).
+                        await window.edex.fs.grantMount(entry.path).catch(() => {});
                         this.readFS(entry.path);
                     } else if (window.edexAppInfo.platform === "win32") {
                         // Drive letter alone switches drives in cmd;
@@ -600,7 +604,7 @@ class FilesystemDisplay {
         // See #365
         // ...except if we're hot-reloading, in which case this can mess up the rendering
         // See #392
-        if (window.performance.navigation.type === 0) {
+        if ((window.performance.getEntriesByType("navigation")[0] || {}).type !== "reload") {
             this.readFS(window.term[window.currentTerm].cwd || window.settings.cwd);
         }
 

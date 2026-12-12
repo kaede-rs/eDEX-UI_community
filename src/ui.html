@@ -10,7 +10,11 @@
              script-src has no 'unsafe-inline'. style-src keeps it:
              the UI uses inline style attributes throughout and the
              theme is applied via a generated <style> element.
-             connect-src is loopback terminal sockets + local files. -->
+             connect-src is loopback terminal sockets + local files
+             (file: is required: pdf.js fetches its cmaps/standard
+             fonts from the bundled pdfjs-dist directory). Theme CSS
+             is user-installed trusted customization, purified of
+             breakout/@import/url() in _renderer.js. -->
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>eDEX-UI</title>
 
@@ -51,11 +55,8 @@
              and the vendored globe set window globals the classes use now
              that the renderer can no longer require() them. xterm 6 ships
              as @xterm/* (the xterm / xterm-addon-* packages are deprecated).
-             The ligatures addon is deliberately NOT loaded: 0.10.0 ships
-             ESM-only (lib/addon-ligatures.mjs, no UMD build), and the
-             renderer has no module loader yet — loading it is ESM/TS
-             conversion work, not this phase. terminal.class.js skips it
-             with a warning when window.LigaturesAddon is undefined. -->
+             The ligatures addon ships ESM-only; terminal.class.js
+             dynamic-imports it (Phase 11a). -->
         <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
         <script src="node_modules/@xterm/addon-attach/lib/addon-attach.js"></script>
         <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>

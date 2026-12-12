@@ -13,11 +13,12 @@ async function loadReader() {
     // pattern for CJS callers. maxmind 5 stays CJS (no "type" field).
     // v4 API changes vs v2: downloadDbs() takes an OPTIONS OBJECT
     // ({ path, dbList }) — the old bare path string would silently
-    // fall back to ./node_modules/.../dbs — and open() takes the
-    // download dir as its 3rd argument. dbList is pinned to City only:
-    // the v4 default downloads ALL databases. open() also starts a
-    // background auto-updater (new in v4); the reader is never closed
-    // in this app, so it runs for the app lifetime.
+    // fall back to ./node_modules/.../dbs. dbList is pinned to City
+    // only: the v4 default downloads ALL databases. Phase 11a: we do
+    // NOT use geolite2.open() — it starts a background auto-updater
+    // with no opt-out. downloadDbs() (checksum-verified) plus a
+    // direct maxmind.open() on the downloaded file gives the same
+    // reader with updates only at launch.
     const geolite2 = await import("geolite2-redist");
     const maxmind = require("maxmind");
     const cacheDir = path.join(app.getPath("userData"), "geoIPcache");
@@ -26,11 +27,7 @@ async function loadReader() {
     // (verifyChecksums in its dist/download-helpers.js) before
     // returning, so no extra checksum step is needed here (Phase 10a).
     await geolite2.downloadDbs({ path: cacheDir, dbList: [/** @type {any} */ ("GeoLite2-City")] });
-    const reader = await geolite2.open(
-        /** @type {any} */ ("GeoLite2-City"),
-        (dbPath) => maxmind.open(dbPath),
-        cacheDir
-    );
+    const reader = await maxmind.open(path.join(cacheDir, "GeoLite2-City.mmdb"));
     ready = true;
     return reader;
 }

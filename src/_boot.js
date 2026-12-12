@@ -1,5 +1,15 @@
 const signale = require("signale");
-const { app, BrowserWindow, dialog, shell, clipboard, globalShortcut, screen, ipcMain: ipc } = require("electron");
+const {
+    app,
+    BrowserWindow,
+    dialog,
+    shell,
+    clipboard,
+    globalShortcut,
+    screen,
+    session,
+    ipcMain: ipc,
+} = require("electron");
 let win, tty, extraTtys;
 
 process.on("uncaughtException", (e) => {
@@ -47,6 +57,7 @@ const { compareUpdateStatus } = require("./lib/updateStatus.js");
 const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/validateSettings.js");
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities } = require("./lib/fsCapabilities.js");
+const { settingsChangeConfirmationReason, shellShortcutsNeedConfirmation } = require("./lib/confirmPolicy.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 // file-icons.json is 3.1MB: load lazily on first use, not at boot.
@@ -85,6 +96,25 @@ function readSettingsSync() {
 function reject(message) {
     signale.warn(`Bridge validation: ${message}`);
     throw new Error(message);
+}
+
+// Main-side confirmation for persistence-affecting bridge writes
+// (Phase 11a): renderer script is shell-equivalent, so changing
+// shell/env, adding shell shortcuts, or writing dotfiles prompts
+// here, where renderer content cannot fake the answer. Default is
+// Cancel. Ordinary settings saves never reach this.
+async function confirmInMain(title, detail) {
+    if (!win || win.isDestroyed()) return false;
+    const { response } = await dialog.showMessageBox(win, {
+        type: "warning",
+        buttons: ["Cancel", "Allow"],
+        defaultId: 0,
+        cancelId: 0,
+        title,
+        message: title,
+        detail,
+    });
+    return response === 1;
 }
 
 function requireAbsolutePath(value, label) {
@@ -155,6 +185,7 @@ function defaultSettings() {
         fsListView: false,
         experimentalGlobeFeatures: false,
         experimentalFeatures: false,
+        externalIpLookup: true,
     };
 }
 
@@ -265,6 +296,22 @@ handle(ipc, "edex:settings:saveSettings", async (e, settings) => {
         reject(err.message);
     }
     if (JSON.stringify(settings).length > 256 * 1024) reject("settings payload too large");
+    let onDisk;
+    try {
+        onDisk = readJsonFile(settingsFile);
+    } catch {
+        onDisk = null;
+    }
+    const confirmReason = settingsChangeConfirmationReason(onDisk, settings);
+    if (
+        confirmReason &&
+        !(await confirmInMain(
+            "Allow shell settings change?",
+            `The UI requested a change to: ${confirmReason}. This takes effect at the next launch.`
+        ))
+    ) {
+        reject("settings save cancelled by user");
+    }
     fs.writeFileSync(settingsFile, JSON.stringify(settings, "", 4));
     return true;
 });
@@ -449,6 +496,7 @@ handle(ipc, "edex:window:unmaximize", () => {
     return true;
 });
 handle(ipc, "edex:window:toggleDevTools", () => {
+    if (app.isPackaged) reject("DevTools are disabled in packaged builds");
     getWin().webContents.toggleDevTools();
     return true;
 });
@@ -483,9 +531,25 @@ const APP_SHORTCUT_ACTIONS = [
     "DEV_DEBUG",
     "DEV_RELOAD",
 ];
-handle(ipc, "edex:shortcuts:registerAll", (e, shortcuts) => {
+handle(ipc, "edex:shortcuts:registerAll", async (e, shortcuts) => {
     if (!Array.isArray(shortcuts) || shortcuts.length > 1024) {
         reject("shortcuts must be an array of at most 1024 entries");
+    }
+    let onDiskShortcuts = [];
+    try {
+        const parsed = readJsonFile(shortcutsFile);
+        if (Array.isArray(parsed)) onDiskShortcuts = parsed;
+    } catch {
+        onDiskShortcuts = [];
+    }
+    if (
+        shellShortcutsNeedConfirmation(onDiskShortcuts, shortcuts) &&
+        !(await confirmInMain(
+            "Allow new shell shortcut?",
+            "The UI requested registering a shell-command shortcut that is not in shortcuts.json."
+        ))
+    ) {
+        reject("shell shortcut registration cancelled by user");
     }
     globalShortcut.unregisterAll();
     const registered = [];
@@ -545,6 +609,10 @@ handle(ipc, "edex:shortcuts:unregisterAll", () => {
 });
 
 // clipboard
+// Clipboard read cannot be tied to a paste gesture from main (the
+// bridge call carries no user-activation proof); it stays available
+// for the terminal paste shortcut and is recorded as a residual
+// renderer-compromise impact (Phase 11a).
 handle(ipc, "edex:clipboard:readText", () => clipboard.readText());
 handle(ipc, "edex:clipboard:writeText", (e, text) => {
     if (typeof text !== "string" || text.length > 1024 * 1024) {
@@ -582,8 +650,11 @@ handle(ipc, "edex:shell:openExternal", async (e, urlString) => {
 // tracks seed roots (home, userData, configured/terminal cwd), browsed
 // dirs, listed entries and read files. Renderer-chosen roots no
 // longer grant anything by themselves.
+// Seed roots are userData + the terminal cwd (granted in initApp
+// and on every cwd change) — NOT the whole home directory, and
+// mounts grant nothing until picked in the disk view (Phase 11a).
 const fsCaps = new FsCapabilities({
-    seedRoots: [os.homedir(), app.getPath("userData")],
+    seedRoots: [app.getPath("userData")],
 });
 fsCaps.grantFile(path.join(app.getPath("userData"), "settings.json"));
 fsCaps.grantFile(path.join(app.getPath("userData"), "shortcuts.json"));
@@ -755,6 +826,9 @@ function requireLocalAddress(localAddress) {
     return localAddress;
 }
 handle(ipc, "edex:net:getExternalIp", async (e, localAddress) => {
+    if (readSettingsSync().externalIpLookup === false) {
+        reject("external IP lookup disabled in settings");
+    }
     requireLocalAddress(localAddress);
     return new Promise((resolve, rejectPromise) => {
         const req = https.get(
@@ -836,6 +910,14 @@ const MAX_LIST_ENTRIES = 20000;
 const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_BINARY_FILE_BYTES = 256 * 1024 * 1024;
 let fsWatcher = null;
+handle(ipc, "edex:fs:grantMount", (e, dirPath) => {
+    const resolved = requireAbsolutePath(dirPath, "grantMount dirPath");
+    refreshMountRoots();
+    if (!fsCaps.grantMount(resolved)) {
+        reject("grantMount denied: not a known mount root");
+    }
+    return true;
+});
 handle(ipc, "edex:fs:listDir", async (e, dirPath) => {
     const resolved = requireAbsolutePath(dirPath, "listDir dirPath");
     refreshMountRoots();
@@ -964,6 +1046,12 @@ handle(ipc, "edex:fs:writeFile", async (e, targetPath, content) => {
     }
     if (!fsCaps.canWrite(resolved)) {
         reject("writeFile denied: only a file previously opened in the editor can be saved");
+    }
+    if (
+        fsCaps.requiresWriteConfirmation(resolved) &&
+        !(await confirmInMain("Allow writing this config file?", resolved))
+    ) {
+        reject("writeFile cancelled by user");
     }
     await fs.promises.writeFile(resolved, content, "utf-8");
     return true;
@@ -1209,7 +1297,7 @@ try {
     // Missing/broken history file: start fresh, never hang startup.
 }
 const version = app.getVersion();
-if (typeof versionHistory[version] === "undefined") {
+if (!versionHistory[version] || typeof versionHistory[version] !== "object") {
     versionHistory[version] = {
         firstSeen: Date.now(),
         lastSeen: Date.now(),
@@ -1254,7 +1342,8 @@ function createWindow(settings) {
         frame: settings.allowWindowed || false,
         backgroundColor: "#000000",
         webPreferences: {
-            devTools: true,
+            // DevTools only in source/dev runs, never packaged (Phase 11a).
+            devTools: !app.isPackaged,
             preload: path.join(__dirname, "preload.js"),
             // FLIP (Phase 5a): the renderer is sandboxed and talks to
             // main only through the preload bridge (window.edex).
@@ -1266,7 +1355,7 @@ function createWindow(settings) {
             webSecurity: true,
             nodeIntegrationInSubFrames: false,
             allowRunningInsecureContent: false,
-            experimentalFeatures: settings.experimentalFeatures || false,
+            experimentalFeatures: !app.isPackaged && settings.experimentalFeatures ? true : false,
         },
     });
 
@@ -1338,6 +1427,10 @@ function createWindow(settings) {
 }
 
 async function initApp() {
+    // The UI needs no web permissions (media/geolocation/etc.):
+    // deny everything instead of inheriting Electron defaults.
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => callback(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
     signale.pending(`Loading settings file...`);
     const settings = loadSettings();
     // Phase 8: one-time migration of the old config-dir cwd default

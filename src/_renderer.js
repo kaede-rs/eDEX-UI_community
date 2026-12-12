@@ -113,7 +113,15 @@ async function boot() {
         window.settings.theme = themeOverride;
         window.settings.nointroOverride = true;
     }
-    await window._loadTheme(await window.edex.assets.getTheme(window.settings.theme));
+    try {
+        await window._loadTheme(await window.edex.assets.getTheme(window.settings.theme));
+    } catch (err) {
+        // Missing/corrupt theme file must not hang on the boot
+        // screen (Phase 11a): fall back to the bundled default.
+        console.warn(`Theme "${window.settings.theme}" failed to load (${err.message}); using "tron".`);
+        window.settings.theme = "tron";
+        await window._loadTheme(await window.edex.assets.getTheme("tron"));
+    }
 
     // Same for keyboard override/hotswitch
     if (kbOverride !== null) {
@@ -135,12 +143,30 @@ async function boot() {
         initSystemInformationProxy();
         document.getElementById("boot_screen").remove();
         document.body.setAttribute("class", "");
-        waitForFonts().then(initUI);
+        waitForFonts().then(() => initUI().catch(reportBootFailure));
     } else {
         displayLine();
     }
 }
-boot();
+
+// Renderer startup failures must be visible, not a silent hang on
+// the boot screen (Phase 11a). window.onerror does not catch
+// promise rejections, so boot()/initUI() get explicit catches.
+function reportBootFailure(err) {
+    console.error(err);
+    let bootScreen = document.getElementById("boot_screen");
+    if (!bootScreen) {
+        bootScreen = document.createElement("section");
+        bootScreen.id = "boot_screen";
+        document.body.appendChild(bootScreen);
+    }
+    bootScreen.append(
+        document.createTextNode(`eDEX-UI failed to start: ${err && err.message ? err.message : err}`),
+        document.createElement("br"),
+        document.createTextNode("Check settings.json / theme / keyboard layout files, then reload.")
+    );
+}
+boot().catch(reportBootFailure);
 
 // Load UI theme
 window._loadTheme = async (theme) => {
@@ -266,6 +292,21 @@ function waitForFonts() {
 }
 
 // A proxy function used to add multithreading to systeminformation calls - see backend process manager @ _multithread.js
+const SI_FALLBACKS = {
+    processes: () => ({ list: [], all: 0, running: 0, blocked: 0, sleeping: 0, unknown: 0 }),
+    mem: () => ({ total: 0, free: 0, used: 0, active: 0, available: 0, swapused: 0, swaptotal: 0 }),
+    networkInterfaces: () => [],
+    blockDevices: () => [],
+    networkConnections: () => [],
+    battery: () => ({}),
+    cpu: () => ({}),
+    currentLoad: () => ({ currentLoad: 0, cpus: [] }),
+    cpuTemperature: () => ({}),
+    cpuCurrentSpeed: () => ({}),
+    networkStats: () => [{}],
+    system: () => ({}),
+    chassis: () => ({}),
+};
 function initSystemInformationProxy() {
     window.si = new Proxy(
         {},
@@ -283,10 +324,22 @@ function initSystemInformationProxy() {
                     // it runs with the result after the invoke resolves.
                     const callback = typeof args[args.length - 1] === "function" ? args[args.length - 1] : null;
                     const callArgs = callback ? args.slice(0, -1) : args;
-                    return window.edex.sysinfo.call(prop, ...callArgs).then((res) => {
-                        if (callback) callback(res);
-                        return res;
-                    });
+                    return window.edex.sysinfo
+                        .call(prop, ...callArgs)
+                        .then((res) => {
+                            if (callback) callback(res);
+                            return res;
+                        })
+                        .catch((err) => {
+                            // Worker timeout/exit rejects (Phase 10b
+                            // added those paths): panels must keep
+                            // polling with a shape-safe fallback
+                            // instead of freezing on an unhandled
+                            // rejection (Phase 11a).
+                            console.warn(`sysinfo ${String(prop)} failed:`, err.message);
+                            const fallback = SI_FALLBACKS[prop];
+                            return typeof fallback === "function" ? fallback() : {};
+                        });
                 };
             },
         }
@@ -410,7 +463,7 @@ async function displayTitleScreen() {
     initSystemInformationProxy();
     waitForFonts().then(() => {
         bootScreen.remove();
-        initUI();
+        initUI().catch(reportBootFailure);
     });
 }
 
@@ -459,10 +512,16 @@ async function initUI() {
     </section>
     <section id="keyboard" style="opacity:0;">
     </section>`;
-    window.keyboard = await Keyboard.create({
-        layout: settings.keyboard,
-        container: "keyboard",
-    });
+    try {
+        window.keyboard = await Keyboard.create({
+            layout: settings.keyboard,
+            container: "keyboard",
+        });
+    } catch (err) {
+        console.warn(`Keyboard layout "${settings.keyboard}" failed to load (${err.message}); using "en-US".`);
+        settings.keyboard = "en-US";
+        window.keyboard = await Keyboard.create({ layout: "en-US", container: "keyboard" });
+    }
 
     await _delay(10);
 
@@ -597,7 +656,7 @@ async function initUI() {
     document.getElementById("filesystem").setAttribute("style", "opacity: 1;");
 
     // Resend terminal CWD to fsDisp if we're hot reloading
-    if (window.performance.navigation.type === 1) {
+    if ((window.performance.getEntriesByType("navigation")[0] || {}).type === "reload") {
         window.term[window.currentTerm].resendCWD();
     }
 
@@ -609,7 +668,7 @@ async function initUI() {
 window.themeChanger = async (theme) => {
     await window.edex.settings.setThemeOverride(theme);
     setTimeout(() => {
-        window.location.reload(true);
+        window.location.reload();
     }, 100);
 };
 
@@ -777,7 +836,7 @@ window.openShortcutsHelp = () => {
                         await window.edex.window.minimize();
                     },
                 },
-                { label: "Reload UI", action: () => window.location.reload(true) },
+                { label: "Reload UI", action: () => window.location.reload() },
             ],
         },
         () => {
@@ -871,7 +930,7 @@ window.useAppShortcut = async (action) => {
             await window.edex.window.toggleDevTools();
             return true;
         case "DEV_RELOAD":
-            window.location.reload(true);
+            window.location.reload();
             return true;
         default:
             console.warn(`Unknown "${action}" app shortcut action`);

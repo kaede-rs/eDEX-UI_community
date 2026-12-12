@@ -24,42 +24,47 @@ class Toplist {
         if (this.currentlyUpdating) return;
 
         this.currentlyUpdating = true;
-        window.si.processes().then((data) => {
-            if (window.settings.excludeThreadsFromToplist === true) {
-                data.list = data.list
+        window.si
+            .processes()
+            .then((data) => {
+                if (window.settings.excludeThreadsFromToplist === true) {
+                    data.list = data.list
+                        .sort((a, b) => {
+                            return a.pid - b.pid;
+                        })
+                        .filter((e, index, a) => {
+                            const i = a.findIndex((x) => x.name === e.name);
+                            if (i !== -1 && i !== index) {
+                                a[i].cpu = a[i].cpu + e.cpu;
+                                a[i].mem = a[i].mem + e.mem;
+                                return false;
+                            }
+                            return true;
+                        });
+                }
+
+                const list = data.list
                     .sort((a, b) => {
-                        return a.pid - b.pid;
+                        return (b.cpu - a.cpu) * 100 + b.mem - a.mem;
                     })
-                    .filter((e, index, a) => {
-                        const i = a.findIndex((x) => x.name === e.name);
-                        if (i !== -1 && i !== index) {
-                            a[i].cpu = a[i].cpu + e.cpu;
-                            a[i].mem = a[i].mem + e.mem;
-                            return false;
-                        }
-                        return true;
-                    });
-            }
+                    .splice(0, 5);
 
-            const list = data.list
-                .sort((a, b) => {
-                    return (b.cpu - a.cpu) * 100 + b.mem - a.mem;
-                })
-                .splice(0, 5);
-
-            document.querySelectorAll("#mod_toplist_table > tr").forEach((el) => {
-                el.remove();
-            });
-            list.forEach((proc) => {
-                const el = document.createElement("tr");
-                el.innerHTML = `<td>${proc.pid}</td>
+                document.querySelectorAll("#mod_toplist_table > tr").forEach((el) => {
+                    el.remove();
+                });
+                list.forEach((proc) => {
+                    const el = document.createElement("tr");
+                    el.innerHTML = `<td>${proc.pid}</td>
                                 <td><strong>${window._escapeHtml(proc.name)}</strong></td>
                                 <td>${Math.round(proc.cpu * 10) / 10}%</td>
                                 <td>${Math.round(proc.mem * 10) / 10}%</td>`;
-                document.getElementById("mod_toplist_table").append(el);
+                    document.getElementById("mod_toplist_table").append(el);
+                });
+                this.currentlyUpdating = false;
+            })
+            .catch(() => {
+                this.currentlyUpdating = false;
             });
-            this.currentlyUpdating = false;
-        });
     }
 
     processList() {
@@ -103,84 +108,86 @@ class Toplist {
         function updateProcessList() {
             if (document.hidden || currentlyUpdating) return;
             currentlyUpdating = true;
-            window.si.processes().then((data) => {
-                if (window.settings.excludeThreadsFromToplist === true) {
-                    data.list = data.list
-                        .sort((a, b) => {
-                            return a.pid - b.pid;
-                        })
-                        .filter((e, index, a) => {
-                            const i = a.findIndex((x) => x.name === e.name);
-                            if (i !== -1 && i !== index) {
-                                a[i].cpu = a[i].cpu + e.cpu;
-                                a[i].mem = a[i].mem + e.mem;
-                                return false;
-                            }
-                            return true;
-                        });
-                }
-
-                data.list.forEach((proc) => {
-                    proc.runtime = new Date(Date.now() - Date.parse(proc.started));
-                });
-
-                currentlyUpdating = false;
-                const list = data.list.sort((a, b) => {
-                    switch (sortKey) {
-                        case "PID":
-                            if (ascending) return a.pid - b.pid;
-                            else return b.pid - a.pid;
-                        case "Name":
-                            if (ascending) {
-                                if (a.name > b.name) return -1;
-                                if (a.name < b.name) return 1;
-                                return 0;
-                            } else {
-                                if (a.name < b.name) return -1;
-                                if (a.name > b.name) return 1;
-                                return 0;
-                            }
-                        case "User":
-                            if (ascending) {
-                                if (a.user > b.user) return -1;
-                                if (a.user < b.user) return 1;
-                                return 0;
-                            } else {
-                                if (a.user < b.user) return -1;
-                                if (a.user > b.user) return 1;
-                                return 0;
-                            }
-                        case "CPU":
-                            if (ascending) return a.cpu - b.cpu;
-                            else return b.cpu - a.cpu;
-                        case "Memory":
-                            if (ascending) return a.mem - b.mem;
-                            else return b.mem - a.mem;
-                        case "State":
-                            if (a.state < b.state) return -1;
-                            if (a.state > b.state) return 1;
-                            return 0;
-                        case "Started":
-                            if (ascending) return Date.parse(a.started) - Date.parse(b.started);
-                            else return Date.parse(b.started) - Date.parse(a.started);
-                        case "Runtime":
-                            if (ascending) return a.runtime - b.runtime;
-                            else return b.runtime - a.runtime;
-                        default:
-                            // default to the same sorting as the toplist
-                            return (b.cpu - a.cpu) * 100 + b.mem - a.mem;
+            window.si
+                .processes()
+                .then((data) => {
+                    if (window.settings.excludeThreadsFromToplist === true) {
+                        data.list = data.list
+                            .sort((a, b) => {
+                                return a.pid - b.pid;
+                            })
+                            .filter((e, index, a) => {
+                                const i = a.findIndex((x) => x.name === e.name);
+                                if (i !== -1 && i !== index) {
+                                    a[i].cpu = a[i].cpu + e.cpu;
+                                    a[i].mem = a[i].mem + e.mem;
+                                    return false;
+                                }
+                                return true;
+                            });
                     }
-                });
 
-                if (removed) clearInterval(updateInterval);
-                else {
-                    document.querySelectorAll("#processList > tr").forEach((el) => {
-                        el.remove();
+                    data.list.forEach((proc) => {
+                        proc.runtime = new Date(Date.now() - Date.parse(proc.started));
                     });
 
-                    list.forEach((proc) => {
-                        const el = document.createElement("tr");
-                        el.innerHTML = `<td class="pid">${proc.pid}</td>
+                    currentlyUpdating = false;
+                    const list = data.list.sort((a, b) => {
+                        switch (sortKey) {
+                            case "PID":
+                                if (ascending) return a.pid - b.pid;
+                                else return b.pid - a.pid;
+                            case "Name":
+                                if (ascending) {
+                                    if (a.name > b.name) return -1;
+                                    if (a.name < b.name) return 1;
+                                    return 0;
+                                } else {
+                                    if (a.name < b.name) return -1;
+                                    if (a.name > b.name) return 1;
+                                    return 0;
+                                }
+                            case "User":
+                                if (ascending) {
+                                    if (a.user > b.user) return -1;
+                                    if (a.user < b.user) return 1;
+                                    return 0;
+                                } else {
+                                    if (a.user < b.user) return -1;
+                                    if (a.user > b.user) return 1;
+                                    return 0;
+                                }
+                            case "CPU":
+                                if (ascending) return a.cpu - b.cpu;
+                                else return b.cpu - a.cpu;
+                            case "Memory":
+                                if (ascending) return a.mem - b.mem;
+                                else return b.mem - a.mem;
+                            case "State":
+                                if (a.state < b.state) return -1;
+                                if (a.state > b.state) return 1;
+                                return 0;
+                            case "Started":
+                                if (ascending) return Date.parse(a.started) - Date.parse(b.started);
+                                else return Date.parse(b.started) - Date.parse(a.started);
+                            case "Runtime":
+                                if (ascending) return a.runtime - b.runtime;
+                                else return b.runtime - a.runtime;
+                            default:
+                                // default to the same sorting as the toplist
+                                return (b.cpu - a.cpu) * 100 + b.mem - a.mem;
+                        }
+                    });
+
+                    if (removed) clearInterval(updateInterval);
+                    else {
+                        document.querySelectorAll("#processList > tr").forEach((el) => {
+                            el.remove();
+                        });
+
+                        list.forEach((proc) => {
+                            const el = document.createElement("tr");
+                            el.innerHTML = `<td class="pid">${proc.pid}</td>
                             <td class="name">${window._escapeHtml(proc.name)}</td>
                             <td class="user">${window._escapeHtml(proc.user)}</td>
                             <td class="cpu">${Math.round(proc.cpu * 10) / 10}%</td>
@@ -188,10 +195,13 @@ class Toplist {
                             <td class="state">${window._escapeHtml(proc.state)}</td>
                             <td class="started">${window._escapeHtml(proc.started)}</td>
                             <td class="runtime">${formatRuntime(proc.runtime)}</td>`;
-                        document.getElementById("processList").append(el);
-                    });
-                }
-            });
+                            document.getElementById("processList").append(el);
+                        });
+                    }
+                })
+                .catch(() => {
+                    currentlyUpdating = false;
+                });
         }
 
         window.keyboard.detach();

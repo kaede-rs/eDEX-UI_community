@@ -104,7 +104,11 @@ class Netstat {
             document.getElementById("mod_netstat_iname").innerText = "Interface: " + net.iface;
 
             if (net.ip4 !== "127.0.0.1") {
-                if (this.runsBeforeGeoIPUpdate === 0 && this.lastconn.finished) {
+                if (
+                    window.settings.externalIpLookup !== false &&
+                    this.runsBeforeGeoIPUpdate === 0 &&
+                    this.lastconn.finished
+                ) {
                     try {
                         const ip = await window.edex.net.getExternalIp(net.ip4);
                         const geo = await this.geoLookup(ip);
