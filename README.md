@@ -161,7 +161,7 @@ electron-rebuild step recompiles node-pty against Electron's ABI.
 `npm start` shows the intro boot log; pass `-- --nointro` to skip it
 (or set `"nointro": true` in settings).
 
-The repo has two `package.json` files (`/` and `/src`); install both. The file-icon assets are committed as plain files (`src/assets/icons/file-icons.json`), so no submodule checkout is needed; `.gitmodules` and `file-icons-generator.js` are upstream leftovers kept only for regenerating those assets. Arch/Omarchy equivalents of the Ubuntu CI packages are untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
+The repo has two `package.json` files (`/` and `/src`); install both. The file-icon assets are committed as plain files (`src/assets/icons/file-icons.json`), so no submodule checkout is needed; `tools/file-icons-generator.js` regenerates those assets (needs the upstream file-icons repos cloned alongside; see its header). Arch/Omarchy equivalents of the Ubuntu CI packages are untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Upstream's `npm run install-linux` / `install-windows` scripts still exist but are deprecated in this fork; use `npm ci` as above instead.
 

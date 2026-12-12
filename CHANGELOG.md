@@ -87,7 +87,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 - Baseline screenshots: partial — the pristine app launches under Xvfb but
   renders a black screen in this VM because `node-pty` 0.10.1 cannot be
   built for Electron 12 on a Node 24 host (see `LEDGER.md` and
-  `docs/baseline-screenshots/01-boot.png`).
+  `docs/history/baseline-screenshots/01-boot.png`).
 
 ### Phase 2 — CJS-safe bumps + nanoid pilot + first unit tests
 
@@ -184,7 +184,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   classic-parse failure (top-level await).
 - First full UI render of the refactor; packaged AppImage built, extracted
   and launched (130,955,743 bytes). Screenshots
-  `docs/baseline-screenshots/02`–`06`.
+  `docs/history/baseline-screenshots/02`–`06`.
 
 ### Phase 6 — Electron 45.7.0, pdfjs 6, augmented-ui 2, geolite2/maxmind
 
@@ -225,7 +225,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 - ESM/TypeScript conversion is NOT done: the app is still plain JS
   (preload included, per the Phase 5a ruling); `tsconfig.json` groundwork
   only. The conversion plan remains follow-on work — see
-  `docs/PHASE-6.md`.
+  `docs/history/PHASE-6.md`.
 
 ## [2.2.8] — Upstream, archived
 
