@@ -18,25 +18,34 @@ and move detail to history when it grows.
   publishable after listed fixes", no secrets) → Phase 13a
   (security/correctness/publication-mechanical) done → Phase 13b
   (performance/quality) done → Phase 14 (United Sans replaced
-  with IBM Plex Sans Condensed OFL-1.1, owner-approved) done;
-  font files remain in git history until owner history rewrite.
+  with IBM Plex Sans Condensed OFL-1.1, owner-approved) done →
+  re-graded 84/83/84/90 (average 85.25) → Phase 15 (publication
+  prep, mechanical) done. Font files remain in git history until
+  the owner's pre-publication history squash.
 - Security invariants: terminal WS loopback + per-launch token in
   Sec-WebSocket-Protocol; FS access is capability-based with
   sensitive-dir denial; IPC sender/payload guard on every handler;
   sysinfo allowlist; shell/env/shortcut persistence prompts in
   main; packaged Fuses (RunAsNode off → sysinfo workers are
   utilityProcess, idle-stopped after 10s).
-- Update checker disabled until fork owner sets UPDATE_REPOSITORY;
-  repository/bugs/homepage are example.invalid placeholders.
-  Version stays 2.2.8 until the owner chooses. Linux x64 AppImage
-  is the only verified packaging target; builds are unsigned with
-  SHA256SUMS.
+- Fork identity (owner decisions 2026-12-12, Phase 15):
+  eDEX-UI Community 3.0.0, repo kaede-rs/eDEX-UI_community,
+  appId io.github.kaede-rs.edex-ui-community, update checker on
+  the fork's releases, SECURITY contact = GitHub private
+  vulnerability reporting (owner must enable it in repo settings).
+  userData moved with productName; one-time settings migration
+  from the old eDEX-UI config dir. History will be squashed to
+  one commit under the owner's identity at publish time (not
+  done; do not push current history). Sounds/DevOpicons license,
+  SPDX only-vs-or-later, and GeoIP mirror are under separate
+  research. Linux x64 AppImage is the only verified packaging
+  target; builds are unsigned with SHA256SUMS.
 - Deferred by decision: ESM/TypeScript conversion (window globals
   migration, filesystem/keyboard constructor-closure classes),
   ligatures via dynamic import (works), asset
   mirror same-size-corrupt theme (indistinguishable from user edit),
   Linux /proc direct reads for currentLoad/mem (parity risk, see
-  docs/PHASE-13b.md).
+  docs/history/PHASE-13b.md).
 
 ## Phase 11b rulings (performance + quality from re-grading)
 
@@ -245,3 +254,26 @@ and move detail to history when it grows.
   sites disabled with reasons). MediaPlayer/Modal are prototype
   classes; conninfo/netstat already were. Bridge ctx has a JSDoc
   typedef. Phase reports live in docs/history/ (latest in docs/).
+
+## Phase 15 rulings (publication prep, mechanical)
+
+- Owner decisions applied exactly: repo kaede-rs/eDEX-UI_community
+  (owner-created; nothing pushed), version 3.0.0 (both manifests +
+  lockfiles; first release tag must be v3.0.0), productName
+  eDEX-UI Community, appId io.github.kaede-rs.edex-ui-community,
+  desktopName io.github.kaede-rs.edex-ui-community.desktop,
+  artifact names eDEX-UI-Community-*. In-app boot/title text keeps
+  the upstream look; window title/log/dialogs say Community.
+- userData migration: copy-once from appData/eDEX-UI when the new
+  userData has no settings.json; allowlist settings/shortcuts/
+  themes/keyboards/fonts; never overwrite (COPYFILE_EXCL), never
+  follow symlinks (source or destination parents), size/file caps,
+  log + continue on any failure. Pure planner unit-tested.
+- README/SECURITY/CODE_OF_CONDUCT/CONTRIBUTING in fork voice;
+  PVR contact everywhere, no public email invented; screenshots
+  captioned as upstream captures. Phase 13b/14 reports moved to
+  docs/history/ per the standing rule.
+- Not decided here (separate research / owner): sounds +
+  DevOpicons license, SPDX, GeoIP mirror, history squash
+  execution, signing, mac arm64, first GitHub CI run, PVR
+  enablement in repo settings.

@@ -5,6 +5,42 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+## [3.0.0] — first fork release (unreleased)
+
+First release of eDEX-UI Community, the unofficial fork of
+GitSquared/edex-ui v2.2.8. Everything below (Phases 1-15) is part
+of 3.0.0; upstream history ends at v2.2.8. The first GitHub
+release tag must be `v3.0.0` to match the update checker.
+
+### Phase 15 — Publication prep (identity, version, contacts)
+
+- Fork identity decided by the owner (2026-12-12): repository
+  kaede-rs/eDEX-UI_community, version 3.0.0, productName
+  "eDEX-UI Community", appId `io.github.kaede-rs.edex-ui-community`,
+  desktopName `io.github.kaede-rs.edex-ui-community.desktop`.
+  Manifest repository/bugs/homepage point at the fork; the update
+  checker checks the fork's releases (never upstream).
+- Settings carry over once: the productName change moves the
+  userData/config directory, so on first start
+  settings.json/shortcuts.json/themes/keyboards/fonts are copied
+  from the old `eDEX-UI` config directory if the new one has no
+  settings yet. Existing files are never overwritten, symlinks are
+  never followed, the old directory is left untouched, and a
+  migration failure never blocks startup.
+- README rewritten in the fork's voice with explicit
+  unofficial-fork attribution (upstream first-person text, Twitter/
+  Tumblr/wiki/#272 links removed or fixed; screenshots captioned
+  as upstream 2.2 captures). SECURITY.md and CODE_OF_CONDUCT.md
+  use GitHub private vulnerability reporting (no public email);
+  issue templates link to it.
+- Still open before a public push (owner/research): history
+  squash to one commit under the owner's identity (also removes
+  United Sans and personal names from published history), sound
+  and DevOpicons license confirmation, SPDX only-vs-or-later,
+  GeoIP mirror decision, signing, macOS arm64, first real GitHub
+  CI run. See docs/FORK-PUBLICATION-CHECKLIST.md.
+  Details: docs/PHASE-15.md.
+
 ### Phase 14 — United Sans replaced with IBM Plex Sans Condensed
 
 - Main UI font swapped from United Sans (House Industries
@@ -15,7 +51,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   all 21 themes and renderer defaults updated; United Sans files
   deleted from the tree (still in git history until the owner's
   pre-publication history rewrite/squash). Provenance and sha256
-  in THIRD-PARTY-NOTICES.md. Details: docs/PHASE-14.md.
+  in THIRD-PARTY-NOTICES.md. Details: docs/history/PHASE-14.md.
 
 ### Phase 13b — Performance + quality (fourth grading)
 
@@ -39,7 +75,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   4,502 -> 9,701 of 12,803 own-code lines; innerHTML lint gate;
   bridge ctx typedef; MediaPlayer/Modal prototype conversions;
   phase reports moved to docs/history/. Tests stay 142.
-  Details: docs/PHASE-13b.md.
+  Details: docs/history/PHASE-13b.md.
 
 ### Phase 13a — Security + correctness + publication (fourth grading)
 
