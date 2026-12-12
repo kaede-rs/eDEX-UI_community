@@ -38,7 +38,19 @@ async function recursiveMinify(dirPath) {
 
                 switch (filePath.split(".").pop()) {
                     case "js": {
-                        const minified = await UglifyJS.minify(fs.readFileSync(filePath, { encoding: "utf-8" }), {
+                        const code = fs.readFileSync(filePath, { encoding: "utf-8" });
+                        // ecma 2024 is the Node 24 / Electron 35 target.
+                        // It used to be output-only ecma 6, which left
+                        // parse at its default and could not express
+                        // modern syntax. terser reports parse failures
+                        // by THROWING, not via minified.error, so catch
+                        // that and retry as a module: top-level await /
+                        // import / export only parse in module mode.
+                        // Classic files must NOT be minified as modules:
+                        // module mode renames top-level names that other
+                        // <script> files may call by bare name.
+                        const options = {
+                            ecma: 2024,
                             compress: {
                                 dead_code: false,
                                 unused: false,
@@ -46,9 +58,21 @@ async function recursiveMinify(dirPath) {
                             },
                             output: {
                                 beautify: false,
-                                ecma: 6,
                             },
-                        });
+                        };
+                        let minified = null;
+                        try {
+                            minified = await UglifyJS.minify(code, options);
+                        } catch {
+                            // Parse failed — retry as a module below.
+                        }
+                        if (!minified || minified.error) {
+                            try {
+                                minified = await UglifyJS.minify(code, { ...options, module: true });
+                            } catch (e) {
+                                minified = { error: e };
+                            }
+                        }
                         if (!minified.error) {
                             await writeMinified(filePath, minified.code).catch((e) => {
                                 throw e;
