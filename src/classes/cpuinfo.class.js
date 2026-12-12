@@ -166,10 +166,10 @@ class Cpuinfo {
     updateCPUspeed() {
         if (this.updatingCPUspeed) return;
         this.updatingCPUspeed = true;
-        window.si.cpu().then((data) => {
+        window.si.cpuCurrentSpeed().then((data) => {
             try {
-                document.getElementById("mod_cpuinfo_speed_min").innerText = `${data.speed}GHz`;
-                document.getElementById("mod_cpuinfo_speed_max").innerText = `${data.speedMax}GHz`;
+                document.getElementById("mod_cpuinfo_speed_min").innerText = `${data.avg}GHz`;
+                document.getElementById("mod_cpuinfo_speed_max").innerText = `${data.max}GHz`;
             } catch {
                 // See above notice
             }

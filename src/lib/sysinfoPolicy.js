@@ -9,6 +9,7 @@ const NO_ARG_METHODS = new Set([
     "blockDevices",
     "chassis",
     "cpu",
+    "cpuCurrentSpeed",
     "cpuTemperature",
     "currentLoad",
     "fsSize",
