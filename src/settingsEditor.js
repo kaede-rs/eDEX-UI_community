@@ -212,6 +212,14 @@ window.openSettings = async () => {
                         </select></td>
                     </tr>
                     <tr>
+                        <td>geoIpLookup</td>
+                        <td>Download the GeoIP database and look up the external IP location</td>
+                        <td><select id="settingsEditor-geoIpLookup">
+                            <option>${window.settings.geoIpLookup !== false}</option>
+                            <option>${window.settings.geoIpLookup === false}</option>
+                        </select></td>
+                    </tr>
+                    <tr>
                         <td>experimentalFeatures</td>
                         <td>Toggle Chrome's experimental web features (DANGEROUS)</td>
                         <td><select id="settingsEditor-experimentalFeatures">
@@ -295,6 +303,7 @@ window.writeSettingsFile = async () => {
         experimentalGlobeFeatures: document.getElementById("settingsEditor-experimentalGlobeFeatures").value === "true",
         experimentalFeatures: document.getElementById("settingsEditor-experimentalFeatures").value === "true",
         externalIpLookup: document.getElementById("settingsEditor-externalIpLookup").value === "true",
+        geoIpLookup: document.getElementById("settingsEditor-geoIpLookup").value === "true",
     };
 
     Object.keys(window.settings).forEach((key) => {

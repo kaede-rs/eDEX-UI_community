@@ -302,7 +302,11 @@ class Terminal {
                     this.clipboard.didCopy = true;
                 },
                 paste: async () => {
-                    const text = await window.edex.clipboard.readText();
+                    // Strip bracketed-paste escapes/control chars
+                    // before typing into the shell (Phase 12a): a
+                    // pasted ESC[201~ must not end bracketed paste
+                    // early and execute the rest as keystrokes.
+                    const text = window.sanitizePasteText(await window.edex.clipboard.readText());
                     if (text) {
                         const multiline = /[\r\n]/.test(text);
                         const bracketed = this.term.modes && this.term.modes.bracketedPasteMode;

@@ -7,9 +7,11 @@
 // terminal.class.js, and single-line text passes through unchanged.
 /** @param {string} text @returns {string} */
 function sanitizePasteText(text) {
+    /* eslint-disable no-control-regex -- matching controls is the point */
     return String(text)
         .replace(/\u001b\[20[01]~/g, "")
         .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+    /* eslint-enable no-control-regex */
 }
 
 if (typeof window !== "undefined") {

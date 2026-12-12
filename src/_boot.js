@@ -56,8 +56,9 @@ const { isPublicIp } = require("./lib/ipAddress.js");
 const { compareUpdateStatus } = require("./lib/updateStatus.js");
 const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/validateSettings.js");
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
-const { FsCapabilities } = require("./lib/fsCapabilities.js");
-const { settingsChangeConfirmationReason, shellShortcutsNeedConfirmation } = require("./lib/confirmPolicy.js");
+const { FsCapabilities, displayOnlyEntries } = require("./lib/fsCapabilities.js");
+const { settingsChangeConfirmation, shellShortcutsConfirmationDetail } = require("./lib/confirmPolicy.js");
+const { mirrorAssets } = require("./lib/assetMirror.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 const { computeTerminalColors } = require("./lib/terminalColors.js");
@@ -286,12 +287,12 @@ handle(ipc, "edex:settings:saveSettings", async (e, settings) => {
     } catch {
         onDisk = null;
     }
-    const confirmReason = settingsChangeConfirmationReason(onDisk, settings);
+    const confirmation = settingsChangeConfirmation(onDisk, settings);
     if (
-        confirmReason &&
+        confirmation &&
         !(await confirmInMain(
             "Allow shell settings change?",
-            `The UI requested a change to: ${confirmReason}. This takes effect at the next launch.`
+            `The UI requested a change to: ${confirmation.reason}. This takes effect at the next launch.\n\n${confirmation.detail}`
         ))
     ) {
         reject("settings save cancelled by user");
@@ -535,11 +536,12 @@ handle(ipc, "edex:shortcuts:registerAll", async (e, shortcuts) => {
     } catch {
         onDiskShortcuts = [];
     }
+    const shortcutDetail = shellShortcutsConfirmationDetail(onDiskShortcuts, shortcuts);
     if (
-        shellShortcutsNeedConfirmation(onDiskShortcuts, shortcuts) &&
+        shortcutDetail &&
         !(await confirmInMain(
             "Allow new shell shortcut?",
-            "The UI requested registering a shell-command shortcut that is not in shortcuts.json."
+            `The UI requested registering shell-command shortcut(s) not in shortcuts.json:\n\n${shortcutDetail}`
         ))
     ) {
         reject("shell shortcut registration cancelled by user");
@@ -648,9 +650,11 @@ handle(ipc, "edex:shell:openExternal", async (e, urlString) => {
 // mounts grant nothing until picked in the disk view (Phase 11a).
 const fsCaps = new FsCapabilities({
     seedRoots: [app.getPath("userData")],
+    // Phase 12a: main-owned config is never readable/writable via
+    // the FS bridge (any platform); getSettings/saveSettings are
+    // the only path, and shell/env changes there prompt with a diff.
+    protectedFiles: [settingsFile, shortcutsFile],
 });
-fsCaps.grantFile(path.join(app.getPath("userData"), "settings.json"));
-fsCaps.grantFile(path.join(app.getPath("userData"), "shortcuts.json"));
 
 function refreshMountRoots() {
     if (process.platform === "win32") {
@@ -790,6 +794,9 @@ handle(ipc, "edex:update:checkForUpdate", async () => {
 // lookup returns the record's location (or null), exactly what the
 // renderer consumed via `lookup.get(ip).location` (§2.12).
 handle(ipc, "edex:geo:lookup", async (e, ip) => {
+    // GeoIP opt-out (Phase 12a): no lookup, and crucially no
+    // database download, when disabled in settings.
+    if (readSettingsSync().geoIpLookup === false) return null;
     // IPv4 and IPv6 both occur (the external-IP service returns
     // whichever family the connection used). Private/invalid input
     // has no MaxMind record: return null quietly instead of rejecting
@@ -799,7 +806,9 @@ handle(ipc, "edex:geo:lookup", async (e, ip) => {
     const record = await geoLookup.lookup(ip).catch(() => null);
     return record && record.location ? record.location : null;
 });
-handle(ipc, "edex:geo:ready", () => geoLookup.isReady());
+// When GeoIP is disabled, report "ready" so netstat does not wait
+// forever for a database that will never load (lookup returns null).
+handle(ipc, "edex:geo:ready", () => readSettingsSync().geoIpLookup === false || geoLookup.isReady());
 
 // net: mirrors Netstat (renderer) — same myexternalip.com request and
 // TCP-connect ping with process.hrtime(), same 1900ms timeout.
@@ -903,10 +912,27 @@ const MAX_LIST_ENTRIES = 20000;
 const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_BINARY_FILE_BYTES = 256 * 1024 * 1024;
 let fsWatcher = null;
-handle(ipc, "edex:fs:grantMount", (e, dirPath) => {
+handle(ipc, "edex:fs:grantMount", async (e, dirPath) => {
     const resolved = requireAbsolutePath(dirPath, "grantMount dirPath");
     refreshMountRoots();
-    if (!fsCaps.grantMount(resolved)) {
+    // Phase 12a: the bridge call carries no proof of a disk-view
+    // click, so granting a mount not already covered by a root
+    // ("/" included) needs the main-side dialog. Disk-view browsing
+    // still works: pick mount -> Allow -> listing is granted.
+    const verdict = fsCaps.mountGrantVerdict(resolved);
+    if (!verdict.known) {
+        reject("grantMount denied: not a known mount root");
+    }
+    if (
+        verdict.needsConfirmation &&
+        !(await confirmInMain(
+            "Allow browsing this mount?",
+            `The UI requested filesystem access to ${resolved}. Entries you open there become readable in the file browser.`
+        ))
+    ) {
+        reject("grantMount cancelled by user");
+    }
+    if (!fsCaps.grantMount(resolved, true)) {
         reject("grantMount denied: not a known mount root");
     }
     return true;
@@ -953,11 +979,12 @@ handle(ipc, "edex:fs:listDir", async (e, dirPath) => {
         })
     );
     fsCaps.recordListing(resolved, out, verdict.grant);
-    return out;
+    // Ancestor (display-only) listings leak no sizes/mtimes.
+    return verdict.grant ? out : displayOnlyEntries(out);
 });
 handle(ipc, "edex:fs:watchDir", (e, dirPath) => {
     const resolved = requireAbsolutePath(dirPath, "watchDir dirPath");
-    if (!fsCaps.canList(resolved).ok) reject("watchDir denied: directory was not opened in the file browser");
+    if (!fsCaps.canWatch(resolved)) reject("watchDir denied: directory was not opened in the file browser");
     if (fsWatcher) {
         try {
             fsWatcher.close();
@@ -1136,24 +1163,14 @@ if (!fs.existsSync(lastWindowStateFile)) {
     signale.info(`Default last window state written to ${lastWindowStateFile}`);
 }
 
-// Copy default themes & keyboard layouts & fonts (diff-only: skip
-// files whose size and mtime already match, instead of rewriting
-// every asset on every boot).
-function mirrorAssets(srcDir, destDir) {
-    for (const name of fs.readdirSync(srcDir)) {
-        const src = path.join(srcDir, name);
-        const dest = path.join(destDir, name);
-        try {
-            const srcStat = fs.statSync(src);
-            if (!srcStat.isFile()) continue;
-            const destStat = fs.statSync(dest);
-            if (destStat.size === srcStat.size && destStat.mtimeMs >= srcStat.mtimeMs) continue;
-        } catch {
-            // Missing destination: copy below.
-        }
-        fs.copyFileSync(src, dest);
-    }
-}
+// Config files exist now: capture their realpaths as protected.
+fsCaps.protectFile(settingsFile);
+fsCaps.protectFile(shortcutsFile);
+
+// Copy default themes & keyboard layouts & fonts. Hash-manifest
+// mirror (lib/assetMirror.js): user-edited same-name files are
+// preserved, untouched files follow bundle updates.
+
 signale.pending("Mirroring internal assets...");
 try {
     fs.mkdirSync(themesDir);
@@ -1348,6 +1365,10 @@ async function initApp() {
         signale.warn(`Configured cwd ${settings.cwd} is not an existing directory; starting in home directory.`);
         settings.cwd = os.homedir();
     }
+    // cwd grants: the terminal directory is a user-action trail
+    // (typed `cd`), so each cwd becomes an FS seed root. grantRoot
+    // refuses the filesystem root and sensitive dirs; roots are
+    // never revoked within a run (multiple tabs, Phase 12a).
     fsCaps.grantRoot(settings.cwd);
 
     // See #366. shell-env 4 is ESM-only with named exports only

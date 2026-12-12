@@ -142,7 +142,14 @@ class FuzzyFinder {
 
         const filePath = await window.edex.fs.resolvePath(window.fsDisp.dirpath, file);
 
-        window.term[window.currentTerm].write(window.shellQuote(filePath, window.edexAppInfo.platform));
+        try {
+            window.term[window.currentTerm].write(
+                window.shellQuote(filePath, window.edexAppInfo.platform, window.settings.shell)
+            );
+        } catch (err) {
+            // Control-char filename: refuse to type it (Phase 12a).
+            console.warn(err);
+        }
         this.disp.close();
     }
 }

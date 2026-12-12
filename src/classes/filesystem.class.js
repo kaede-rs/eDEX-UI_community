@@ -1,3 +1,8 @@
+// file-icons.json is 3.1MB: fetch it once per renderer and share
+// the promise across instances/renders instead of paying the IPC
+// structured clone per FilesystemDisplay (Phase 12a).
+let sharedFileIconsPromise = null;
+
 class FilesystemDisplay {
     constructor(opts) {
         if (!opts.parentId) throw new Error("Missing options");
@@ -11,7 +16,15 @@ class FilesystemDisplay {
         // async, so the first render awaits them deterministically.
         this.icons = null;
         this._ensureIcons = async () => {
-            if (!this.icons) this.icons = await window.edex.assets.getFileIcons();
+            if (!this.icons) {
+                if (!sharedFileIconsPromise) {
+                    sharedFileIconsPromise = window.edex.assets.getFileIcons().catch((err) => {
+                        sharedFileIconsPromise = null;
+                        throw err;
+                    });
+                }
+                this.icons = await sharedFileIconsPromise;
+            }
         };
         this.edexIcons = {
             theme: {
@@ -140,6 +153,16 @@ class FilesystemDisplay {
         this._handleFsClick = async (blockIndex, action) => {
             const entry = this._renderedList[blockIndex];
             if (!entry) return;
+            try {
+                await this._dispatchFsClick(entry, action, blockIndex);
+            } catch (err) {
+                // e.g. shellQuote refusing a control-char filename:
+                // no-op instead of typing keystrokes (Phase 12a).
+                console.warn(err);
+            }
+        };
+
+        this._dispatchFsClick = async (entry, action, blockIndex) => {
             if (action === "show-disks") {
                 this.readDevices();
                 return;
@@ -158,7 +181,9 @@ class FilesystemDisplay {
                 return;
             }
             if (window.keyboard.container.dataset.isShiftOn === "true") {
-                window.term[window.currentTerm].write(window.shellQuote(entry.path, window.edexAppInfo.platform));
+                window.term[window.currentTerm].write(
+                    window.shellQuote(entry.path, window.edexAppInfo.platform, window.settings.shell)
+                );
                 return;
             }
             switch (action) {
@@ -167,16 +192,21 @@ class FilesystemDisplay {
                         this.readFS(entry.path);
                     } else {
                         window.term[window.currentTerm].writelr(
-                            `cd ${window.shellQuote(entry.name, window.edexAppInfo.platform)}`
+                            `cd ${window.shellQuote(entry.name, window.edexAppInfo.platform, window.settings.shell)}`
                         );
                     }
                     break;
                 case "cd-disk":
                     if (this._noTracking) {
                         // Detached mode has no terminal cwd grant:
-                        // picking the mount in disk view is the grant
-                        // (Phase 11a).
-                        await window.edex.fs.grantMount(entry.path).catch(() => {});
+                        // picking the mount in disk view asks main
+                        // to confirm the grant (Phase 12a); on
+                        // cancel stay in disk view.
+                        try {
+                            await window.edex.fs.grantMount(entry.path);
+                        } catch {
+                            return;
+                        }
                         this.readFS(entry.path);
                     } else if (window.edexAppInfo.platform === "win32") {
                         // Drive letter alone switches drives in cmd;
@@ -184,16 +214,18 @@ class FilesystemDisplay {
                         window.term[window.currentTerm].writelr(
                             /^[A-Za-z]:\\?$/.test(entry.path)
                                 ? entry.path
-                                : `cd ${window.shellQuote(entry.path, window.edexAppInfo.platform)}`
+                                : `cd ${window.shellQuote(entry.path, window.edexAppInfo.platform, window.settings.shell)}`
                         );
                     } else {
                         window.term[window.currentTerm].writelr(
-                            `cd ${window.shellQuote(entry.path, window.edexAppInfo.platform)}`
+                            `cd ${window.shellQuote(entry.path, window.edexAppInfo.platform, window.settings.shell)}`
                         );
                     }
                     break;
                 case "write-path":
-                    window.term[window.currentTerm].write(window.shellQuote(entry.path, window.edexAppInfo.platform));
+                    window.term[window.currentTerm].write(
+                        window.shellQuote(entry.path, window.edexAppInfo.platform, window.settings.shell)
+                    );
                     break;
                 case "open-file":
                     this.openFile(blockIndex);

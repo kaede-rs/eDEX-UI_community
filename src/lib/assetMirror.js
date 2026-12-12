@@ -44,6 +44,7 @@ function mirrorAssets(srcDir, destDir) {
         }
         if (!srcStat.isFile()) continue;
         const srcHash = hashFile(src);
+        /** @type {string | null} */
         let destHash = null;
         try {
             destHash = hashFile(dest);

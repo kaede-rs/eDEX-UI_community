@@ -28,6 +28,7 @@ function defaultSettings(homeDir = os.homedir(), platform = process.platform) {
         experimentalGlobeFeatures: false,
         experimentalFeatures: false,
         externalIpLookup: true,
+        geoIpLookup: true,
     };
 }
 

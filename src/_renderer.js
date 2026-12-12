@@ -194,6 +194,23 @@ window._loadTheme = async (theme) => {
     const fontMain = window._safeFontName(theme.cssvars.font_main, "United Sans Medium");
     const fontMainLight = window._safeFontName(theme.cssvars.font_main_light, "United Sans Light");
     const fontMono = window._safeFontName(theme.terminal.fontFamily, "Fira Mono");
+    // Overwrite every theme color with its validated form (Phase
+    // 12a): classes interpolate theme.colors.light_black into SVG
+    // fill attributes via innerHTML, so the raw theme value must
+    // never survive load. Trust boundary: themes are user-installed
+    // customization (injectCSS is purified, colors/fonts validated
+    // here) — only install themes you trust, see README.
+    const colorFallbacks = { black: "#000000", light_black: "#05080d", grey: "#262828", red: "red", yellow: "yellow" };
+    for (const key of Object.keys(theme.colors)) {
+        if (typeof theme.colors[key] === "string") {
+            theme.colors[key] = window._safeCssColor(theme.colors[key], colorFallbacks[key]);
+        }
+    }
+    for (const key of Object.keys(theme.globe)) {
+        if (typeof theme.globe[key] === "string") {
+            theme.globe[key] = window._safeCssColor(theme.globe[key], undefined);
+        }
+    }
     theme.cssvars.font_main = fontMain;
     theme.cssvars.font_main_light = fontMainLight;
     theme.terminal.fontFamily = fontMono;

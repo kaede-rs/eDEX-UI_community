@@ -7,6 +7,7 @@
 // the quoted text is typed into the terminal, where \x03/\x15/\r
 // are keystrokes, not filename bytes, and a tab would trigger
 // completion mid-quote. Callers catch the throw and no-op.
+// eslint-disable-next-line no-control-regex -- matching controls is the point
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 /**
@@ -20,7 +21,7 @@ function quoteShellArg(value, platform, shell) {
     if (CONTROL_CHARS.test(text)) {
         throw new Error("refusing to type a path containing control characters into the terminal");
     }
-    const shellBase = typeof shell === "string" ? shell.split(/[\\/]/).pop().toLowerCase() : "";
+    const shellBase = typeof shell === "string" ? (shell.split(/[\\/]/).pop() || "").toLowerCase() : "";
     if (shellBase === "cmd" || shellBase === "cmd.exe") {
         if (/["%]/.test(text)) {
             throw new Error('refusing to type a path containing " or % into cmd.exe');
