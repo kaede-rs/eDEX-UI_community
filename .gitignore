@@ -42,3 +42,15 @@ jspm_packages
 dist
 prebuild-src
 src/node_modules
+
+# Secrets / local config copies (never commit)
+.env*
+!.env.example
+*.pem
+*.key
+# Anchored: a user's settings/shortcuts copied to the repo root.
+# Unanchored patterns could hide future tracked fixtures.
+/settings.json
+/shortcuts.json
+/src/settings.json
+/src/shortcuts.json

@@ -1,1 +1,7 @@
+# No contact_links yet: they need real URLs, and the fork repo URL /
+# security contact are still TODO(fork owner) decisions (see
+# docs/FORK-PUBLICATION-CHECKLIST.md). Add contact_links (e.g. a
+# security-reporting link) once those exist; do not point reporters
+# at upstream GitSquared/edex-ui. Blank issues stay disabled so
+# reports come through the bug/feature templates.
 blank_issues_enabled: false
