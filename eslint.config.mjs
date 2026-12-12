@@ -95,6 +95,7 @@ export default [
             "src/lib/normalizeWsMessage.js",
             "src/lib/terminalAuth.js",
             "src/lib/fsCapabilities.js",
+            "src/lib/openPathPolicy.js",
             "src/lib/confirmPolicy.js",
             "src/lib/terminalColors.js",
             "src/lib/bootDefaults.js",
