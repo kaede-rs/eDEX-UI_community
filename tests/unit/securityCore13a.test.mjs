@@ -346,6 +346,38 @@ test("confirmQueue: Allow does not rate-limit, dialog errors fail closed", async
     assert.equal(calls, 2);
 });
 
+test("confirmQueue: global pending cap and rate limit auto-cancel excess", async () => {
+    // Pending cap: distinct details cannot queue without bound.
+    const resolvers = [];
+    const capped = new ConfirmQueue(() => new Promise((resolve) => resolvers.push(resolve)), { maxPending: 2 });
+    const a = capped.confirm("T", "1");
+    const b = capped.confirm("T", "2");
+    assert.equal(await capped.confirm("T", "3"), false); // over cap: no dialog
+    await new Promise((resolve) => setImmediate(resolve));
+    resolvers[0](true);
+    assert.equal(await a, true);
+    await new Promise((resolve) => setImmediate(resolve));
+    resolvers[1](true);
+    assert.equal(await b, true);
+
+    // Rate limit: varying the detail does not reset the budget.
+    let now = 1000;
+    let calls = 0;
+    const limited = new ConfirmQueue(
+        async () => {
+            calls++;
+            return true;
+        },
+        { now: () => now, maxPerWindow: 3, rateWindowMs: 60000 }
+    );
+    for (let i = 0; i < 3; i++) assert.equal(await limited.confirm("T", `d${i}`), true);
+    assert.equal(await limited.confirm("T", "d3"), false);
+    assert.equal(calls, 3);
+    now += 60001; // window slides: dialogs allowed again
+    assert.equal(await limited.confirm("T", "d4"), true);
+    assert.equal(calls, 4);
+});
+
 const { displayOnlyEntries } = require("../../src/lib/fsCapabilities.js");
 const { registerAssets } = require("../../src/bridge/assets.js");
 

@@ -10,18 +10,28 @@
 //   (queued or showing) coalesce onto the same answer;
 // - after a Cancel, an identical request within the cooldown
 //   auto-cancels without showing a dialog, so a retry loop
-//   cannot re-prompt faster than the user can read.
+//   cannot re-prompt faster than the user can read;
+// - global bounds (Phase 16): at most maxPending distinct
+//   requests may queue, and at most maxPerWindow dialogs may be
+//   shown per rateWindowMs — varying the detail text must not
+//   turn the queue into an unbounded Cancel-clicking treadmill.
+//   Excess requests auto-cancel without a dialog.
 // Dialog errors fail closed (treated as Cancel).
 
 class ConfirmQueue {
     /**
      * @param {(title: string, detail: string) => Promise<boolean>} showDialog
-     * @param {{ now?: () => number, cancelCooldownMs?: number }} [opts]
+     * @param {{ now?: () => number, cancelCooldownMs?: number, maxPending?: number, maxPerWindow?: number, rateWindowMs?: number }} [opts]
      */
     constructor(showDialog, opts = {}) {
         this.showDialog = showDialog;
         this.now = opts.now || Date.now;
         this.cancelCooldownMs = opts.cancelCooldownMs ?? 2000;
+        this.maxPending = opts.maxPending ?? 8;
+        this.maxPerWindow = opts.maxPerWindow ?? 20;
+        this.rateWindowMs = opts.rateWindowMs ?? 60000;
+        /** @type {number[]} dialog show times inside the rate window */
+        this.shownAt = [];
         /** @type {Map<string, Promise<boolean>>} */
         this.pending = new Map();
         /** @type {Map<string, number>} key -> cancel time */
@@ -43,6 +53,11 @@ class ConfirmQueue {
         if (cancelledAt !== undefined && this.now() - cancelledAt < this.cancelCooldownMs) {
             return Promise.resolve(false);
         }
+        if (this.pending.size >= this.maxPending) return Promise.resolve(false);
+        const windowStart = this.now() - this.rateWindowMs;
+        this.shownAt = this.shownAt.filter((at) => at > windowStart);
+        if (this.shownAt.length >= this.maxPerWindow) return Promise.resolve(false);
+        this.shownAt.push(this.now());
         const result = this.tail.then(async () => {
             try {
                 return !!(await this.showDialog(title, detail));
