@@ -59,7 +59,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   worker respawn backs off with main-process fallback; intro
   boot failures are caught; terminal port conflicts fall back to
   a free port; config writes are atomic. Fork publication
-  checklist added. Details: docs/PHASE-12a.md.
+  checklist added. Details: docs/history/PHASE-12a.md.
 
 ### Phase 11b — Performance + quality hardening (re-grading)
 
@@ -76,7 +76,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 - Lint `--max-warnings 0`, checkJs expanded to preload + smallest
   classes, coverage script, preload/main channel parity tests,
   vendor sha256 recorded, LEDGER slimmed to a summary layer.
-  Details: docs/PHASE-11b.md.
+  Details: docs/history/PHASE-11b.md.
 
 ### Phase 11a — Security + correctness hardening (re-grading)
 
@@ -96,7 +96,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   boot failures fall back instead of hanging, sysinfo rejections no
   longer freeze panels, ligatures load via dynamic import,
   deprecated APIs swept, CI actions SHA-pinned with an audit gate.
-  Details: docs/PHASE-11a.md.
+  Details: docs/history/PHASE-11a.md.
 
 ### Phase 10b — Quality + performance hardening
 
@@ -112,7 +112,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   tools to devDependencies, latest clean-css/terser/which/typescript.
   Docs history moved to docs/history/, CI least-privilege
   permissions, settings editor extracted from the renderer.
-  Details: docs/PHASE-10b.md.
+  Details: docs/history/PHASE-10b.md.
 
 ### Phase 10a — Security + correctness hardening
 
@@ -134,7 +134,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   repository (it previously pointed at upstream); packaging
   placeholders instead of upstream URLs, Windows ia32 target removed.
 - Lint is now 0 errors / 0 warnings; 15 new security unit tests
-  (60 total). Details: docs/PHASE-10a.md.
+  (60 total). Details: docs/history/PHASE-10a.md.
 
 ### Phase 9 — Terminal font size matched to upstream
 
