@@ -89,6 +89,7 @@ export default [
             "src/_siWorker.js",
             "src/preload.js",
             "src/lib/geoLookup.js",
+            "src/lib/geoDbDownload.js",
             "src/lib/updateStatus.js",
             "src/lib/validateSettings.js",
             "src/lib/normalizeWsMessage.js",
