@@ -159,6 +159,10 @@ async function boot() {
     // instead of after it. initUI reuses this shell.
     prepareEarlyTerminal();
 
+    // Panel classes parse in parallel with the intro/fonts;
+    // initUI awaits them before first use (Phase 12b).
+    loadPanelClasses();
+
     if (window.settings.nointro || window.settings.nointroOverride) {
         initGraphicalErrorHandling();
         initSystemInformationProxy();
@@ -546,6 +550,49 @@ async function getDisplayName() {
     return user;
 }
 
+// Panel/keyboard/filesystem classes + settings editor load lazily
+// (Phase 12b): ~186KB of classic scripts used to block first paint
+// in ui.html, but nothing needs them until initUI (keyboard, then
+// panels). boot() starts the parallel load so it overlaps the
+// intro/boot log/fonts; initUI awaits it before Keyboard.create.
+// No parse-time cross-dependencies between the files (each only
+// declares its class), so completion order does not matter.
+const PANEL_CLASS_SCRIPTS = [
+    "classes/clock.class.js",
+    "classes/sysinfo.class.js",
+    "classes/hardwareInspector.class.js",
+    "classes/cpuinfo.class.js",
+    "classes/netstat.class.js",
+    "classes/conninfo.class.js",
+    "classes/locationGlobe.class.js",
+    "classes/ramwatcher.class.js",
+    "classes/toplist.class.js",
+    "classes/keyboard.class.js",
+    "classes/filesystem.class.js",
+    "classes/fuzzyFinder.class.js",
+    "classes/docReader.class.js",
+    "classes/mediaPlayer.class.js",
+    "classes/updateChecker.class.js",
+    "settingsEditor.js",
+];
+let panelClassesPromise = null;
+function loadPanelClasses() {
+    if (!panelClassesPromise) {
+        panelClassesPromise = Promise.all(PANEL_CLASS_SCRIPTS.map((src) => loadScriptOnce(src)));
+        // boot() starts this long before initUI awaits it; keep an
+        // early failure from surfacing as an unhandled rejection.
+        // Awaiting the original promise still throws into initUI.
+        panelClassesPromise.catch(() => {});
+    }
+    return panelClassesPromise;
+}
+// Settings shortcut can fire during the intro, before
+// settingsEditor.js replaces this stub with the real editor.
+window.openSettings = async () => {
+    await loadPanelClasses();
+    return window.openSettings();
+};
+
 // Build the tab strip + main terminal client. Called at the very
 // start of initUI so connection overlaps the intro animation.
 function prepareEarlyTerminal() {
@@ -648,6 +695,11 @@ async function initUI() {
     <section id="keyboard" style="opacity:0;">
     </section>`
     );
+    // First use of the lazily loaded classes (Phase 12b); the load
+    // started in boot(), so this normally resolves immediately. A
+    // load failure throws into reportBootFailure via initUI's
+    // caller instead of hanging on the boot screen.
+    await loadPanelClasses();
     try {
         window.keyboard = await Keyboard.create({
             layout: settings.keyboard,
@@ -1029,6 +1081,7 @@ window.useAppShortcut = async (action) => {
             window.openShortcutsHelp();
             return true;
         case "FUZZY_SEARCH":
+            await loadPanelClasses();
             window.activeFuzzyFinder = new FuzzyFinder();
             return true;
         case "FS_LIST_VIEW":
