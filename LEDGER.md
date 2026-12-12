@@ -271,3 +271,19 @@ from `~/workspace/edex-ui-ref/` (no git clone, `.git` excluded). Work copy:
 - [x] checkJs lib, deps, dedupe, hygiene, leftovers, docs/CI, partial god-function split, comment trim.
 - [x] Verification: lint 0/0, format:check, typecheck, test:unit 61 pass — real exit codes.
 - [ ] Real Hyprland check; packaged PDF render; CI on GitHub; ESM/TypeScript conversion (follow-on).
+
+## Phase 11a rulings (security + correctness from re-grading)
+
+- Re-grades: Security 72, Performance 68, Quality 75, Correctness 82. Phase 11a = security + correctness; quality/performance re-grade findings are Phase 11b.
+- Ruling: FS capability seeds are userData + terminal cwd only; mounts grant via grantMount on disk-view pick; ancestor listings display-only (no entry recording); sensitive credential dirs denied bridge-wide; dotfile/config writes confirm in main. Shell/env settings changes and new shell shortcuts confirm in main; ordinary saves/boot registration never prompt. Env loader/interpreter keys denylisted.
+- Ruling: Packaged fuses disable RunAsNode/NODE_OPTIONS/inspect, enable cookie encryption + ASAR integrity + OnlyLoadAppFromAsar. Consequence: sysinfo workers are utilityProcess.fork (src/_siWorker.js), not cluster — cluster.fork needs ELECTRON_RUN_AS_NODE. Terminal token travels in Sec-WebSocket-Protocol, rotates on disconnect, maxPayload 1MiB.
+- Ruling: GeoIP uses downloadDbs + maxmind.open directly (no geolite2 auto-updater); externalIpLookup setting opts out of myexternalip. Ligatures load via dynamic import (works sandboxed, live-verified). CI actions SHA-pinned, audit gate high+, build needs test-unit, SHA256SUMS uploaded. Linux x64 is the only verified packaging target.
+
+## Phase 11a tasks (complete)
+
+- [x] Capability narrowing + chained-listing tests; confirmation dialogs (normal save no-prompt, shell change prompts, live); env denylist.
+- [x] Fuses + utilityProcess migration (packaged panels live); checksums; CI SHA pins + audit gate (local audit registry-blocked, CI-only).
+- [x] DevTools packaged-off, permission deny-all, subprotocol token, bracketed paste, CSP file: documented, port floor, GeoIP updater off, external-IP opt-out, fork-honest README/SECURITY/FUNDING.
+- [x] Extra-terminal close leak (live respawn same port), boot fallback, si reject fallbacks, ligatures import, prebuild-minify continue, deprecated API sweep, settings holes, packaging honesty.
+- [x] Verification: lint 0/0, format, typecheck, test:unit 68 pass; packaged AppImage 141.9MB + fuses read; screenshot 25.
+- [ ] Phase 11b quality/performance; real Hyprland; CI on GitHub; ESM/TS conversion.

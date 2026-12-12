@@ -5,6 +5,26 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 11a — Security + correctness hardening (re-grading)
+
+- Filesystem bridge narrowed further: seed roots are userData +
+  terminal cwd, mounts grant only when picked in disk view,
+  ancestor listings cannot chain into other directories, and
+  credential directories (.ssh, .gnupg, .aws, ...) are denied.
+  Dotfile/config writes, shell/env settings changes, and new shell
+  shortcuts require a main-side confirmation; ordinary saves do not
+  prompt. Loader/interpreter env keys are denylisted.
+- Packaged builds flip Electron Fuses (RunAsNode/NODE_OPTIONS/
+  inspect off, cookie encryption + ASAR integrity on) and ship
+  SHA256SUMS; sysinfo workers moved to utilityProcess. Terminal
+  token travels in the websocket subprotocol header and rotates on
+  disconnect; bracketed paste for multiline clipboard.
+- Extra-terminal close leak fixed (respawn on same port), renderer
+  boot failures fall back instead of hanging, sysinfo rejections no
+  longer freeze panels, ligatures load via dynamic import,
+  deprecated APIs swept, CI actions SHA-pinned with an audit gate.
+  Details: docs/PHASE-11a.md.
+
 ### Phase 10b — Quality + performance hardening
 
 - Sysinfo workers capped at 2 and forked lazily, with request
