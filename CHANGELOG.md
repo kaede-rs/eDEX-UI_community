@@ -5,6 +5,25 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 12b chunk 3 — Packaging (third grading)
+
+- Packaged ASAR 56.2 → 21.4MB, AppImage 111.0 → 105.5MB.
+  pdfjs-dist pruned to the files the PDF viewer actually loads
+  (20.5 → 4.6MB; all CJK cmaps and standard fonts kept, CJK PDF
+  rendering verified in the packaged build) and source maps no
+  longer ship. `wasmUrl`/`iccUrl` are now passed to pdf.js so the
+  shipped WASM/ICC assets are used instead of dead weight.
+- GeoIP database download no longer needs the geolite2-redist
+  dependency chain (~8.6MB of got/tar/rimraf/glob): a small
+  builtin-only downloader fetches the same checksum-verified
+  database to the same cache. Offline launches with a cached
+  database now keep geo lookup working; load failures are logged.
+- `npm ci --prefix src --omit=optional` documented as the safe
+  ~65MB dev-disk saving; root `--omit=optional` breaks typecheck
+  and packaging (TypeScript platform binary + postject are
+  optional there). Details: LEDGER.md Phase 12b chunk 3 rulings
+  (phase report pending).
+
 ### Phase 12b chunk 2 — Quality (third grading)
 
 - Bridge IPC handlers split out of `_boot.js` (1638 → ~760 lines)

@@ -14,7 +14,8 @@ and move detail to history when it grows.
 - Independent grades: 44/58/68/72 → (Phases 10a/10b) → re-graded
   72/68/75/82 → Phases 11a/11b → re-graded 76/76/78/86
   (average 79.0) → Phase 12a (security/correctness) done →
-  Phase 12b chunk 1 (performance) + chunk 2 (quality) done.
+  Phase 12b chunk 1 (performance) + chunk 2 (quality) + chunk 3
+  (packaging) done.
 - Security invariants: terminal WS loopback + per-launch token in
   Sec-WebSocket-Protocol; FS access is capability-based with
   sensitive-dir denial; IPC sender/payload guard on every handler;
@@ -141,3 +142,55 @@ and move detail to history when it grows.
   Phase-numbered test files renamed to subject names; CodeQL
   actions verified SHA-pinned. Phase comments stripped from every
   file this chunk touched; untouched files keep theirs (gradual).
+
+## Phase 12b rulings, chunk 3 (packaging, third grading)
+
+- ASAR 56.2 → 21.4MB (-62%), AppImage 111.0 → 105.5MB. Two cuts:
+  pdfjs-dist 20.5 → 4.6MB and the geolite2-redist dependency chain
+  (~8.6MB) removed entirely; source maps pruned everywhere (96
+  files, 7.1MiB — packaged DevTools is disabled).
+- pdfjs kept set is exactly what docReader loads: legacy/build/
+  pdf.min.mjs + pdf.worker.min.mjs (import switched from the
+  unminified pdf.mjs), all 169 cmaps (every one is a CJK encoding;
+  trimming any breaks that encoding — verified with a constructed
+  non-embedded HeiseiKakuGo-W5 / UniJIS-UCS2-H PDF rendering
+  Japanese text in the packaged build), standard_fonts/, wasm/
+  minus quickjs-eval (PDF scripting is never enabled, so the
+  sandbox bundle + its JS engine are dead), iccs/. Removed:
+  build/web/types/image_decoders, legacy/web, legacy/
+  image_decoders, unminified duplicates, pdf.sandbox._,
+  pdf.renderer._. wasmUrl/iccUrl are now wired (previously shipped
+  but unused); pdf.js falls back gracefully if a fetch fails.
+  ICC/JBIG2/JPEG2000 decode in the packaged build is unverified
+  (no such fixture); plain + CJK PDFs verified.
+- GeoIP database download is now lib/geoDbDownload.js on Node
+  builtins (fetch + zlib + minimal tar reader), same mirror, same
+  cache path, sha384 verified in memory before the file is renamed
+  into place (a corrupt download never replaces a working copy).
+  geolite2-redist + got/tar/rimraf/glob/path-scurry/minimatch chain
+  deleted from src/package.json. Update policy unchanged: checked
+  at first reader load, no auto-updater, geoIpLookup opt-out skips
+  the download entirely. Improvement: offline launch with a cached
+  DB now keeps using it (previously the checksum fetch failure
+  killed lookup for the run); load failures are logged. Verified:
+  real mirror download + 8.8.8.8 lookup in dev and from the
+  extracted ASAR in Node; packaged lookup with a cached DB.
+  Packaged first-run download could not be verified in this VM:
+  direct egress is blocked and packaged Electron does not honor
+  NODE_USE_ENV_PROXY (the old got-based code had the same limit —
+  got ignores env proxies). DB is not bundled: ~50MB would dwarf
+  the saving and go stale; download-on-first-use stands.
+- Dev install weight: `npm ci --prefix src --omit=optional` is
+  safe and saves ~65MB (scratch install 177 → 112MB; skips
+  @napi-rs/canvas + osx-temperature-sensor, neither required by
+  src/). Root `--omit=optional` is NOT safe: TypeScript 7's
+  platform binary and postject are optional deps there, so
+  typecheck and fuse flipping break (verified in scratch).
+  Documented in CONTRIBUTING.md + README.md.
+- libvk_swiftshader.so (4.4MB) stays: it is the Vulkan software
+  rasterizer fallback for GPU-less machines/VMs; removing it
+  risks a black window / dead WebGL globe + terminal on exactly
+  the environments that need it, for ~4MB uncompressed.
+- prebuild-minify skips node_modules (a prebuild rerun over an
+  existing prebuild-src used to walk into deps and die).
+  Phase 10a–12a reports moved to docs/history/ (latest-only rule).
