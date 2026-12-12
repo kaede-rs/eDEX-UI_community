@@ -1,3 +1,355 @@
+// Diacritic/Greek composition tables: input char -> composed char.
+// Unmapped input (including multi-char and non-string) is returned
+// unchanged. Parity with the original switch implementations is
+// pinned exhaustively by tests/unit/keyboardDiacritics.test.mjs.
+const DIACRITIC_TABLES = {
+    addCircum: new Map([
+        ["0", "⁰"],
+        ["1", "¹"],
+        ["2", "²"],
+        ["3", "³"],
+        ["4", "⁴"],
+        ["5", "⁵"],
+        ["6", "⁶"],
+        ["7", "⁷"],
+        ["8", "⁸"],
+        ["9", "⁹"],
+        ["A", "Â"],
+        ["C", "Ĉ"],
+        ["E", "Ê"],
+        ["G", "Ĝ"],
+        ["H", "Ĥ"],
+        ["I", "Î"],
+        ["J", "Ĵ"],
+        ["O", "Ô"],
+        ["S", "Ŝ"],
+        ["U", "Û"],
+        ["W", "Ŵ"],
+        ["Y", "Ŷ"],
+        ["Z", "Ẑ"],
+        ["a", "â"],
+        ["c", "ĉ"],
+        ["e", "ê"],
+        ["g", "ĝ"],
+        ["h", "ĥ"],
+        ["i", "î"],
+        ["j", "ĵ"],
+        ["o", "ô"],
+        ["s", "ŝ"],
+        ["u", "û"],
+        ["w", "ŵ"],
+        ["y", "ŷ"],
+        ["z", "ẑ"],
+    ]),
+    addTrema: new Map([
+        ["A", "Ä"],
+        ["E", "Ë"],
+        ["H", "Ḧ"],
+        ["I", "Ï"],
+        ["O", "Ö"],
+        ["U", "Ü"],
+        ["W", "Ẅ"],
+        ["X", "Ẍ"],
+        ["Y", "Ÿ"],
+        ["a", "ä"],
+        ["e", "ë"],
+        ["h", "ḧ"],
+        ["i", "ï"],
+        ["o", "ö"],
+        ["t", "ẗ"],
+        ["u", "ü"],
+        ["w", "ẅ"],
+        ["x", "ẍ"],
+        ["y", "ÿ"],
+    ]),
+    addAcute: new Map([
+        ["A", "Á"],
+        ["C", "Ć"],
+        ["G", "Ǵ"],
+        ["I", "Í"],
+        ["J", "J́"],
+        ["K", "Ḱ"],
+        ["L", "Ĺ"],
+        ["M", "Ḿ"],
+        ["N", "Ń"],
+        ["O", "Ó"],
+        ["P", "Ṕ"],
+        ["R", "Ŕ"],
+        ["S", "Ś"],
+        ["U", "Ú"],
+        ["V", "V́"],
+        ["W", "Ẃ"],
+        ["Y", "Ý"],
+        ["Z", "Ź"],
+        ["a", "á"],
+        ["c", "ć"],
+        ["e", "é"],
+        ["g", "ǵ"],
+        ["i", "í"],
+        ["j", "ȷ́"],
+        ["k", "ḱ"],
+        ["l", "ĺ"],
+        ["m", "ḿ"],
+        ["n", "ń"],
+        ["o", "ó"],
+        ["p", "ṕ"],
+        ["r", "ŕ"],
+        ["s", "ś"],
+        ["u", "ú"],
+        ["v", "v́"],
+        ["w", "ẃ"],
+        ["y", "ý"],
+        ["z", "ź"],
+        ["Ç", "Ḉ"],
+        ["Ê", "Ế"],
+        ["ç", "ḉ"],
+        ["ê", "ế"],
+    ]),
+    addGrave: new Map([
+        ["A", "À"],
+        ["E", "È"],
+        ["I", "Ì"],
+        ["M", "M̀"],
+        ["N", "Ǹ"],
+        ["O", "Ò"],
+        ["U", "Ù"],
+        ["V", "V̀"],
+        ["W", "Ẁ"],
+        ["Y", "Ỳ"],
+        ["a", "à"],
+        ["e", "è"],
+        ["i", "ì"],
+        ["m", "m̀"],
+        ["n", "ǹ"],
+        ["o", "ò"],
+        ["u", "ù"],
+        ["v", "v̀"],
+        ["w", "ẁ"],
+        ["y", "ỳ"],
+        ["Ê", "Ề"],
+        ["ê", "ề"],
+    ]),
+    addCaron: new Map([
+        ["0", "₀"],
+        ["1", "₁"],
+        ["2", "₂"],
+        ["3", "₃"],
+        ["4", "₄"],
+        ["5", "₅"],
+        ["6", "₆"],
+        ["7", "₇"],
+        ["8", "₈"],
+        ["9", "₉"],
+        ["A", "Ǎ"],
+        ["C", "Č"],
+        ["D", "Ď"],
+        ["E", "Ě"],
+        ["G", "Ǧ"],
+        ["H", "Ȟ"],
+        ["I", "Ǐ"],
+        ["K", "Ǩ"],
+        ["L", "Ľ"],
+        ["N", "Ň"],
+        ["O", "Ǒ"],
+        ["R", "Ř"],
+        ["S", "Š"],
+        ["T", "Ť"],
+        ["U", "Ǔ"],
+        ["Z", "Ž"],
+        ["a", "ǎ"],
+        ["c", "č"],
+        ["d", "ď"],
+        ["e", "ě"],
+        ["g", "ǧ"],
+        ["h", "ȟ"],
+        ["i", "ǐ"],
+        ["j", "ǰ"],
+        ["k", "ǩ"],
+        ["l", "ľ"],
+        ["n", "ň"],
+        ["o", "ǒ"],
+        ["r", "ř"],
+        ["s", "š"],
+        ["t", "ť"],
+        ["u", "ǔ"],
+        ["z", "ž"],
+    ]),
+    addBar: new Map([
+        ["A", "Ⱥ"],
+        ["B", "Ƀ"],
+        ["C", "Ȼ"],
+        ["D", "Đ"],
+        ["E", "Ɇ"],
+        ["G", "Ǥ"],
+        ["H", "Ħ"],
+        ["I", "Ɨ"],
+        ["J", "Ɉ"],
+        ["L", "Ł"],
+        ["O", "Ø"],
+        ["P", "Ᵽ"],
+        ["R", "Ɍ"],
+        ["T", "Ŧ"],
+        ["U", "Ʉ"],
+        ["Y", "Ɏ"],
+        ["Z", "Ƶ"],
+        ["a", "ⱥ"],
+        ["b", "ƀ"],
+        ["c", "ȼ"],
+        ["d", "đ"],
+        ["e", "ɇ"],
+        ["g", "ǥ"],
+        ["h", "ħ"],
+        ["i", "ɨ"],
+        ["j", "ɉ"],
+        ["l", "ł"],
+        ["o", "ø"],
+        ["p", "ᵽ"],
+        ["r", "ɍ"],
+        ["t", "ŧ"],
+        ["u", "ʉ"],
+        ["y", "ɏ"],
+        ["z", "ƶ"],
+    ]),
+    addBreve: new Map([
+        ["A", "Ă"],
+        ["E", "Ĕ"],
+        ["G", "Ğ"],
+        ["I", "Ĭ"],
+        ["O", "Ŏ"],
+        ["U", "Ŭ"],
+        ["a", "ă"],
+        ["e", "ĕ"],
+        ["g", "ğ"],
+        ["i", "ĭ"],
+        ["o", "ŏ"],
+        ["u", "ŭ"],
+        ["À", "Ằ"],
+        ["à", "ằ"],
+    ]),
+    addTilde: new Map([
+        ["A", "Ã"],
+        ["E", "Ẽ"],
+        ["I", "Ĩ"],
+        ["N", "Ñ"],
+        ["O", "Õ"],
+        ["U", "Ũ"],
+        ["V", "Ṽ"],
+        ["Y", "Ỹ"],
+        ["a", "ã"],
+        ["e", "ẽ"],
+        ["i", "ĩ"],
+        ["n", "ñ"],
+        ["o", "õ"],
+        ["u", "ũ"],
+        ["v", "ṽ"],
+        ["y", "ỹ"],
+        ["Ê", "Ễ"],
+        ["ê", "ễ"],
+    ]),
+    addMacron: new Map([
+        ["A", "Ā"],
+        ["E", "Ē"],
+        ["G", "Ḡ"],
+        ["I", "Ī"],
+        ["O", "Ō"],
+        ["U", "Ū"],
+        ["Y", "Ȳ"],
+        ["a", "ā"],
+        ["e", "ē"],
+        ["g", "ḡ"],
+        ["i", "ī"],
+        ["o", "ō"],
+        ["u", "ū"],
+        ["y", "ȳ"],
+        ["È", "Ḕ"],
+        ["É", "Ḗ"],
+        ["è", "ḕ"],
+        ["é", "ḗ"],
+    ]),
+    addCedilla: new Map([
+        ["C", "Ç"],
+        ["D", "Ḑ"],
+        ["E", "Ȩ"],
+        ["G", "Ģ"],
+        ["H", "Ḩ"],
+        ["K", "Ķ"],
+        ["L", "Ļ"],
+        ["N", "Ņ"],
+        ["R", "Ŗ"],
+        ["S", "Ş"],
+        ["T", "Ţ"],
+        ["c", "ç"],
+        ["d", "ḑ"],
+        ["e", "ȩ"],
+        ["g", "ģ"],
+        ["h", "ḩ"],
+        ["k", "ķ"],
+        ["l", "ļ"],
+        ["n", "ņ"],
+        ["r", "ŗ"],
+        ["s", "ş"],
+        ["t", "ţ"],
+    ]),
+    addOverring: new Map([
+        ["A", "Å"],
+        ["U", "Ů"],
+        ["a", "å"],
+        ["u", "ů"],
+        ["w", "ẘ"],
+        ["y", "ẙ"],
+    ]),
+    toGreek: new Map([
+        ["A", "α"],
+        ["D", "Δ"],
+        ["F", "Φ"],
+        ["G", "Γ"],
+        ["J", "Θ"],
+        ["L", "Λ"],
+        ["P", "Π"],
+        ["Q", "Χ"],
+        ["R", "Ρ"],
+        ["S", "Σ"],
+        ["U", "Υ"],
+        ["W", "Ω"],
+        ["X", "Ξ"],
+        ["Y", "Ψ"],
+        ["b", "β"],
+        ["d", "δ"],
+        ["e", "ε"],
+        ["f", "φ"],
+        ["g", "γ"],
+        ["h", "η"],
+        ["i", "ι"],
+        ["j", "θ"],
+        ["k", "κ"],
+        ["l", "λ"],
+        ["m", "μ"],
+        ["n", "ν"],
+        ["p", "π"],
+        ["q", "χ"],
+        ["r", "ρ"],
+        ["s", "σ"],
+        ["t", "τ"],
+        ["u", "υ"],
+        ["w", "ω"],
+        ["x", "ξ"],
+        ["y", "ψ"],
+        ["z", "ζ"],
+    ]),
+    addIotasub: new Map([
+        ["A", "Ą"],
+        ["E", "Ę"],
+        ["I", "Į"],
+        ["O", "Ǫ"],
+        ["U", "Ų"],
+        ["a", "ą"],
+        ["e", "ę"],
+        ["i", "į"],
+        ["o", "ǫ"],
+        ["u", "ų"],
+    ]),
+};
+
 class Keyboard {
     // Async factory: the layout JSON comes from main via the bridge
     // (edex.assets.getKeyboardLayout); the constructor only ever sees
@@ -619,725 +971,56 @@ class Keyboard {
         return d;
     }
     addCircum(char) {
-        switch (char) {
-            case "a":
-                return "â";
-            case "A":
-                return "Â";
-            case "z":
-                return "ẑ";
-            case "Z":
-                return "Ẑ";
-            case "e":
-                return "ê";
-            case "E":
-                return "Ê";
-            case "y":
-                return "ŷ";
-            case "Y":
-                return "Ŷ";
-            case "u":
-                return "û";
-            case "U":
-                return "Û";
-            case "i":
-                return "î";
-            case "I":
-                return "Î";
-            case "o":
-                return "ô";
-            case "O":
-                return "Ô";
-            case "s":
-                return "ŝ";
-            case "S":
-                return "Ŝ";
-            case "g":
-                return "ĝ";
-            case "G":
-                return "Ĝ";
-            case "h":
-                return "ĥ";
-            case "H":
-                return "Ĥ";
-            case "j":
-                return "ĵ";
-            case "J":
-                return "Ĵ";
-            case "w":
-                return "ŵ";
-            case "W":
-                return "Ŵ";
-            case "c":
-                return "ĉ";
-            case "C":
-                return "Ĉ";
-            // the circumflex can also be used for superscript numbers
-            case "1":
-                return "¹";
-            case "2":
-                return "²";
-            case "3":
-                return "³";
-            case "4":
-                return "⁴";
-            case "5":
-                return "⁵";
-            case "6":
-                return "⁶";
-            case "7":
-                return "⁷";
-            case "8":
-                return "⁸";
-            case "9":
-                return "⁹";
-            case "0":
-                return "⁰";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addCircum;
+        return table.has(char) ? table.get(char) : char;
     }
     addTrema(char) {
-        switch (char) {
-            case "a":
-                return "ä";
-            case "A":
-                return "Ä";
-            case "e":
-                return "ë";
-            case "E":
-                return "Ë";
-            case "t":
-                return "ẗ";
-            // My keyboard says no uppercase ẗ
-            case "y":
-                return "ÿ";
-            case "Y":
-                return "Ÿ";
-            case "u":
-                return "ü";
-            case "U":
-                return "Ü";
-            case "i":
-                return "ï";
-            case "I":
-                return "Ï";
-            case "o":
-                return "ö";
-            case "O":
-                return "Ö";
-            case "h":
-                return "ḧ";
-            case "H":
-                return "Ḧ";
-            case "w":
-                return "ẅ";
-            case "W":
-                return "Ẅ";
-            case "x":
-                return "ẍ";
-            case "X":
-                return "Ẍ";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addTrema;
+        return table.has(char) ? table.get(char) : char;
     }
     addAcute(char) {
-        switch (char) {
-            case "a":
-                return "á";
-            case "A":
-                return "Á";
-            case "c":
-                return "ć";
-            case "C":
-                return "Ć";
-            case "e":
-                return "é";
-            case "E":
-                return "E";
-            case "g":
-                return "ǵ";
-            case "G":
-                return "Ǵ";
-            case "i":
-                return "í";
-            case "I":
-                return "Í";
-            case "j":
-                return "ȷ́";
-            case "J":
-                return "J́";
-            case "k":
-                return "ḱ";
-            case "K":
-                return "Ḱ";
-            case "l":
-                return "ĺ";
-            case "L":
-                return "Ĺ";
-            case "m":
-                return "ḿ";
-            case "M":
-                return "Ḿ";
-            case "n":
-                return "ń";
-            case "N":
-                return "Ń";
-            case "o":
-                return "ó";
-            case "O":
-                return "Ó";
-            case "p":
-                return "ṕ";
-            case "P":
-                return "Ṕ";
-            case "r":
-                return "ŕ";
-            case "R":
-                return "Ŕ";
-            case "s":
-                return "ś";
-            case "S":
-                return "Ś";
-            case "u":
-                return "ú";
-            case "U":
-                return "Ú";
-            case "v":
-                return "v́";
-            case "V":
-                return "V́";
-            case "w":
-                return "ẃ";
-            case "W":
-                return "Ẃ";
-            case "y":
-                return "ý";
-            case "Y":
-                return "Ý";
-            case "z":
-                return "ź";
-            case "Z":
-                return "Ź";
-            case "ê":
-                return "ế";
-            case "Ê":
-                return "Ế";
-            case "ç":
-                return "ḉ";
-            case "Ç":
-                return "Ḉ";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addAcute;
+        return table.has(char) ? table.get(char) : char;
     }
     addGrave(char) {
-        switch (char) {
-            case "a":
-                return "à";
-            case "A":
-                return "À";
-            case "e":
-                return "è";
-            case "E":
-                return "È";
-            case "i":
-                return "ì";
-            case "I":
-                return "Ì";
-            case "m":
-                return "m̀";
-            case "M":
-                return "M̀";
-            case "n":
-                return "ǹ";
-            case "N":
-                return "Ǹ";
-            case "o":
-                return "ò";
-            case "O":
-                return "Ò";
-            case "u":
-                return "ù";
-            case "U":
-                return "Ù";
-            case "v":
-                return "v̀";
-            case "V":
-                return "V̀";
-            case "w":
-                return "ẁ";
-            case "W":
-                return "Ẁ";
-            case "y":
-                return "ỳ";
-            case "Y":
-                return "Ỳ";
-            case "ê":
-                return "ề";
-            case "Ê":
-                return "Ề";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addGrave;
+        return table.has(char) ? table.get(char) : char;
     }
     addCaron(char) {
-        switch (char) {
-            case "a":
-                return "ǎ";
-            case "A":
-                return "Ǎ";
-            case "c":
-                return "č";
-            case "C":
-                return "Č";
-            case "d":
-                return "ď";
-            case "D":
-                return "Ď";
-            case "e":
-                return "ě";
-            case "E":
-                return "Ě";
-            case "g":
-                return "ǧ";
-            case "G":
-                return "Ǧ";
-            case "h":
-                return "ȟ";
-            case "H":
-                return "Ȟ";
-            case "i":
-                return "ǐ";
-            case "I":
-                return "Ǐ";
-            case "j":
-                return "ǰ";
-            case "k":
-                return "ǩ";
-            case "K":
-                return "Ǩ";
-            case "l":
-                return "ľ";
-            case "L":
-                return "Ľ";
-            case "n":
-                return "ň";
-            case "N":
-                return "Ň";
-            case "o":
-                return "ǒ";
-            case "O":
-                return "Ǒ";
-            case "r":
-                return "ř";
-            case "R":
-                return "Ř";
-            case "s":
-                return "š";
-            case "S":
-                return "Š";
-            case "t":
-                return "ť";
-            case "T":
-                return "Ť";
-            case "u":
-                return "ǔ";
-            case "U":
-                return "Ǔ";
-            case "z":
-                return "ž";
-            case "Z":
-                return "Ž";
-            // caron can also be used for subscript numbers
-            case "1":
-                return "₁";
-            case "2":
-                return "₂";
-            case "3":
-                return "₃";
-            case "4":
-                return "₄";
-            case "5":
-                return "₅";
-            case "6":
-                return "₆";
-            case "7":
-                return "₇";
-            case "8":
-                return "₈";
-            case "9":
-                return "₉";
-            case "0":
-                return "₀";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addCaron;
+        return table.has(char) ? table.get(char) : char;
     }
     addBar(char) {
-        switch (char) {
-            case "a":
-                return "ⱥ";
-            case "A":
-                return "Ⱥ";
-            case "b":
-                return "ƀ";
-            case "B":
-                return "Ƀ";
-            case "c":
-                return "ȼ";
-            case "C":
-                return "Ȼ";
-            case "d":
-                return "đ";
-            case "D":
-                return "Đ";
-            case "e":
-                return "ɇ";
-            case "E":
-                return "Ɇ";
-            case "g":
-                return "ǥ";
-            case "G":
-                return "Ǥ";
-            case "h":
-                return "ħ";
-            case "H":
-                return "Ħ";
-            case "i":
-                return "ɨ";
-            case "I":
-                return "Ɨ";
-            case "j":
-                return "ɉ";
-            case "J":
-                return "Ɉ";
-            case "l":
-                return "ł";
-            case "L":
-                return "Ł";
-            case "o":
-                return "ø";
-            case "O":
-                return "Ø";
-            case "p":
-                return "ᵽ";
-            case "P":
-                return "Ᵽ";
-            case "r":
-                return "ɍ";
-            case "R":
-                return "Ɍ";
-            case "t":
-                return "ŧ";
-            case "T":
-                return "Ŧ";
-            case "u":
-                return "ʉ";
-            case "U":
-                return "Ʉ";
-            case "y":
-                return "ɏ";
-            case "Y":
-                return "Ɏ";
-            case "z":
-                return "ƶ";
-            case "Z":
-                return "Ƶ";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addBar;
+        return table.has(char) ? table.get(char) : char;
     }
     addBreve(char) {
-        switch (char) {
-            case "a":
-                return "ă";
-            case "A":
-                return "Ă";
-            case "e":
-                return "ĕ";
-            case "E":
-                return "Ĕ";
-            case "g":
-                return "ğ";
-            case "G":
-                return "Ğ";
-            case "i":
-                return "ĭ";
-            case "I":
-                return "Ĭ";
-            case "o":
-                return "ŏ";
-            case "O":
-                return "Ŏ";
-            case "u":
-                return "ŭ";
-            case "U":
-                return "Ŭ";
-            case "à":
-                return "ằ";
-            case "À":
-                return "Ằ";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addBreve;
+        return table.has(char) ? table.get(char) : char;
     }
     addTilde(char) {
-        switch (char) {
-            case "a":
-                return "ã";
-            case "A":
-                return "Ã";
-            case "e":
-                return "ẽ";
-            case "E":
-                return "Ẽ";
-            case "i":
-                return "ĩ";
-            case "I":
-                return "Ĩ";
-            case "n":
-                return "ñ";
-            case "N":
-                return "Ñ";
-            case "o":
-                return "õ";
-            case "O":
-                return "Õ";
-            case "u":
-                return "ũ";
-            case "U":
-                return "Ũ";
-            case "v":
-                return "ṽ";
-            case "V":
-                return "Ṽ";
-            case "y":
-                return "ỹ";
-            case "Y":
-                return "Ỹ";
-            case "ê":
-                return "ễ";
-            case "Ê":
-                return "Ễ";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addTilde;
+        return table.has(char) ? table.get(char) : char;
     }
     addMacron(char) {
-        switch (char) {
-            case "a":
-                return "ā";
-            case "A":
-                return "Ā";
-            case "e":
-                return "ē";
-            case "E":
-                return "Ē";
-            case "g":
-                return "ḡ";
-            case "G":
-                return "Ḡ";
-            case "i":
-                return "ī";
-            case "I":
-                return "Ī";
-            case "o":
-                return "ō";
-            case "O":
-                return "Ō";
-            case "u":
-                return "ū";
-            case "U":
-                return "Ū";
-            case "y":
-                return "ȳ";
-            case "Y":
-                return "Ȳ";
-            case "é":
-                return "ḗ";
-            case "É":
-                return "Ḗ";
-            case "è":
-                return "ḕ";
-            case "È":
-                return "Ḕ";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addMacron;
+        return table.has(char) ? table.get(char) : char;
     }
     addCedilla(char) {
-        switch (char) {
-            case "c":
-                return "ç";
-            case "C":
-                return "Ç";
-            case "d":
-                return "ḑ";
-            case "D":
-                return "Ḑ";
-            case "e":
-                return "ȩ";
-            case "E":
-                return "Ȩ";
-            case "g":
-                return "ģ";
-            case "G":
-                return "Ģ";
-            case "h":
-                return "ḩ";
-            case "H":
-                return "Ḩ";
-            case "k":
-                return "ķ";
-            case "K":
-                return "Ķ";
-            case "l":
-                return "ļ";
-            case "L":
-                return "Ļ";
-            case "n":
-                return "ņ";
-            case "N":
-                return "Ņ";
-            case "r":
-                return "ŗ";
-            case "R":
-                return "Ŗ";
-            case "s":
-                return "ş";
-            case "S":
-                return "Ş";
-            case "t":
-                return "ţ";
-            case "T":
-                return "Ţ";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addCedilla;
+        return table.has(char) ? table.get(char) : char;
     }
     addOverring(char) {
-        switch (char) {
-            case "a":
-                return "å";
-            case "A":
-                return "Å";
-            case "u":
-                return "ů";
-            case "U":
-                return "Ů";
-            case "w":
-                return "ẘ"; // capital w with overring not supported on bépo layout apparently
-            case "y":
-                return "ẙ"; // same for capital y with overring
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addOverring;
+        return table.has(char) ? table.get(char) : char;
     }
     toGreek(char) {
-        switch (char) {
-            case "b":
-                return "β";
-            case "p":
-                return "π";
-            case "P":
-                return "Π";
-            case "d":
-                return "δ";
-            case "D":
-                return "Δ";
-            case "l":
-                return "λ";
-            case "L":
-                return "Λ";
-            case "j":
-                return "θ";
-            case "J":
-                return "Θ";
-            case "z":
-                return "ζ";
-            case "w":
-                return "ω";
-            case "W":
-                return "Ω";
-            case "A":
-                return "α";
-            case "u":
-                return "υ";
-            case "U":
-                return "Υ";
-            case "i":
-                return "ι";
-            case "e":
-                return "ε";
-            case "t":
-                return "τ";
-            case "s":
-                return "σ";
-            case "S":
-                return "Σ";
-            case "r":
-                return "ρ";
-            case "R":
-                return "Ρ";
-            case "n":
-                return "ν";
-            case "m":
-                return "μ";
-            case "y":
-                return "ψ";
-            case "Y":
-                return "Ψ";
-            case "x":
-                return "ξ";
-            case "X":
-                return "Ξ";
-            case "k":
-                return "κ";
-            case "q":
-                return "χ";
-            case "Q":
-                return "Χ";
-            case "g":
-                return "γ";
-            case "G":
-                return "Γ";
-            case "h":
-                return "η";
-            case "f":
-                return "φ";
-            case "F":
-                return "Φ";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.toGreek;
+        return table.has(char) ? table.get(char) : char;
     }
     addIotasub(char) {
-        switch (char) {
-            case "o":
-                return "ǫ";
-            case "O":
-                return "Ǫ";
-            case "a":
-                return "ą";
-            case "A":
-                return "Ą";
-            case "u":
-                return "ų";
-            case "U":
-                return "Ų";
-            case "i":
-                return "į";
-            case "I":
-                return "Į";
-            case "e":
-                return "ę";
-            case "E":
-                return "Ę";
-            default:
-                return char;
-        }
+        const table = DIACRITIC_TABLES.addIotasub;
+        return table.has(char) ? table.get(char) : char;
     }
 }
 
