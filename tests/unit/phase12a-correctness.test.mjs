@@ -1,0 +1,126 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { writeFileAtomicSync, writeFileAtomic } from "../../src/lib/atomicWrite.js";
+import { reserveExtraTerminalSlot, releaseExtraTerminalSlot } from "../../src/lib/terminalSlots.js";
+import { isPortFree, findFreePort } from "../../src/lib/portProbe.js";
+import { createWorkerBackoff } from "../../src/lib/workerBackoff.js";
+import { terminalFitCorrection } from "../../src/lib/terminalFit.js";
+
+// Phase 12a (correctness) regressions: extra-terminal slot leak,
+// worker respawn backoff, port fallback, atomic config writes,
+// fit correction keyed on window size.
+
+test("extra terminal slots: failed spawn returns its slot, live terminal never clobbered", () => {
+    const extraTtys = { 3002: null, 3003: null, 3004: null, 3005: null };
+    // Four synchronous spawn failures must not exhaust the pool.
+    for (let i = 0; i < 4; i++) {
+        const port = reserveExtraTerminalSlot(extraTtys);
+        assert.equal(port, 3002);
+        assert.equal(releaseExtraTerminalSlot(extraTtys, port), true);
+        assert.equal(extraTtys[port], null);
+    }
+    // Busy-port exclusion skips to the next slot.
+    assert.equal(reserveExtraTerminalSlot(extraTtys, new Set([3002])), 3003);
+    // A live terminal (has close()) is not released by a failure path.
+    extraTtys[3004] = { close() {} };
+    assert.equal(releaseExtraTerminalSlot(extraTtys, 3004), false);
+    assert.equal(typeof extraTtys[3004].close, "function");
+    // Full pool reserves nothing.
+    extraTtys[3002] = {};
+    extraTtys[3005] = {};
+    assert.equal(reserveExtraTerminalSlot(extraTtys), null);
+});
+
+test("worker backoff: exponential delay, cap, fallback, intentional/idle exits ignored", () => {
+    const policy = createWorkerBackoff({
+        baseMs: 250,
+        maxMs: 1000,
+        rapidMs: 5000,
+        maxRapidExits: 4,
+        fallbackCooldownMs: 60000,
+    });
+    let now = 100000;
+    // Idle-stop (intentional) never counts, even with tiny uptime.
+    assert.deepEqual(policy.noteExit({ now, uptimeMs: 10, intentional: true }), {
+        action: "none",
+        delayMs: 0,
+        rapidExits: 0,
+    });
+    assert.equal(policy.canFork(now), true);
+    // Rapid exits: 250, 500, 1000 (capped), then fallback on the 4th.
+    assert.equal(policy.noteExit({ now, uptimeMs: 10 }).delayMs, 250);
+    assert.equal(policy.canFork(now), false);
+    assert.equal(policy.canFork(now + 250), true);
+    now += 250;
+    assert.equal(policy.noteExit({ now, uptimeMs: 10 }).delayMs, 500);
+    now += 500;
+    assert.equal(policy.noteExit({ now, uptimeMs: 10 }).delayMs, 1000);
+    now += 1000;
+    const verdict = policy.noteExit({ now, uptimeMs: 10 });
+    assert.equal(verdict.action, "fallback");
+    assert.equal(policy.inFallback(now), true);
+    assert.equal(policy.canFork(now), false);
+    // After the cooldown a fork is allowed and resets the budget.
+    now += 60000;
+    assert.equal(policy.inFallback(now), false);
+    assert.equal(policy.canFork(now), true);
+    policy.noteFork(now);
+    assert.equal(policy.noteExit({ now, uptimeMs: 10 }).delayMs, 250);
+    // A long-lived worker crashing is not a crash loop: counter resets.
+    assert.deepEqual(policy.noteExit({ now, uptimeMs: 60000 }), { action: "respawn", delayMs: 0, rapidExits: 0 });
+});
+
+test("port probe: occupied port detected, findFreePort skips it", async () => {
+    const server = net.createServer();
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const taken = server.address().port;
+    try {
+        assert.equal(await isPortFree(taken), false);
+        const free = await findFreePort(taken, { attempts: 50 });
+        assert.ok(free > taken, `expected fallback above ${taken}, got ${free}`);
+        assert.equal(await isPortFree(free), true);
+    } finally {
+        await new Promise((resolve) => server.close(resolve));
+    }
+    // Injected probe: all busy -> null; range past 65535 -> null.
+    assert.equal(await findFreePort(3000, { attempts: 3, probe: async () => false }), null);
+    assert.equal(await findFreePort(65535, { attempts: 3, probe: async (p) => p > 65535 }), null);
+});
+
+test("atomic write: replaces content, leaves no temp, failure keeps original", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edex-atomic-"));
+    const file = path.join(dir, "settings.json");
+    fs.writeFileSync(file, '{"old":true}');
+    writeFileAtomicSync(file, '{"new":true}');
+    assert.equal(fs.readFileSync(file, "utf-8"), '{"new":true}');
+    await writeFileAtomic(file, '{"async":true}');
+    assert.equal(fs.readFileSync(file, "utf-8"), '{"async":true}');
+    assert.deepEqual(fs.readdirSync(dir), ["settings.json"]);
+    // Rename failure: original untouched, temp cleaned up.
+    const failingFs = {
+        writeFileSync: fs.writeFileSync,
+        renameSync() {
+            throw new Error("rename boom");
+        },
+        unlinkSync: fs.unlinkSync,
+    };
+    assert.throws(() => writeFileAtomicSync(file, "corrupt", failingFs), /rename boom/);
+    assert.equal(fs.readFileSync(file, "utf-8"), '{"async":true}');
+    assert.deepEqual(fs.readdirSync(dir), ["settings.json"]);
+});
+
+test("fit correction: keyed on window size, fullscreen values unchanged", () => {
+    // 1920x1080 gcd 120: base correction only.
+    assert.deepEqual(terminalFitCorrection(1920, 1080, 15), { x: 1, y: 0 });
+    // gcd 100 (e.g. 1600x900): +3 cols, +1 row.
+    assert.deepEqual(terminalFitCorrection(1600, 900, 15), { x: 3, y: 1 });
+    // gcd 256 (e.g. 1792x768): +2 cols.
+    assert.deepEqual(terminalFitCorrection(1792, 768, 15), { x: 2, y: 0 });
+    // Small font drops a row; degenerate size is safe.
+    assert.deepEqual(terminalFitCorrection(1920, 1080, 12), { x: 1, y: -1 });
+    assert.deepEqual(terminalFitCorrection(0, 0, 15), { x: 1, y: 0 });
+});
