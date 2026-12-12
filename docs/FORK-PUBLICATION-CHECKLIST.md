@@ -96,15 +96,16 @@ state (README says so).
       adopts the conservative only identifier and will follow an
       upstream or-later statement if one appears (see
       `THIRD-PARTY-NOTICES.md`).
-- [ ] GeoIP mirror SPOF: the GeoLite2-City DB is downloaded at
-      runtime from the upstream author's
-      `GitSquared/node-geolite2-redist` mirror (same-origin
-      checksum; see `src/lib/geoDbDownload.js`). Decision pending
-      research: keep that dependency, mirror it under the fork
-      (with MaxMind EULA duties: attribution, update/destroy-old
-      obligations), or bundle the DB in releases (same EULA
-      duties, bigger artifacts). Attribution text is already in
-      README/notices. The downloader is unchanged until decided.
+- [x] GeoIP: mirror dependency removed (Phase 16). GeoIP is
+      opt-in, off by default; the GeoLite2-City database is
+      downloaded from MaxMind directly with the user's own
+      account ID + license key (the fork does not redistribute
+      it, so no Commercial Redistribution License is needed).
+      EULA lifecycle implemented: attribution in README/notices/
+      settings, refresh at most daily, copies older than 30 days
+      that cannot refresh are deleted, removing the key deletes
+      the database. Live download with a real key is unverified
+      (unit tests mock MaxMind).
 
 ## Community files
 

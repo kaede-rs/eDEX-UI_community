@@ -35,7 +35,7 @@ It might or might not be a joke taken too seriously.
 ## Features
 
 - Fully featured terminal emulator with tabs, colors, mouse events, and support for `curses` and `curses`-like applications.
-- Real-time system (CPU, RAM, swap, processes) and network (GeoIP, active connections, transfer rates) monitoring. The external-IP lookup and the GeoIP database download can each be disabled in settings (`externalIpLookup`, `geoIpLookup`).
+- Real-time system (CPU, RAM, swap, processes) and network (GeoIP, active connections, transfer rates) monitoring. The external-IP lookup can be disabled in settings (`externalIpLookup`). GeoIP is opt-in and off by default: enable `geoIpLookup` and add your own MaxMind account ID + license key in settings to download the GeoLite2-City database from MaxMind (this fork does not redistribute it); until then the globe simply shows no location pins.
 - Full support for touch-enabled displays, including an on-screen keyboard.
 - Directory viewer that follows the CWD (current working directory) of the terminal.
 - Advanced customization using themes, on-screen keyboard layouts, CSS injections. Theme files are user-installed trusted customization: color/font values are validated and overwritten with their safe form at load, CSS is purified of breakout/@import/url(), but only install themes you trust. Editing a bundled-name theme/keyboard/font in the config dir is preserved across updates (hash-manifest mirror); delete the file to receive the bundled version again.
@@ -225,9 +225,11 @@ effects) keep their own licenses; see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the full
 attribution record. The main UI font is IBM Plex Sans Condensed
 (SIL OFL 1.1), replacing upstream's commercial United Sans in
-Phase 14; one open item remains before a public release: the
-unverified sound-effect terms.
+Phase 14; the sound-effect terms remain unverified (kept with attribution;
+see THIRD-PARTY-NOTICES.md).
 
 This product includes GeoLite Data created by MaxMind, available
-from <https://www.maxmind.com>. (The GeoLite2-City database is
-downloaded at runtime, not bundled; see THIRD-PARTY-NOTICES.md.)
+from <https://www.maxmind.com>. (GeoIP is opt-in: the
+GeoLite2-City database is downloaded from MaxMind at runtime with
+the user's own account, never bundled or redistributed by this
+fork; see THIRD-PARTY-NOTICES.md.)

@@ -20,7 +20,10 @@ and move detail to history when it grows.
   (performance/quality) done → Phase 14 (United Sans replaced
   with IBM Plex Sans Condensed OFL-1.1, owner-approved) done →
   re-graded 84/83/84/90 (average 85.25) → Phase 15 (publication
-  prep, mechanical) done. Font files remain in git history until
+  prep, mechanical) done → Phase 16 (SPDX GPL-3.0-only,
+  sounds/DevOpicons kept with attribution, GeoIP opt-in with
+  user's own MaxMind key, confirmQueue global bounds) done.
+  Font files remain in git history until
   the owner's pre-publication history squash.
 - Security invariants: terminal WS loopback + per-launch token in
   Sec-WebSocket-Protocol; FS access is capability-based with
@@ -36,9 +39,10 @@ and move detail to history when it grows.
   userData moved with productName; one-time settings migration
   from the old eDEX-UI config dir. History will be squashed to
   one commit under the owner's identity at publish time (not
-  done; do not push current history). Sounds/DevOpicons license,
-  SPDX only-vs-or-later, and GeoIP mirror are under separate
-  research. Linux x64 AppImage is the only verified packaging
+  done; do not push current history). GeoIP is opt-in/off by
+  default; database downloads from MaxMind with the user's own
+  credentials only (mirror path removed, EULA 30-day lifecycle).
+  Linux x64 AppImage is the only verified packaging
   target; builds are unsigned with SHA256SUMS.
 - Deferred by decision: ESM/TypeScript conversion (window globals
   migration, filesystem/keyboard constructor-closure classes),

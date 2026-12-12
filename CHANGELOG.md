@@ -8,9 +8,40 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 ## [3.0.0] — first fork release (unreleased)
 
 First release of eDEX-UI Community, the unofficial fork of
-GitSquared/edex-ui v2.2.8. Everything below (Phases 1-15) is part
+GitSquared/edex-ui v2.2.8. Everything below (Phases 1-16) is part
 of 3.0.0; upstream history ends at v2.2.8. The first GitHub
 release tag must be `v3.0.0` to match the update checker.
+
+### Phase 16 — License decisions + GeoIP opt-in
+
+- SPDX: manifests now say `GPL-3.0-only`. Upstream stated only
+  "GPL-3.0" with no only/or-later grant, so the fork adopts the
+  conservative identifier and will follow an upstream or-later
+  statement if one appears.
+- Sound effects: no license grant found (composed for eDEX-UI
+  v2.1, credit only); kept with attribution and an UNVERIFIED
+  note in THIRD-PARTY-NOTICES.md, residual risk accepted by the
+  owner. DevOpicons: kept under the original Devicons MIT
+  modification permission with attribution.
+- GeoIP is now opt-in and **off by default**. The database is no
+  longer downloaded from the upstream author's redistribution
+  mirror; enable `geoIpLookup` and add your own MaxMind account
+  ID + license key in Settings to download GeoLite2-City from
+  MaxMind directly (the fork does not redistribute it).
+  **Migration:** existing settings with `geoIpLookup: true` keep
+  the feature enabled but must add MaxMind credentials — until
+  then nothing is downloaded and the globe shows no pins. A
+  cached database older than 30 days (or of unknown age, e.g.
+  from the old mirror path) is deleted; removing the license
+  key deletes the database. Refresh is checked at most daily;
+  downloads are size-capped while streaming and sha256-verified.
+- Confirmation dialogs gained a global pending cap (8) and rate
+  limit (20/minute); varying the detail text no longer queues
+  unbounded prompts. Env denylist additions: `GIT_CONFIG_*`
+  (incl. key/value pairs), `EDITOR`, `VISUAL`, `BROWSER`,
+  `GIT_PAGER`, `SHELLOPTS`, `BASHOPTS`, `INPUTRC`, `HISTFILE`,
+  `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`.
+  Details: docs/PHASE-16.md.
 
 ### Phase 15 — Publication prep (identity, version, contacts)
 
@@ -35,11 +66,11 @@ release tag must be `v3.0.0` to match the update checker.
   issue templates link to it.
 - Still open before a public push (owner/research): history
   squash to one commit under the owner's identity (also removes
-  United Sans and personal names from published history), sound
-  and DevOpicons license confirmation, SPDX only-vs-or-later,
-  GeoIP mirror decision, signing, macOS arm64, first real GitHub
-  CI run. See docs/FORK-PUBLICATION-CHECKLIST.md.
-  Details: docs/PHASE-15.md.
+  United Sans and personal names from published history),
+  signing, macOS arm64, first real GitHub CI run. (Sound/
+  DevOpicons/SPDX/GeoIP were decided in Phase 16.)
+  See docs/FORK-PUBLICATION-CHECKLIST.md.
+  Details: docs/history/PHASE-15.md.
 
 ### Phase 14 — United Sans replaced with IBM Plex Sans Condensed
 

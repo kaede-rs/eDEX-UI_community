@@ -165,10 +165,14 @@ rather than replacing the UI's sound.
 
 ## GeoLite2 database (runtime download, not bundled)
 
-No GeoIP database is in this repo or the packaged app. At runtime
-(if `geoIpLookup` is enabled) `src/lib/geoDbDownload.js` downloads
-GeoLite2-City from a redistribution mirror
-(`GitSquared/node-geolite2-redist`) into the user cache. The data
+No GeoIP database is in this repo or the packaged app, and this
+fork does not redistribute one (that would require a MaxMind
+Commercial Redistribution License). GeoIP is opt-in and off by
+default (Phase 16): only when the user enables `geoIpLookup` and
+configures their own MaxMind account ID + license key does
+`src/lib/geoDbDownload.js` download GeoLite2-City from MaxMind
+directly into the user cache, under that user's own GeoLite
+license. The data
 is MaxMind's, under the GeoLite End User License Agreement
 (<https://www.maxmind.com/en/geolite/eula>), which incorporates
 the Creative Commons Attribution-ShareAlike 4.0 license for
@@ -178,14 +182,16 @@ attribution, in MaxMind's example wording:
 > This product includes GeoLite Data created by MaxMind, available
 > from <https://www.maxmind.com>.
 
-The same line is in the README. The EULA also obliges users to
-keep the data updated and destroy old versions within 30 days of a
-new release, restricts disclosure to third parties, and forbids
-using the data to identify specific households, individuals, or
-street addresses. Whether depending on the upstream author's
-mirror (a single point of failure outside this fork's control) is
-acceptable, versus mirroring or bundling, is an open owner decision
-in the publication checklist.
+The same line is in the README and the settings editor. The EULA
+also obliges users to keep the data updated and destroy old
+versions within 30 days of a new release, restricts disclosure to
+third parties, and forbids using the data to identify specific
+households, individuals, or street addresses. The app supports
+this lifecycle: refresh is checked at most daily, a copy older
+than 30 days that cannot refresh is deleted, and removing the
+license key deletes the database. The former download path (the
+upstream author's `node-geolite2-redist` mirror, no EULA flow)
+was removed in Phase 16.
 
 ## Everything else bundled
 
