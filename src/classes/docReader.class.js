@@ -1,8 +1,7 @@
-// DocReader — PDF viewer on pdf.js 6 (legacy build), Phase 6.
-// The v2 code called getDocument(path) with a bare string twice (two
-// loading tasks, one leaked) and called a bare renderPage() that does
-// not exist as a binding. v6 requires getDocument({ data | url }) and
-// removed PDFDocumentProxy.destroy() — the loading task owns destroy().
+// DocReader — PDF viewer on pdf.js 6 (legacy build, minified entry;
+// the packaged prune keeps only pdf.min.mjs + pdf.worker.min.mjs from
+// legacy/build, plus cmaps/, standard_fonts/, wasm/ and iccs/).
+// getDocument takes { data | url }; the loading task owns destroy().
 // The file bytes come from main via the bridge (edex.fs.readFileBytes)
 // so the same path works in dev and inside the packaged ASAR; the
 // worker / standard-font / cMap assets resolve as file: URLs relative
@@ -44,7 +43,7 @@ class DocReader {
     async _load() {
         // Resolves against THIS script's URL (src/classes/), not the
         // document base — hence "../node_modules/...".
-        const pdfjsLib = await import("../node_modules/pdfjs-dist/legacy/build/pdf.mjs");
+        const pdfjsLib = await import("../node_modules/pdfjs-dist/legacy/build/pdf.min.mjs");
         if (this.destroyed) return;
         const base = document.baseURI;
         const assetUrl = (relPath) => new URL("./node_modules/pdfjs-dist/" + relPath, base).href;
@@ -56,6 +55,12 @@ class DocReader {
             standardFontDataUrl: assetUrl("standard_fonts/"),
             cMapUrl: assetUrl("cmaps/"),
             cMapPacked: true,
+            // Without these the shipped wasm/ + iccs/ assets are dead
+            // weight: ICC color spaces and JBIG2/JPEG2000 image
+            // decoding warn and fall back. pdf.js degrades gracefully
+            // if a fetch fails, so wiring them cannot break plain PDFs.
+            wasmUrl: assetUrl("wasm/"),
+            iccUrl: assetUrl("iccs/"),
         });
         this.pdfDoc = await this.loadingTask.promise;
         if (this.destroyed) return;
