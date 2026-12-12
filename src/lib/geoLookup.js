@@ -12,10 +12,21 @@ let readerPromise = null;
 let ready = false;
 
 async function loadReader() {
-    const geolite2 = require("geolite2-redist");
+    // Phase 6: geolite2-redist 4 is ESM-only ("type": "module"), so it
+    // cannot be require()d — dynamic import() is the README's own
+    // pattern for CJS callers. maxmind 5 stays CJS (no "type" field).
+    // v4 API changes vs v2: downloadDbs() takes an OPTIONS OBJECT
+    // ({ path, dbList }) — the old bare path string would silently
+    // fall back to ./node_modules/.../dbs — and open() takes the
+    // download dir as its 3rd argument. dbList is pinned to City only:
+    // the v4 default downloads ALL databases. open() also starts a
+    // background auto-updater (new in v4); the reader is never closed
+    // in this app, so it runs for the app lifetime.
+    const geolite2 = await import("geolite2-redist");
     const maxmind = require("maxmind");
-    await geolite2.downloadDbs(path.join(app.getPath("userData"), "geoIPcache"));
-    const reader = await geolite2.open("GeoLite2-City", (dbPath) => maxmind.open(dbPath));
+    const cacheDir = path.join(app.getPath("userData"), "geoIPcache");
+    await geolite2.downloadDbs({ path: cacheDir, dbList: ["GeoLite2-City"] });
+    const reader = await geolite2.open("GeoLite2-City", (dbPath) => maxmind.open(dbPath), cacheDir);
     ready = true;
     return reader;
 }
