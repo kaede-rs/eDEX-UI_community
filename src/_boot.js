@@ -67,16 +67,15 @@ const { registerClipboard } = require("./bridge/clipboard.js");
 const { registerShortcuts } = require("./bridge/shortcuts.js");
 const { registerWindow } = require("./bridge/window.js");
 const { registerLog } = require("./bridge/log.js");
-const { registerTerminal, terminalRegistry } = require("./bridge/terminal.js");
+const { registerTerminal, registerTerminalSpawn, terminalRegistry } = require("./bridge/terminal.js");
 const { registerAssets } = require("./bridge/assets.js");
-const { registerSettings } = require("./bridge/settings.js");
+const { registerSettings, registerSettingsOverrides } = require("./bridge/settings.js");
 const { mirrorAssetsAsync } = require("./lib/assetMirror.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 const { defaultSettings } = require("./lib/bootDefaults.js");
 const { writeFileAtomicSync, writeFileAtomic } = require("./lib/atomicWrite.js");
-const { reserveExtraTerminalSlot, releaseExtraTerminalSlot } = require("./lib/terminalSlots.js");
-const { isPortFree, findFreePort } = require("./lib/portProbe.js");
+const { findFreePort } = require("./lib/portProbe.js");
 // Actual main-terminal port after the availability probe/fallback
 // (Phase 12a); null until initApp chooses it, before createWindow,
 // so the renderer's getAppInfo always carries the real port.
@@ -703,84 +702,15 @@ async function initApp() {
         extraTtys[basePort + i] = null;
     }
 
-    handle(ipc, "edex:terminal:spawn", async () => {
-        // Reserve a slot, probe its port, spawn. Any failure gives
-        // the slot back (Phase 12a): a synchronous Terminal throw or
-        // a busy port used to leak the {} placeholder, and four
-        // failures permanently killed tab creation.
-        const triedBusy = new Set();
-        for (;;) {
-            const port = reserveExtraTerminalSlot(extraTtys, triedBusy);
-            if (port === null) {
-                signale.error("TTY spawn denied (Reason: exceeded max TTYs number)");
-                return { ok: false, error: "max number of ttys reached" };
-            }
-            if (!(await isPortFree(port))) {
-                releaseExtraTerminalSlot(extraTtys, port);
-                triedBusy.add(port);
-                signale.warn(`Extra TTY port ${port} is in use; trying the next slot.`);
-                continue;
-            }
-            signale.pending(`Creating new TTY process on port ${port}`);
-            let term;
-            try {
-                term = new Terminal({
-                    role: "server",
-                    shell: settings.shell,
-                    params: settings.shellArgs,
-                    cwd: tty.tty._cwd || settings.cwd,
-                    env: cleanEnv,
-                    port,
-                    onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
-                });
-            } catch (err) {
-                releaseExtraTerminalSlot(extraTtys, port);
-                signale.error(`TTY spawn failed on port ${port}: ${err.message}`);
-                return { ok: false, error: `terminal spawn failed: ${err.message}` };
-            }
-            terminalRegistry.set(term.port, term);
-            signale.success(`New terminal back-end initialized at ${port}`);
-            term.onclosed = (code, signal) => {
-                term.ondisconnected = () => {};
-                term.close();
-                terminalRegistry.delete(term.port);
-                signale.complete(`TTY exited at ${port}`, code, signal);
-                extraTtys[term.port] = null;
-                term = null;
-            };
-            term.onopened = (pid) => {
-                signale.success(`TTY ${port} connected to frontend (process PID ${pid})`);
-            };
-            term.onresized = () => {};
-            term.ondisconnected = () => {
-                term.onclosed = () => {};
-                term.close();
-                terminalRegistry.delete(term.port);
-                extraTtys[term.port] = null;
-                term = null;
-            };
-
-            extraTtys[port] = term;
-            return { ok: true, port };
-        }
+    registerTerminalSpawn(ctx, {
+        Terminal,
+        settings,
+        cleanEnv,
+        extraTtys,
+        getMainTty: () => tty,
     });
 
-    // Backend support for theme and keyboard hotswitch (bridge: settings
-    // namespace; the old ipc.on/send channels are gone with the flip).
-    let themeOverride = null;
-    let kbOverride = null;
-    handle(ipc, "edex:settings:getThemeOverride", () => themeOverride);
-    handle(ipc, "edex:settings:getKbOverride", () => kbOverride);
-    handle(ipc, "edex:settings:setThemeOverride", (e, name) => {
-        if (name !== null) requireName(name, "theme override name");
-        themeOverride = name;
-        return true;
-    });
-    handle(ipc, "edex:settings:setKbOverride", (e, name) => {
-        if (name !== null) requireName(name, "keyboard override name");
-        kbOverride = name;
-        return true;
-    });
+    registerSettingsOverrides(ctx);
 }
 
 // Startup must never hang silently (Phase 10a): any init failure is

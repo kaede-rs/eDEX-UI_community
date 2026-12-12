@@ -5,6 +5,8 @@
 // namespace, so the callable constructor lives on `.default`.
 const Color = require("color").default;
 const { computeTerminalColors } = require("../lib/terminalColors.js");
+const { reserveExtraTerminalSlot, releaseExtraTerminalSlot } = require("../lib/terminalSlots.js");
+const { isPortFree } = require("../lib/portProbe.js");
 
 // Populated by _boot.js as terminals are created; getConnection
 // rejects unknown ports.
@@ -54,4 +56,73 @@ function registerTerminal(ctx) {
     });
 }
 
-module.exports = { registerTerminal, terminalRegistry };
+// Extra-terminal spawn for tabs. Registered from initApp once the
+// main terminal, settings and shell env exist; deps carry that
+// per-launch state.
+function registerTerminalSpawn(ctx, deps) {
+    const { ipc, handle, signale, fsCaps } = ctx;
+    const { Terminal, settings, cleanEnv, extraTtys, getMainTty } = deps;
+    handle(ipc, "edex:terminal:spawn", async () => {
+        // Reserve a slot, probe its port, spawn. Any failure gives
+        // the slot back: a synchronous Terminal throw or
+        // a busy port used to leak the {} placeholder, and four
+        // failures permanently killed tab creation.
+        const triedBusy = new Set();
+        for (;;) {
+            const port = reserveExtraTerminalSlot(extraTtys, triedBusy);
+            if (port === null) {
+                signale.error("TTY spawn denied (Reason: exceeded max TTYs number)");
+                return { ok: false, error: "max number of ttys reached" };
+            }
+            if (!(await isPortFree(port))) {
+                releaseExtraTerminalSlot(extraTtys, port);
+                triedBusy.add(port);
+                signale.warn(`Extra TTY port ${port} is in use; trying the next slot.`);
+                continue;
+            }
+            signale.pending(`Creating new TTY process on port ${port}`);
+            let term;
+            try {
+                term = new Terminal({
+                    role: "server",
+                    shell: settings.shell,
+                    params: settings.shellArgs,
+                    cwd: getMainTty().tty._cwd || settings.cwd,
+                    env: cleanEnv,
+                    port,
+                    onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
+                });
+            } catch (err) {
+                releaseExtraTerminalSlot(extraTtys, port);
+                signale.error(`TTY spawn failed on port ${port}: ${err.message}`);
+                return { ok: false, error: `terminal spawn failed: ${err.message}` };
+            }
+            terminalRegistry.set(term.port, term);
+            signale.success(`New terminal back-end initialized at ${port}`);
+            term.onclosed = (code, signal) => {
+                term.ondisconnected = () => {};
+                term.close();
+                terminalRegistry.delete(term.port);
+                signale.complete(`TTY exited at ${port}`, code, signal);
+                extraTtys[term.port] = null;
+                term = null;
+            };
+            term.onopened = (pid) => {
+                signale.success(`TTY ${port} connected to frontend (process PID ${pid})`);
+            };
+            term.onresized = () => {};
+            term.ondisconnected = () => {
+                term.onclosed = () => {};
+                term.close();
+                terminalRegistry.delete(term.port);
+                extraTtys[term.port] = null;
+                term = null;
+            };
+
+            extraTtys[port] = term;
+            return { ok: true, port };
+        }
+    });
+}
+
+module.exports = { registerTerminal, registerTerminalSpawn, terminalRegistry };

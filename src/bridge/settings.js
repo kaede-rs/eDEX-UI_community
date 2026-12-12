@@ -70,4 +70,26 @@ function registerSettings(ctx) {
     });
 }
 
-module.exports = { registerSettings };
+// Theme/keyboard hotswitch overrides. Registered from initApp;
+// the override values live here, not in _boot.js.
+function registerSettingsOverrides(ctx) {
+    const { ipc, handle, requireName } = ctx;
+    // Backend support for theme and keyboard hotswitch (bridge: settings
+    // namespace; the old ipc.on/send channels are gone with the flip).
+    let themeOverride = null;
+    let kbOverride = null;
+    handle(ipc, "edex:settings:getThemeOverride", () => themeOverride);
+    handle(ipc, "edex:settings:getKbOverride", () => kbOverride);
+    handle(ipc, "edex:settings:setThemeOverride", (e, name) => {
+        if (name !== null) requireName(name, "theme override name");
+        themeOverride = name;
+        return true;
+    });
+    handle(ipc, "edex:settings:setKbOverride", (e, name) => {
+        if (name !== null) requireName(name, "keyboard override name");
+        kbOverride = name;
+        return true;
+    });
+}
+
+module.exports = { registerSettings, registerSettingsOverrides };
