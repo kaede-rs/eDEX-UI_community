@@ -22,11 +22,11 @@ fs.readdirSync(path.join(__dirname, "file-icons", "font-awesome", "svgs", "brand
         encoding: "utf8",
     });
 
-    let width = text.substr(text.indexOf('viewBox="0 0 ') + 13);
+    let width = text.slice(text.indexOf('viewBox="0 0 ') + 13);
     width = Number(width.slice(0, width.indexOf(" ")));
-    let height = text.substr(text.indexOf('viewBox="0 0 ') + 13 + width.toString().length + 1);
+    let height = text.slice(text.indexOf('viewBox="0 0 ') + 13 + width.toString().length + 1);
     height = Number(height.slice(0, height.indexOf('"')));
-    let svg = text.substr(text.indexOf(">") + 1);
+    let svg = text.slice(text.indexOf(">") + 1);
     svg = svg.replace("</svg>", "");
 
     if (width === null || height === null) console.log(icon);
@@ -43,11 +43,11 @@ fs.readdirSync(path.join(__dirname, "file-icons", "source", "svg")).forEach((ico
 
     const text = fs.readFileSync(path.join(__dirname, "file-icons", "source", "svg", icon), { encoding: "utf8" });
 
-    let width = text.substr(text.indexOf('width="') + 7);
+    let width = text.slice(text.indexOf('width="') + 7);
     width = Number(width.slice(0, width.indexOf("px")));
-    let height = text.substr(text.indexOf('height="') + 8);
+    let height = text.slice(text.indexOf('height="') + 8);
     height = Number(height.slice(0, height.indexOf("px")));
-    let svg = text.substr(text.indexOf(">") + 1);
+    let svg = text.slice(text.indexOf(">") + 1);
     svg = svg.replace("</svg>", "");
 
     if (width === null || height === null) console.log(icon);
@@ -65,11 +65,11 @@ fs.readdirSync(path.join(__dirname, "file-icons", "devopicons", "svg")).forEach(
 
     const text = fs.readFileSync(path.join(__dirname, "file-icons", "devopicons", "svg", icon), { encoding: "utf8" });
 
-    let width = text.substr(text.indexOf('width="') + 7);
+    let width = text.slice(text.indexOf('width="') + 7);
     width = Number(width.slice(0, width.indexOf("px")));
-    let height = text.substr(text.indexOf('height="') + 8);
+    let height = text.slice(text.indexOf('height="') + 8);
     height = Number(height.slice(0, height.indexOf("px")));
-    let svg = text.substr(text.indexOf(">") + 1);
+    let svg = text.slice(text.indexOf(">") + 1);
     svg = svg.replace("</svg>", "");
 
     if (width === null || height === null) console.log(icon);
@@ -87,11 +87,11 @@ fs.readdirSync(path.join(__dirname, "file-icons", "mfixx", "svg")).forEach((icon
 
     const text = fs.readFileSync(path.join(__dirname, "file-icons", "mfixx", "svg", icon), { encoding: "utf8" });
 
-    let width = text.substr(text.indexOf('width="') + 7);
+    let width = text.slice(text.indexOf('width="') + 7);
     width = Number(width.slice(0, width.indexOf("px")));
-    let height = text.substr(text.indexOf('height="') + 8);
+    let height = text.slice(text.indexOf('height="') + 8);
     height = Number(height.slice(0, height.indexOf("px")));
-    let svg = text.substr(text.indexOf(">") + 1);
+    let svg = text.slice(text.indexOf(">") + 1);
     svg = svg.replace("</svg>", "");
 
     if (width === null || height === null) console.log(icon);
@@ -115,7 +115,7 @@ fs.readdirSync(path.join(__dirname, "file-icons", "bytesize-icons", "dist", "ico
     const width = dimensions[1];
     const height = dimensions[2];
 
-    let svg = text.substr(text.indexOf(">") + 1);
+    let svg = text.slice(text.indexOf(">") + 1);
     svg = svg.replace("</svg>", "");
 
     if (width === null || height === null) console.log(icon);
@@ -193,7 +193,7 @@ const atomConfig = CSON.parse(
 );
 Object.keys(atomConfig.directoryIcons).forEach((key) => {
     const config = atomConfig.directoryIcons[key];
-    if (config.icon.startsWith("_")) config.icon = config.icon.substr(1);
+    if (config.icon.startsWith("_")) config.icon = config.icon.slice(1);
     if (Array.isArray(config.match)) {
         config.match.forEach((key) => {
             let match = key[0];
@@ -213,7 +213,7 @@ Object.keys(atomConfig.directoryIcons).forEach((key) => {
 });
 Object.keys(atomConfig.fileIcons).forEach((key) => {
     const config = atomConfig.fileIcons[key];
-    if (config.icon.startsWith("_")) config.icon = config.icon.substr(1);
+    if (config.icon.startsWith("_")) config.icon = config.icon.slice(1);
     if (Array.isArray(config.match)) {
         config.match.forEach((key) => {
             let match = key[0];

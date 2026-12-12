@@ -35,7 +35,7 @@
         "postbuild-windows": "rmdir /S /Q prebuild-src",
         "test:unit": "node --test \"tests/unit/*.test.mjs\"",
         "test": "npm run test:unit",
-        "audit:snyk": "rsync -a --info=progress2 src/ prebuild-src --exclude node_modules && node prebuild-minify.js && cd prebuild-src && npm install && snyk test && cd .. && rm -R prebuild-src",
+        "audit:snyk": "rsync -a --info=progress2 src/ prebuild-src --exclude node_modules && node prebuild-minify.js && cd prebuild-src && npm install && npx --yes snyk test; status=$?; cd ..; rm -R prebuild-src; exit $status",
         "checksum": "node tools/checksum-artifacts.js",
         "test:coverage": "node --experimental-test-coverage --test \"tests/unit/*.test.mjs\""
     },

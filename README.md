@@ -165,6 +165,14 @@ Note: Due to native modules, you can only build targets for the host OS you are 
 
 The script will minify the source code, recompile native dependencies and create distributable assets in the `dist` folder.
 
+`npm run audit:snyk` is optional and not part of CI (CI gates on
+`npm audit`): snyk is not a project dependency, the script fetches
+it via `npx --yes snyk` at run time. `osx-temperature-sensor` in
+`src/package.json` is an optional dependency for the same reason:
+it is systeminformation's macOS-only native module for
+`cpuTemperature()`; Linux/Windows installs skip building it, and
+without it macOS temperature readings are simply empty.
+
 #### Getting the bleeding edge
 
 Upstream nightly binaries are gone with the archived upstream repo. For this fork, the latest CI run on `master` publishes an unsigned Linux AppImage as a workflow artifact (see `.github/workflows/ci.yml`).
