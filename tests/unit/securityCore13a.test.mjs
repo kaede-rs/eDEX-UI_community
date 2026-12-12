@@ -345,3 +345,69 @@ test("confirmQueue: Allow does not rate-limit, dialog errors fail closed", async
     assert.equal(await queue.confirm("T", "d"), false); // error -> Cancel, shown again
     assert.equal(calls, 2);
 });
+
+const { displayOnlyEntries } = require("../../src/lib/fsCapabilities.js");
+const { registerAssets } = require("../../src/bridge/assets.js");
+
+test("displayOnlyEntries: exact keys, no size/mtime metadata", () => {
+    const [entry] = displayOnlyEntries([
+        {
+            name: "etc",
+            path: "/etc",
+            isDirectory: true,
+            isFile: false,
+            isSymbolicLink: false,
+            targetIsDirectory: false,
+            size: 4096,
+            mtimeMs: 123,
+        },
+    ]);
+    assert.deepEqual(Object.keys(entry).sort(), [
+        "isDirectory",
+        "isFile",
+        "isSymbolicLink",
+        "name",
+        "path",
+        "targetIsDirectory",
+    ]);
+});
+
+test("getIcons: returns only the requested subset, no whole-object channel", () => {
+    const handlers = new Map();
+    const allIcons = {
+        file: { width: 24, height: 24, svg: "<path/>" },
+        dir: { width: 24, height: 24, svg: "<path/>" },
+        python: { width: 24, height: 24, svg: "<path/>" },
+    };
+    registerAssets({
+        ipc: {},
+        handle: (ipc, channel, fn) => handlers.set(channel, fn),
+        mirrorReady: Promise.resolve(),
+        themesDir: "/nonexistent",
+        kblayoutsDir: "/nonexistent",
+        srcDir: "/nonexistent",
+        requireName: () => {},
+        readJsonFile: () => ({}),
+        reject: (message) => {
+            throw new Error(message);
+        },
+        loadFileIcons: () => allIcons,
+        matchIcon: () => undefined,
+    });
+    assert.equal(handlers.has("edex:assets:getFileIcons"), false);
+    const getIcons = handlers.get("edex:assets:getIcons");
+    assert.deepEqual(Object.keys(getIcons(null, ["file", "python", "nope"])).sort(), ["file", "python"]);
+    assert.throws(() => getIcons(null, "file"), /at most 2048/);
+    assert.throws(() => getIcons(null, [42]), /at most 128/);
+});
+
+test("filesystem fixed icon names all exist in file-icons.json", () => {
+    const source = fs.readFileSync(new URL("../../src/classes/filesystem.class.js", import.meta.url), "utf8");
+    const block = source.match(/FIXED_ICON_NAMES = \[([\s\S]*?)\];/)[1];
+    const names = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    const allIcons = JSON.parse(
+        fs.readFileSync(new URL("../../src/assets/icons/file-icons.json", import.meta.url), "utf8")
+    );
+    assert.ok(names.length >= 18);
+    for (const name of names) assert.ok(Object.hasOwn(allIcons, name), name);
+});

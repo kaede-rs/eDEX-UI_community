@@ -1,7 +1,29 @@
-// file-icons.json is 3.1MB: fetch it once per renderer and share
-// the promise across instances/renders instead of paying the IPC
-// structured clone per FilesystemDisplay (Phase 12a).
-let sharedFileIconsPromise = null;
+// file-icons.json is 3.1MB in main: the renderer never receives
+// the whole object. It fetches the fixed UI icons once (shared
+// promise across instances) and, per listing, only the icon
+// objects matchIcons named that it does not already hold.
+let sharedFixedIconsPromise = null;
+const FIXED_ICON_NAMES = [
+    "showDisks",
+    "up",
+    "symlink",
+    "disk",
+    "rom",
+    "usb",
+    "file",
+    "dir",
+    "other",
+    "zoom-in",
+    "zoom-out",
+    "backwards",
+    "forwards",
+    "play",
+    "pause",
+    "volume",
+    "mute",
+    "fullscreen",
+    "fullscreen-exit",
+];
 
 class FilesystemDisplay {
     constructor(opts) {
@@ -17,13 +39,15 @@ class FilesystemDisplay {
         this.icons = null;
         this._ensureIcons = async () => {
             if (!this.icons) {
-                if (!sharedFileIconsPromise) {
-                    sharedFileIconsPromise = window.edex.assets.getFileIcons().catch((err) => {
-                        sharedFileIconsPromise = null;
+                if (!sharedFixedIconsPromise) {
+                    sharedFixedIconsPromise = window.edex.assets.getIcons(FIXED_ICON_NAMES).catch((err) => {
+                        sharedFixedIconsPromise = null;
                         throw err;
                     });
                 }
-                this.icons = await sharedFileIconsPromise;
+                // Copy: per-listing icons merge into this.icons,
+                // and instances must not share that mutation.
+                this.icons = { ...(await sharedFixedIconsPromise) };
             }
         };
         this.edexIcons = {
@@ -439,6 +463,11 @@ class FilesystemDisplay {
             } else {
                 iconNames = await window.edex.assets.matchIcons(blockList.map((e) => e.name));
                 this._iconNamesCache = { key: namesKey, names: iconNames };
+            }
+            // Fetch only the matched icon objects not already held.
+            const missingIcons = [...new Set(iconNames.filter((n) => n && !this.icons[n]))];
+            if (missingIcons.length) {
+                Object.assign(this.icons, await window.edex.assets.getIcons(missingIcons));
             }
             if (token !== this._renderToken) return false;
             this._isDiskView = !!isDiskView;

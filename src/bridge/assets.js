@@ -68,7 +68,22 @@ function registerAssets(ctx) {
         }
         return fs.readFileSync(path.join(srcDir, relPath), "utf-8");
     });
-    handle(ipc, "edex:assets:getFileIcons", () => loadFileIcons());
+    // Icon subset by name: the full file-icons.json is 3.1MB /
+    // 1664 icons, and structured clone copies it on every IPC
+    // call. The renderer asks only for the fixed UI icons plus
+    // the names matchIcons returned for the current listing.
+    handle(ipc, "edex:assets:getIcons", (e, names) => {
+        if (!Array.isArray(names) || names.length > 2048) reject("names must be an array of at most 2048 entries");
+        const all = loadFileIcons();
+        const subset = {};
+        for (const name of names) {
+            if (typeof name !== "string" || name.length > 128) {
+                reject("icon names must be strings of at most 128 characters");
+            }
+            if (Object.hasOwn(all, name)) subset[name] = all[name];
+        }
+        return subset;
+    });
     // grid.json (1.8MB) parsed once in main and sent as an object via
     // structured clone; renderer no longer JSON.parses a 1.8MB string.
     let gridDataCache = null;
