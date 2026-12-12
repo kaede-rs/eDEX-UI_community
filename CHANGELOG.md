@@ -5,6 +5,15 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 9 — Terminal font size matched to upstream
+
+- Effective terminal font size is now the configured `termFontSize`
+  divided by `devicePixelRatio`. Upstream (Electron 12, XWayland)
+  rendered the configured 15 px at 15 physical px; native Wayland
+  fractional scaling enlarged it (device cell 11x27 at scale 1.25).
+  After the fix the physical cell is 8x22 at scale 1.25 and
+  unchanged at scale 1. Stored settings are not rewritten.
+
 ### Phase 8 — Compositor-sized fullscreen, home start directory
 
 - Fullscreen window no longer derives its size from reported display

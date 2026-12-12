@@ -231,3 +231,13 @@ from `~/workspace/edex-ui-ref/` (no git clone, `.git` excluded). Work copy:
 - [x] Home start dir + one-time migration (5e81dc2); migrateCwd 5 unit tests.
 - [x] Verification: lint 0/30, format:check, typecheck, test:unit 41 — real exit codes. Xvfb screenshots 16 (1920 fresh), 17 (scale 1.25 + migration, prompt ~), 18 (1366x768), all fit.
 - [ ] Real Hyprland fit/font check on the maintainer's machine (startup log lines are the evidence).
+
+## Phase 9 rulings (terminal font size)
+
+- Ruling: Configured termFontSize is physical px. Upstream Electron 12 ran via XWayland (DPR 1), so 15 CSS px was 15 physical px; Electron 45 native Wayland at fractional scale renders 15 CSS px larger physically (measured device cell 11x27 at scale 1.25 vs upstream ~9x21; the maintainer screenshot cursor 11x29). Effective xterm fontSize = configured / devicePixelRatio (src/lib/terminalFontSize.js, 4 unit tests), re-derived on every fit() for output-scale changes. Stored setting/theme values are never rewritten. After: scale 1.25 fontSize 12, device cell 8x22, 154x28; scale 1 unchanged 15, 8x21, 155x30.
+
+## Phase 9 tasks (complete)
+
+- [x] Terminal font size matched to upstream physical size (DPR compensation); screenshots 19 (scale 1.25), 20 (1080p).
+- [x] Verification: lint 0 errors, format:check, typecheck, test:unit 45 — real exit codes.
+- [ ] Real Hyprland physical size check on the maintainer's machine.
