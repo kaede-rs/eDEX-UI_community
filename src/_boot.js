@@ -29,7 +29,7 @@ process.on("uncaughtException", (e) => {
     uncaughtHandled = true;
     try {
         signale.fatal(e);
-        dialog.showErrorBox("eDEX-UI crashed", e.message || "Cannot retrieve error message.");
+        dialog.showErrorBox("eDEX-UI Community crashed", e.message || "Cannot retrieve error message.");
         if (typeof tty !== "undefined" && tty) {
             tty.close();
         }
@@ -45,7 +45,7 @@ process.on("uncaughtException", (e) => {
     }
 });
 
-signale.start(`Starting eDEX-UI v${app.getVersion()}`);
+signale.start(`Starting eDEX-UI Community v${app.getVersion()}`);
 signale.info(`With Node ${process.versions.node} and Electron ${process.versions.electron}`);
 signale.info(`Renderer is Chrome ${process.versions.chrome}`);
 
@@ -91,6 +91,7 @@ const { registerSettings, registerSettingsOverrides } = require("./bridge/settin
 const { mirrorAssetsAsync } = require("./lib/assetMirror.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
+const { migrateUserData } = require("./lib/migrateUserData.js");
 const { defaultSettings } = require("./lib/bootDefaults.js");
 const { writeFileAtomicSync, writeFileAtomic } = require("./lib/atomicWrite.js");
 const { findFreePort, attemptPorts } = require("./lib/portProbe.js");
@@ -452,6 +453,16 @@ app.commandLine.appendSwitch("ignore-gpu-blocklist");
 app.commandLine.appendSwitch("enable-gpu-rasterization");
 app.commandLine.appendSwitch("enable-video-decode");
 
+// Fork rename: productName changed, so userData moved. Carry
+// settings/shortcuts/themes/keyboards/fonts over from the old
+// eDEX-UI userData once, before default files are created below
+// (their existence is the "already migrated / fresh install"
+// signal). Never overwrites, never follows symlinks, and failure
+// only logs (lib/migrateUserData.js).
+migrateUserData(app.getPath("userData"), path.join(app.getPath("appData"), "eDEX-UI"), (message) =>
+    signale.info(message)
+);
+
 // Fix userData folder not setup on Windows
 try {
     fs.mkdirSync(app.getPath("userData"));
@@ -560,7 +571,7 @@ function createWindow(settings) {
     );
     const geometry = planWindowGeometry(settings, display);
     win = new BrowserWindow({
-        title: "eDEX-UI",
+        title: "eDEX-UI Community",
         ...(geometry.bounds || {}),
         show: false,
         resizable: true,
@@ -795,7 +806,7 @@ async function initApp() {
         throw new Error(
             `No free terminal port in ${candidatePorts[0]}-${candidatePorts[candidatePorts.length - 1]} ` +
                 `(${bound.error ? bound.error.message : "all busy"}); ` +
-                'free one or change "port" in settings.json, then restart eDEX-UI.'
+                'free one or change "port" in settings.json, then restart eDEX-UI Community.'
         );
     }
     tty = bound.value;
@@ -849,7 +860,7 @@ app.whenReady()
     .catch((err) => {
         signale.fatal(err);
         dialog.showErrorBox(
-            "eDEX-UI failed to start",
+            "eDEX-UI Community failed to start",
             (err instanceof Error ? err.message : String(err)) || String(err)
         );
         app.exit(1);

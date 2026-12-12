@@ -1,31 +1,22 @@
-// Update namespace of the window.edex bridge. Disabled until the
-// fork owner sets UPDATE_REPOSITORY below (see
-// docs/FORK-PUBLICATION-CHECKLIST.md).
+// Update namespace of the window.edex bridge. Checks the fork's
+// own GitHub releases (never upstream: that would offer upstream
+// binaries as "updates" to this fork).
 const https = require("https");
 const { compareUpdateStatus } = require("../lib/updateStatus.js");
 
 function registerUpdate(ctx) {
     const { ipc, handle, app, signale } = ctx;
-    // update: the fork has no release repository yet. Checking upstream
-    // GitSquared/edex-ui would offer upstream binaries as "updates" to
-    // this fork, so the check is disabled until the fork owner sets
-    // UPDATE_REPOSITORY (see docs/FORK-PUBLICATION-CHECKLIST.md).
-    // When set, the
-    // fetch is pinned to api.github.com/repos/<repo>, with status,
-    // timeout and size validation, and the release URL must stay on
-    // github.com/<repo>.
-    const UPDATE_REPOSITORY = null; // TODO(fork owner): "owner/repo"
+    // The fetch is pinned to api.github.com/repos/<repo>, with
+    // status, timeout and size validation, and the release URL
+    // must stay on github.com/<repo>.
+    const UPDATE_REPOSITORY = "kaede-rs/eDEX-UI_community";
     handle(ipc, "edex:update:checkForUpdate", async () => {
-        if (!UPDATE_REPOSITORY) {
-            signale.info("UpdateChecker: no fork release repository configured; update check disabled.");
-            return { status: "failed", error: "update check disabled: no fork repository configured" };
-        }
         const current = app.getVersion();
         const options = {
             protocol: "https:",
             host: "api.github.com",
             path: `/repos/${UPDATE_REPOSITORY}/releases/latest`,
-            headers: { "User-Agent": "eDEX-UI UpdateChecker", Accept: "application/vnd.github+json" },
+            headers: { "User-Agent": "eDEX-UI-Community UpdateChecker", Accept: "application/vnd.github+json" },
             timeout: 5000,
         };
         return new Promise((resolve) => {

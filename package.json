@@ -1,9 +1,9 @@
 {
     "name": "edex-ui",
-    "productName": "eDEX-UI",
-    "desktopName": "com.edex.ui.desktop",
-    "version": "2.2.8",
-    "description": "A science fiction desktop running everywhere. Awesome.",
+    "productName": "eDEX-UI Community",
+    "desktopName": "io.github.kaede-rs.edex-ui-community.desktop",
+    "version": "3.0.0",
+    "description": "eDEX-UI Community: unofficial fork of eDEX-UI, a science fiction terminal and system monitor.",
     "keywords": [
         "desktop",
         "sci-fi",
@@ -39,27 +39,33 @@
     },
     "repository": {
         "type": "git",
-        "url": "git+https://example.invalid/TODO-edex-ui-fork.git"
+        "url": "git+https://github.com/kaede-rs/eDEX-UI_community.git"
     },
     "author": "Gabriel 'Squared' SAILLARD <gabriel@saillard.dev> (https://gaby.dev)",
+    "contributors": [
+        {
+            "name": "kaede-rs (fork maintainer)",
+            "url": "https://github.com/kaede-rs"
+        }
+    ],
     "license": "GPL-3.0",
     "bugs": {
-        "url": "https://example.invalid/TODO-edex-ui-fork/issues"
+        "url": "https://github.com/kaede-rs/eDEX-UI_community/issues"
     },
-    "homepage": "https://example.invalid/TODO-edex-ui-fork#readme",
+    "homepage": "https://github.com/kaede-rs/eDEX-UI_community#readme",
     "build": {
-        "appId": "com.edex.ui",
-        "productName": "eDEX-UI",
+        "appId": "io.github.kaede-rs.edex-ui-community",
+        "productName": "eDEX-UI Community",
         "asar": true,
         "compression": "maximum",
-        "copyright": "Copyright \u00a9 2017-2021 Gabriel 'Squared' SAILLARD <gabriel@saillard.dev> (https://gaby.dev)",
+        "copyright": "Copyright \u00a9 2017-2021 Gabriel 'Squared' SAILLARD <gabriel@saillard.dev> (https://gaby.dev); fork modifications Copyright \u00a9 2026 kaede-rs",
         "directories": {
             "output": "dist",
             "app": "prebuild-src"
         },
         "forceCodeSigning": false,
         "npmRebuild": true,
-        "artifactName": "eDEX-UI-${os}-${arch}.${ext}",
+        "artifactName": "eDEX-UI-Community-${os}-${arch}.${ext}",
         "linux": {
             "target": [
                 "AppImage"
@@ -69,7 +75,7 @@
             "syncDesktopName": true
         },
         "appImage": {
-            "artifactName": "eDEX-UI-Linux-${arch}.AppImage"
+            "artifactName": "eDEX-UI-Community-Linux-${arch}.AppImage"
         },
         "mac": {
             "target": [
@@ -84,7 +90,7 @@
             "icon": "media/icon.icns"
         },
         "dmg": {
-            "artifactName": "eDEX-UI-macOS-${arch}.dmg"
+            "artifactName": "eDEX-UI-Community-macOS-${arch}.dmg"
         },
         "win": {
             "target": [
@@ -98,7 +104,7 @@
             "icon": "media/icon.ico"
         },
         "nsis": {
-            "artifactName": "eDEX-UI-Windows-${arch}.exe",
+            "artifactName": "eDEX-UI-Community-Windows-${arch}.exe",
             "oneClick": false,
             "allowToChangeInstallationDirectory": true,
             "deleteAppDataOnUninstall": true

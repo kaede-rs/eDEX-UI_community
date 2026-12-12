@@ -1,9 +1,9 @@
 {
     "name": "edex-ui",
-    "productName": "eDEX-UI",
-    "desktopName": "com.edex.ui.desktop",
-    "version": "2.2.8",
-    "description": "eDEX-UI sci-fi interface",
+    "productName": "eDEX-UI Community",
+    "desktopName": "io.github.kaede-rs.edex-ui-community.desktop",
+    "version": "3.0.0",
+    "description": "eDEX-UI Community sci-fi interface (unofficial fork of eDEX-UI)",
     "keywords": [
         "desktop",
         "sci-fi",
@@ -15,14 +15,20 @@
     "main": "_boot.js",
     "repository": {
         "type": "git",
-        "url": "git+https://example.invalid/TODO-edex-ui-fork.git"
+        "url": "git+https://github.com/kaede-rs/eDEX-UI_community.git"
     },
     "author": "Gabriel 'Squared' SAILLARD <gabriel@saillard.dev> (https://gaby.dev)",
+    "contributors": [
+        {
+            "name": "kaede-rs (fork maintainer)",
+            "url": "https://github.com/kaede-rs"
+        }
+    ],
     "license": "GPL-3.0",
     "bugs": {
-        "url": "https://example.invalid/TODO-edex-ui-fork/issues"
+        "url": "https://github.com/kaede-rs/eDEX-UI_community/issues"
     },
-    "homepage": "https://example.invalid/TODO-edex-ui-fork#readme",
+    "homepage": "https://github.com/kaede-rs/eDEX-UI_community#readme",
     "dependencies": {
         "@xterm/addon-attach": "^0.12.0",
         "@xterm/addon-fit": "^0.11.0",
