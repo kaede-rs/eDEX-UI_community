@@ -5,6 +5,12 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+- CI now triggers on `main` (the workflows still named upstream's
+  `master`, so they never ran), and the dependency-audit gate is
+  green: `tar` is pinned to `^8.0.2` via `overrides` because
+  `app-builder-lib` and `node-gyp` still depend on `tar ^7`, and
+  every `tar <8` carries high-severity advisories (Dec 2026).
+
 ## [3.0.0] — first fork release (unreleased)
 
 First release of eDEX-UI Community, the unofficial fork of
