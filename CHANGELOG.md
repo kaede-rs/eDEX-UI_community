@@ -5,6 +5,30 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 13b — Performance + quality (fourth grading)
+
+- One sysinfo worker steady-state (~120MB RSS, was two/~240MB):
+  surplus workers retire after 10s idle and the second forks only
+  under sustained load. Polling lengthened (networkInterfaces
+  10s, networkConnections 5s, ping 4s) with structural diffing;
+  steady state 29-31 executions/10s, invokes boot-only.
+- Intro skippable by key/click to the identical final UI
+  (visible+focused +11.2s intro, +1.9-2.6s skip, +5.5-5.9s
+  nointro, Xvfb); terminal reveals earlier; panel CSS and xterm
+  load lazily; asset mirror skips hashing unchanged files;
+  filesystem rows diff by field tuple (500-file dir readFS
+  219ms); charts 15fps, globe occlusion-stops.
+- Packaged ASAR 21.4 -> 17.7MB, AppImage 105.5 -> 104.9MB
+  (package src/.ts/duplicate builds pruned; node-pty src and
+  node-addon-api excluded via files negations because the
+  packaged rebuild needs them). Packaged launch, terminal, PDF
+  and globe verified.
+- `_renderer.js` split (bootLog/siProxy, initUI phases); checkJs
+  4,502 -> 9,701 of 12,803 own-code lines; innerHTML lint gate;
+  bridge ctx typedef; MediaPlayer/Modal prototype conversions;
+  phase reports moved to docs/history/. Tests stay 142.
+  Details: docs/PHASE-13b.md.
+
 ### Phase 13a — Security + correctness + publication (fourth grading)
 
 - openPath allowlist (executable/script-bearing types incl. .app

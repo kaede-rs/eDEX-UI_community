@@ -16,7 +16,8 @@ and move detail to history when it grows.
   (average 79.0) → Phases 12a/12b → re-graded 82/80/82/89
   (average 83.25) + GitHub publication check ("not as-is;
   publishable after listed fixes", no secrets) → Phase 13a
-  (security/correctness/publication-mechanical) done.
+  (security/correctness/publication-mechanical) done → Phase 13b
+  (performance/quality) done.
 - Security invariants: terminal WS loopback + per-launch token in
   Sec-WebSocket-Protocol; FS access is capability-based with
   sensitive-dir denial; IPC sender/payload guard on every handler;
@@ -29,9 +30,11 @@ and move detail to history when it grows.
   is the only verified packaging target; builds are unsigned with
   SHA256SUMS.
 - Deferred by decision: ESM/TypeScript conversion (window globals
-  migration, remaining constructor-closure classes, initUI split),
+  migration, filesystem/keyboard constructor-closure classes),
   ligatures via dynamic import (works), asset
-  mirror same-size-corrupt theme (indistinguishable from user edit).
+  mirror same-size-corrupt theme (indistinguishable from user edit),
+  Linux /proc direct reads for currentLoad/mem (parity risk, see
+  docs/PHASE-13b.md).
 
 ## Phase 11b rulings (performance + quality from re-grading)
 
@@ -218,3 +221,25 @@ and move detail to history when it grows.
   grants unverified. SPDX stays GPL-3.0 (only/or-later indeterminate).
 - launch-smoke rebuilds node-pty, passes locally under Xvfb, stays
   non-gating until 5 green + 1 red GitHub runs.
+
+## Phase 13b rulings (performance + quality, fourth grading)
+
+- One si worker steady-state (~120MB RSS): surplus workers retire
+  after 10s idle, second forks only under sustained load. Polling
+  29-31 executions/10s steady, invokes boot-only; networkInterfaces
+  10s, networkConnections 5s, ping 4s; diff is structural, not
+  JSON.stringify. /proc direct reads deferred (parity risk).
+- Intro is skippable by key/click to the identical final UI;
+  terminal reveals before the greeting/panel tail. Visible+focused
+  intro +11.2s, skip +1.9-2.6s, nointro +5.5-5.9s (Xvfb).
+- ASAR 21.4 -> 17.7MB, AppImage 105.5 -> 104.9MB. node-pty/src +
+  node-addon-api are excluded via build.files negations, not
+  pruned: electron-builder npmRebuild needs them in prebuild-src.
+- Panel CSS + xterm load lazily; stylesheet load events are
+  unreliable for file://, so loadCssOnce never gates boot on them.
+  No FCP delta claimed (Xvfb variance); window created +640-874ms.
+- checkJs 9,701/12,803 own-code lines; only _renderer/filesystem/
+  keyboard unchecked. innerHTML assignments lint-warn (57 legacy
+  sites disabled with reasons). MediaPlayer/Modal are prototype
+  classes; conninfo/netstat already were. Bridge ctx has a JSDoc
+  typedef. Phase reports live in docs/history/ (latest in docs/).
