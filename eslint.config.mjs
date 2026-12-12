@@ -22,7 +22,7 @@ export default [
         // Main-process and build scripts: plain Node (CommonJS).
         files: ["*.js", "*.cjs", "tools/*.js", "build/*.js"],
         languageOptions: {
-            ecmaVersion: 2022,
+            ecmaVersion: "latest",
             sourceType: "commonjs",
             globals: globals.node,
         },
@@ -31,7 +31,7 @@ export default [
         // Flat-config files are ESM by extension.
         files: ["*.mjs"],
         languageOptions: {
-            ecmaVersion: 2022,
+            ecmaVersion: "latest",
             sourceType: "module",
             globals: globals.node,
         },
@@ -46,7 +46,7 @@ export default [
         // _renderer.js publishes helpers/settings on window.
         files: ["src/**/*.js"],
         languageOptions: {
-            ecmaVersion: 2022,
+            ecmaVersion: "latest",
             sourceType: "commonjs",
             globals: {
                 ...globals.browser,
@@ -69,6 +69,9 @@ export default [
                 MediaPlayer: "readonly",
                 AudioManager: "readonly",
                 _delay: "readonly",
+                pollWhileVisible: "readonly",
+                stopChartsWhenHidden: "readonly",
+                loadScriptOnce: "readonly",
                 _escapeHtml: "readonly",
                 _loadTheme: "readonly",
                 settings: "readonly",
@@ -96,7 +99,7 @@ export default [
             "src/classes/terminal.class.js",
         ],
         languageOptions: {
-            ecmaVersion: 2022,
+            ecmaVersion: "latest",
             sourceType: "commonjs",
             globals: {
                 ...globals.node,

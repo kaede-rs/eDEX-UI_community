@@ -88,7 +88,7 @@ class FilesystemDisplay {
             }
         });
 
-        this._timer = setInterval(() => {
+        this._timer = pollWhileVisible(() => {
             if (document.hidden) return;
             if (this._runNextTick === true) {
                 this._runNextTick = false;

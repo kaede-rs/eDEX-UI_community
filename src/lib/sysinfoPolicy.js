@@ -13,6 +13,11 @@ const NO_ARG_METHODS = new Set([
     "networkConnections",
     "networkInterfaces",
     "processes",
+    // Internal trimmed views of processes() (main-side transform,
+    // never dispatched to systeminformation under these names):
+    // toplist needs only the top rows, cpuinfo only the count.
+    "processesTop",
+    "processesCount",
     "system",
 ]);
 

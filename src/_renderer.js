@@ -294,6 +294,8 @@ function waitForFonts() {
 // A proxy function used to add multithreading to systeminformation calls - see backend process manager @ _multithread.js
 const SI_FALLBACKS = {
     processes: () => ({ list: [], all: 0, running: 0, blocked: 0, sleeping: 0, unknown: 0 }),
+    processesTop: () => ({ list: [], all: 0 }),
+    processesCount: () => ({ all: 0 }),
     mem: () => ({ total: 0, free: 0, used: 0, active: 0, available: 0, swapused: 0, swaptotal: 0 }),
     networkInterfaces: () => [{ iface: "", operstate: "down", internal: true, ip4: "", mac: "" }],
     blockDevices: () => [],
@@ -307,7 +309,11 @@ const SI_FALLBACKS = {
     system: () => ({ manufacturer: "", model: "", version: "" }),
     chassis: () => ({ type: "", manufacturer: "", model: "" }),
 };
+// Renderer-side dedupe: duplicate panel polls within the TTL share
+// one IPC invoke (main caches too, but the invoke itself costs).
+const SI_PROXY_TTL_MS = { processes: 1500, processesTop: 1500, processesCount: 4000, battery: 8000, cpu: 3600000 };
 function initSystemInformationProxy() {
+    const proxyCache = new Map();
     window.si = new Proxy(
         {},
         {
@@ -324,7 +330,18 @@ function initSystemInformationProxy() {
                     // it runs with the result after the invoke resolves.
                     const callback = typeof args[args.length - 1] === "function" ? args[args.length - 1] : null;
                     const callArgs = callback ? args.slice(0, -1) : args;
-                    return window.edex.sysinfo
+                    const ttl = SI_PROXY_TTL_MS[prop];
+                    const cacheKey = ttl ? `${String(prop)}:${JSON.stringify(callArgs)}` : null;
+                    if (cacheKey) {
+                        const hit = proxyCache.get(cacheKey);
+                        if (hit && hit.expires > Date.now()) {
+                            return hit.promise.then((res) => {
+                                if (callback) callback(res);
+                                return res;
+                            });
+                        }
+                    }
+                    const promise = window.edex.sysinfo
                         .call(prop, ...callArgs)
                         .then((res) => {
                             if (callback) callback(res);
@@ -340,6 +357,8 @@ function initSystemInformationProxy() {
                             const fallback = SI_FALLBACKS[prop];
                             return typeof fallback === "function" ? fallback() : {};
                         });
+                    if (cacheKey) proxyCache.set(cacheKey, { expires: Date.now() + ttl, promise });
+                    return promise;
                 };
             },
         }
@@ -481,9 +500,55 @@ async function getDisplayName() {
     return user;
 }
 
+// Build the tab strip + main terminal client. Called at the very
+// start of initUI so connection overlaps the intro animation.
+function createMainTerminal() {
+    const shellContainer = document.getElementById("main_shell");
+    shellContainer.insertAdjacentHTML(
+        "beforeend",
+        `
+        <ul id="main_shell_tabs">
+            <li id="shell_tab0" data-shell-tab="0" class="active"><p>MAIN SHELL</p></li>
+            <li id="shell_tab1" data-shell-tab="1"><p>EMPTY</p></li>
+            <li id="shell_tab2" data-shell-tab="2"><p>EMPTY</p></li>
+            <li id="shell_tab3" data-shell-tab="3"><p>EMPTY</p></li>
+            <li id="shell_tab4" data-shell-tab="4"><p>EMPTY</p></li>
+        </ul>
+        <div id="main_shell_innercontainer">
+            <pre id="terminal0" class="active"></pre>
+            <pre id="terminal1"></pre>
+            <pre id="terminal2"></pre>
+            <pre id="terminal3"></pre>
+            <pre id="terminal4"></pre>
+        </div>`
+    );
+    document.getElementById("main_shell_tabs").addEventListener("click", (e) => {
+        const tab = e.target.closest("[data-shell-tab]");
+        if (tab) window.focusShellTab(Number(tab.dataset.shellTab));
+    });
+    window.term = {
+        0: new Terminal({
+            role: "client",
+            parentId: "terminal0",
+            port: window.settings.port || 3000,
+        }),
+    };
+    window.currentTerm = 0;
+    window.term[0].onprocesschange = (p) => {
+        const label = document.createElement("p");
+        label.textContent = `MAIN - ${p}`;
+        document.getElementById("shell_tab0").replaceChildren(label);
+    };
+    window.term[0].term.writeln(
+        "\x1b[1m" + `Welcome to eDEX-UI v${edexAppInfo.version} - Electron v${edexAppInfo.electronVersion}` + "\x1b[0m"
+    );
+}
+
 // Create the UI's html structure and initialize the terminal client and the keyboard
 async function initUI() {
-    document.body.innerHTML += `<section class="mod_column" id="mod_column_left">
+    document.body.insertAdjacentHTML(
+        "beforeend",
+        `<section class="mod_column" id="mod_column_left">
         <h3 class="title"><p>PANEL</p><p>SYSTEM</p></h3>
     </section>
     <section id="main_shell" style="height:0%;width:0%;opacity:0;margin-bottom:30vh;" data-augmented-ui="bl-clip tr-clip border">
@@ -492,7 +557,15 @@ async function initUI() {
     </section>
     <section class="mod_column" id="mod_column_right">
         <h3 class="title"><p>PANEL</p><p>NETWORK</p></h3>
-    </section>`;
+    </section>`
+    );
+
+    // Create + connect the terminal NOW, in parallel with the
+    // intro animation delays below: the shell is invisible
+    // (height/opacity 0) until the animation reveals it, so
+    // appearance is unchanged but the socket/shell are ready
+    // seconds earlier instead of after ~3.2s of serial delays.
+    createMainTerminal();
 
     await _delay(10);
 
@@ -507,11 +580,14 @@ async function initUI() {
     await _delay(700);
 
     document.getElementById("main_shell").setAttribute("style", "opacity: 0;");
-    document.body.innerHTML += `
+    document.body.insertAdjacentHTML(
+        "beforeend",
+        `
     <section id="filesystem" style="width: 0px;" class="${window.settings.hideDotfiles ? "hideDotfiles" : ""} ${window.settings.fsListView ? "list-view" : ""}">
     </section>
     <section id="keyboard" style="opacity:0;">
-    </section>`;
+    </section>`
+    );
     try {
         window.keyboard = await Keyboard.create({
             layout: settings.keyboard,
@@ -603,47 +679,14 @@ async function initUI() {
 
     await _delay(100);
 
-    // Initialize the terminal
-    const shellContainer = document.getElementById("main_shell");
-    shellContainer.innerHTML += `
-        <ul id="main_shell_tabs">
-            <li id="shell_tab0" data-shell-tab="0" class="active"><p>MAIN SHELL</p></li>
-            <li id="shell_tab1" data-shell-tab="1"><p>EMPTY</p></li>
-            <li id="shell_tab2" data-shell-tab="2"><p>EMPTY</p></li>
-            <li id="shell_tab3" data-shell-tab="3"><p>EMPTY</p></li>
-            <li id="shell_tab4" data-shell-tab="4"><p>EMPTY</p></li>
-        </ul>
-        <div id="main_shell_innercontainer">
-            <pre id="terminal0" class="active"></pre>
-            <pre id="terminal1"></pre>
-            <pre id="terminal2"></pre>
-            <pre id="terminal3"></pre>
-            <pre id="terminal4"></pre>
-        </div>`;
-    document.getElementById("main_shell_tabs").addEventListener("click", (e) => {
-        const tab = e.target.closest("[data-shell-tab]");
-        if (tab) window.focusShellTab(Number(tab.dataset.shellTab));
-    });
-    window.term = {
-        0: new Terminal({
-            role: "client",
-            parentId: "terminal0",
-            port: window.settings.port || 3000,
-        }),
-    };
-    window.currentTerm = 0;
-    window.term[0].onprocesschange = (p) => {
-        const label = document.createElement("p");
-        label.textContent = `MAIN - ${p}`;
-        document.getElementById("shell_tab0").replaceChildren(label);
-    };
-    // Prevent losing hardware keyboard focus on the terminal when using touch keyboard
+    // Terminal was created at initUI start; now that the shell is
+    // at final size, fit it and take focus (same end state as
+    // creating it here, without the serial wait).
+    window.term[0].fit();
+    window.term[0].term.focus();
     window.onmouseup = () => {
-        if (window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
+        if (window.keyboard && window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
     };
-    window.term[0].term.writeln(
-        "\x1b[1m" + `Welcome to eDEX-UI v${edexAppInfo.version} - Electron v${edexAppInfo.electronVersion}` + "\x1b[0m"
-    );
 
     await _delay(100);
 
@@ -655,10 +698,10 @@ async function initUI() {
 
     document.getElementById("filesystem").setAttribute("style", "opacity: 1;");
 
-    // Resend terminal CWD to fsDisp if we're hot reloading
-    if ((window.performance.getEntriesByType("navigation")[0] || {}).type === "reload") {
-        window.term[window.currentTerm].resendCWD();
-    }
+    // Sync fsDisp with the terminal cwd (early terminal creation
+    // may have reported it before fsDisp existed; also covers
+    // hot reload).
+    window.term[window.currentTerm].resendCWD();
 
     await _delay(200);
 

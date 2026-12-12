@@ -38,11 +38,11 @@ class Sysinfo {
 
         this.updateDate();
         this.updateUptime();
-        this.uptimeUpdater = setInterval(() => {
+        this.uptimeUpdater = pollWhileVisible(() => {
             this.updateUptime();
         }, 60000);
         this.updateBattery();
-        this.batteryUpdater = setInterval(() => {
+        this.batteryUpdater = pollWhileVisible(() => {
             this.updateBattery();
         }, 3000);
     }
@@ -122,7 +122,6 @@ class Sysinfo {
             uptime.minutes;
     }
     updateBattery() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         window.si.battery().then((bat) => {
             const indicator = document.querySelector("#mod_sysinfo > div:last-child > h2");
             if (bat.hasBattery) {

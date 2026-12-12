@@ -51,7 +51,9 @@
         <!-- pdf.js 6 is ESM-only (Phase 6): no classic <script> tag.
              docReader.class.js lazy-imports
              pdfjs-dist/legacy/build/pdf.mjs when a PDF is opened. -->
-        <!-- UMD browser builds (Phase 5a): xterm + addons, smoothie, howler
+        <!-- UMD browser builds: xterm + attach/fit addons only.
+             howler, smoothie and the webgl addon load lazily at
+             first use via loadScriptOnce (lib/pollWhileVisible.js)
              and the vendored globe set window globals the classes use now
              that the renderer can no longer require() them. xterm 6 ships
              as @xterm/* (the xterm / xterm-addon-* packages are deprecated).
@@ -60,14 +62,12 @@
         <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
         <script src="node_modules/@xterm/addon-attach/lib/addon-attach.js"></script>
         <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
-        <script src="node_modules/@xterm/addon-webgl/lib/addon-webgl.js"></script>
-        <script src="node_modules/smoothie/smoothie.js"></script>
-        <script src="node_modules/howler/dist/howler.js"></script>
         <!-- Load shared libs (classic scripts: window.generateId, etc.) -->
         <script src="lib/generateId.js"></script>
         <script src="lib/formatBytes.js"></script>
         <script src="lib/terminalFontSize.js"></script>
         <script src="lib/shellQuote.js"></script>
+        <script src="lib/pollWhileVisible.js"></script>
         <!-- Load main modules classes -->
         <script src="classes/modal.class.js"></script>
         <script src="classes/terminal.class.js"></script>

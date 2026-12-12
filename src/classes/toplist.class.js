@@ -15,17 +15,16 @@ class Toplist {
         this.currentlyUpdating = false;
 
         this.updateList();
-        this.listUpdater = setInterval(() => {
+        this.listUpdater = pollWhileVisible(() => {
             this.updateList();
         }, 2000);
     }
     updateList() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.currentlyUpdating) return;
 
         this.currentlyUpdating = true;
-        window.si
-            .processes()
+        const method = window.settings.excludeThreadsFromToplist === true ? "processes" : "processesTop";
+        window.si[method]()
             .then((data) => {
                 if (window.settings.excludeThreadsFromToplist === true) {
                     data.list = data.list
@@ -49,16 +48,21 @@ class Toplist {
                     })
                     .splice(0, 5);
 
-                document.querySelectorAll("#mod_toplist_table > tr").forEach((el) => {
-                    el.remove();
-                });
-                list.forEach((proc) => {
+                // Row reuse: keep 5 <tr> alive, update cell text
+                // only (was full innerHTML rebuild every 2s).
+                const table = document.getElementById("mod_toplist_table");
+                while (table.rows.length < list.length) {
                     const el = document.createElement("tr");
-                    el.innerHTML = `<td>${proc.pid}</td>
-                                <td><strong>${window._escapeHtml(proc.name)}</strong></td>
-                                <td>${Math.round(proc.cpu * 10) / 10}%</td>
-                                <td>${Math.round(proc.mem * 10) / 10}%</td>`;
-                    document.getElementById("mod_toplist_table").append(el);
+                    el.innerHTML = "<td></td><td><strong></strong></td><td></td><td></td>";
+                    table.append(el);
+                }
+                while (table.rows.length > list.length) table.lastElementChild.remove();
+                list.forEach((proc, i) => {
+                    const cells = table.rows[i].cells;
+                    cells[0].textContent = proc.pid;
+                    cells[1].firstElementChild.textContent = proc.name;
+                    cells[2].textContent = `${Math.round(proc.cpu * 10) / 10}%`;
+                    cells[3].textContent = `${Math.round(proc.mem * 10) / 10}%`;
                 });
                 this.currentlyUpdating = false;
             })
@@ -250,7 +254,7 @@ class Toplist {
         updateProcessList();
         window.keyboard.attach();
         window.term[window.currentTerm].term.focus();
-        const updateInterval = setInterval(updateProcessList, 1000);
+        const updateInterval = pollWhileVisible(updateProcessList, 1000);
     }
 }
 

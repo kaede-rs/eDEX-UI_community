@@ -23,7 +23,11 @@ class Conninfo {
         // pretty-bytes, default options only; parity pinned vs 7.2.0).
         this._pb = window.formatBytes;
 
-        // Init Smoothie (loaded as a <script> in ui.html)
+        this.series = [];
+        this.charts = [];
+        loadScriptOnce("node_modules/smoothie/smoothie.js").then(() => this._initCharts());
+    }
+    _initCharts() {
         const TimeSeries = window.TimeSeries;
         const SmoothieChart = window.SmoothieChart;
 
@@ -67,18 +71,16 @@ class Conninfo {
 
         this.charts[0].streamTo(document.getElementById("mod_conninfo_canvas_top"), 1000);
         this.charts[1].streamTo(document.getElementById("mod_conninfo_canvas_bottom"), 1000);
-        document.addEventListener("visibilitychange", () => {
-            this.charts.forEach((chart) => (document.hidden ? chart.stop() : chart.start()));
-        });
+        stopChartsWhenHidden(this.charts);
 
         // Init updater
         this.updateInfo();
-        this.infoUpdater = setInterval(() => {
+        this.infoUpdater = pollWhileVisible(() => {
             this.updateInfo();
         }, 1000);
     }
     updateInfo() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
+        if (!this.series.length) return;
         const time = new Date().getTime();
 
         if (window.mods.netstat.offline || window.mods.netstat.iface === null) {

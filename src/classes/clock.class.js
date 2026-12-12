@@ -14,12 +14,11 @@ class Clock {
         this.lastTime = new Date();
 
         this.updateClock();
-        this.updater = setInterval(() => {
+        this.updater = pollWhileVisible(() => {
             this.updateClock();
         }, 1000);
     }
     updateClock() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         const time = new Date();
         let array = [time.getHours(), time.getMinutes(), time.getSeconds()];
 

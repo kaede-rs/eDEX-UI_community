@@ -9,7 +9,6 @@ class Terminal {
             this.xTerm = window.Terminal;
             const { AttachAddon } = window.AttachAddon;
             const { FitAddon } = window.FitAddon;
-            const { WebglAddon } = window.WebglAddon;
 
             this.port = opts.port || 3000;
             this.cwd = "";
@@ -95,7 +94,8 @@ class Terminal {
                     // Ligatures unavailable; terminal works without.
                 }
                 try {
-                    const webglAddon = new WebglAddon();
+                    await loadScriptOnce("node_modules/@xterm/addon-webgl/lib/addon-webgl.js");
+                    const webglAddon = new window.WebglAddon.WebglAddon();
                     webglAddon.onContextLoss(() => webglAddon.dispose());
                     this.term.loadAddon(webglAddon);
                 } catch (e) {
@@ -103,7 +103,9 @@ class Terminal {
                 }
             })();
             this.term.attachCustomKeyEventHandler((e) => {
-                window.keyboard.keydownHandler(e);
+                // Terminal may connect before the on-screen keyboard
+                // exists (early creation); hardware keys still work.
+                if (window.keyboard) window.keyboard.keydownHandler(e);
                 return true;
             });
             // Prevent soft-keyboard on touch devices #733
@@ -169,7 +171,7 @@ class Terminal {
             this._onSocketMessage = (e) => {
                 const d = Date.now();
 
-                if (d - this.lastSoundFX > 30) {
+                if (d - this.lastSoundFX > 100) {
                     if (window.passwordMode === "false") window.audioManager.stdout.play();
                     this.lastSoundFX = d;
                 }
@@ -179,7 +181,10 @@ class Terminal {
 
                 // See #397
                 if (!window.settings.experimentalGlobeFeatures) return;
-                let ips = e.data.match(
+                // Scan only complete recent lines, bounded: a huge
+                // output burst must not regex the whole chunk.
+                const text = typeof e.data === "string" ? e.data.slice(-4096) : "";
+                let ips = text.match(
                     /((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)/g
                 );
                 if (ips !== null && ips.length >= 1) {

@@ -1,66 +1,55 @@
 class AudioManager {
     constructor() {
-        // howler is loaded as a <script> in ui.html; audio files are
-        // referenced relative to ui.html (src/assets/audio).
-        const { Howl, Howler } = window;
-
-        if (window.settings.audio === true) {
-            if (window.settings.disableFeedbackAudio === false) {
-                this.stdout = new Howl({
-                    src: ["assets/audio/stdout.wav"],
-                    volume: 0.4,
-                });
-                this.stdin = new Howl({
-                    src: ["assets/audio/stdin.wav"],
-                    preload: false,
-                    volume: 0.4,
-                });
-                this.folder = new Howl({
-                    src: ["assets/audio/folder.wav"],
-                    preload: false,
-                });
-                this.granted = new Howl({
-                    src: ["assets/audio/granted.wav"],
-                });
-            }
-            this.keyboard = new Howl({
-                src: ["assets/audio/keyboard.wav"],
+        // howler (~106KB) loads lazily instead of blocking first
+        // paint. Sounds are stubs until it arrives: play() calls made
+        // during the boot log queue onto the load promise, so no
+        // early sound is dropped. Only play() is used by callers.
+        const sounds = {
+            stdout: { src: ["assets/audio/stdout.wav"], volume: 0.4 },
+            stdin: { src: ["assets/audio/stdin.wav"], preload: false, volume: 0.4 },
+            folder: { src: ["assets/audio/folder.wav"], preload: false },
+            granted: { src: ["assets/audio/granted.wav"] },
+            keyboard: { src: ["assets/audio/keyboard.wav"] },
+            theme: { src: ["assets/audio/theme.wav"] },
+            expand: { src: ["assets/audio/expand.wav"] },
+            panels: { src: ["assets/audio/panels.wav"] },
+            scan: { src: ["assets/audio/scan.wav"], preload: false },
+            denied: { src: ["assets/audio/denied.wav"], preload: false },
+            info: { src: ["assets/audio/info.wav"], preload: false },
+            alarm: { src: ["assets/audio/alarm.wav"], preload: false },
+            error: { src: ["assets/audio/error.wav"], preload: false },
+        };
+        const feedbackOnly = new Set(["stdout", "stdin", "folder", "granted"]);
+        const enabled = window.settings.audio === true;
+        const feedback = window.settings.disableFeedbackAudio === false;
+        this._ready = loadScriptOnce("node_modules/howler/dist/howler.js")
+            .then(() => {
+                const { Howl, Howler } = window;
+                if (enabled) {
+                    for (const [name, opts] of Object.entries(sounds)) {
+                        if (feedbackOnly.has(name) && !feedback) continue;
+                        this[name] = new Howl(opts);
+                    }
+                    Howler.volume(window.settings.audioVolume);
+                } else {
+                    Howler.volume(0.0);
+                }
+            })
+            .catch(() => {
+                // No audio library: stubs below stay silent no-ops.
             });
-            this.theme = new Howl({
-                src: ["assets/audio/theme.wav"],
-            });
-            this.expand = new Howl({
-                src: ["assets/audio/expand.wav"],
-            });
-            this.panels = new Howl({
-                src: ["assets/audio/panels.wav"],
-            });
-            this.scan = new Howl({
-                src: ["assets/audio/scan.wav"],
-                preload: false,
-            });
-            this.denied = new Howl({
-                src: ["assets/audio/denied.wav"],
-                preload: false,
-            });
-            this.info = new Howl({
-                src: ["assets/audio/info.wav"],
-                preload: false,
-            });
-            this.alarm = new Howl({
-                src: ["assets/audio/alarm.wav"],
-                preload: false,
-            });
-            this.error = new Howl({
-                src: ["assets/audio/error.wav"],
-                preload: false,
-            });
-
-            Howler.volume(window.settings.audioVolume);
-        } else {
-            Howler.volume(0.0);
+        for (const name of Object.keys(sounds)) {
+            this[name] = {
+                play: () => {
+                    this._ready.then(() => {
+                        const real = this[name];
+                        if (real && typeof real.play === "function" && !real._isStub) real.play();
+                    });
+                    return true;
+                },
+                _isStub: true,
+            };
         }
-
         // Return a proxy to avoid errors if sounds aren't loaded
         return new Proxy(this, {
             get: (target, sound) => {

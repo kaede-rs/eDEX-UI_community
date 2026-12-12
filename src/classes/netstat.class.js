@@ -44,7 +44,7 @@ class Netstat {
 
         // Init updaters
         this.updateInfo();
-        this.infoUpdater = setInterval(() => {
+        this.infoUpdater = pollWhileVisible(() => {
             this.updateInfo();
         }, 2000);
     }

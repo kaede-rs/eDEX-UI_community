@@ -31,12 +31,11 @@ class RAMwatcher {
         // Init updaters
         this.currentlyUpdating = false;
         this.updateInfo();
-        this.infoUpdater = setInterval(() => {
+        this.infoUpdater = pollWhileVisible(() => {
             this.updateInfo();
         }, 1500);
     }
     updateInfo() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.currentlyUpdating) return;
         this.currentlyUpdating = true;
         window.si

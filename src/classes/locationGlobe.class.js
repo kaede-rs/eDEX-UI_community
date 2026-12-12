@@ -151,12 +151,12 @@ class LocationGlobe {
         // Init updaters when intro animation is done
         setTimeout(() => {
             this.updateLoc();
-            this.locUpdater = setInterval(() => {
+            this.locUpdater = pollWhileVisible(() => {
                 this.updateLoc();
             }, 1000);
 
             this.updateConns();
-            this.connsUpdater = setInterval(() => {
+            this.connsUpdater = pollWhileVisible(() => {
                 this.updateConns();
             }, 3000);
         }, 4000);
@@ -200,7 +200,6 @@ class LocationGlobe {
         return (Math.random() * (to - from) + from).toFixed(fixed) * 1;
     }
     updateLoc() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (window.mods.netstat.offline) {
             document.querySelector("div#mod_globe").setAttribute("class", "offline");
             document.querySelector("i.mod_globe_headerInfo").innerText = "(OFFLINE)";
@@ -243,7 +242,6 @@ class LocationGlobe {
         document.querySelector("div#mod_globe").setAttribute("class", "");
     }
     updateConns() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (!window.mods.globe.globe || window.mods.netstat.offline) return false;
         window.si.networkConnections().then((conns) => {
             const newconns = [];

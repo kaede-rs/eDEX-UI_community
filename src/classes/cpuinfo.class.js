@@ -8,13 +8,13 @@ class Cpuinfo {
         </div>`;
         this.container = document.getElementById("mod_cpuinfo");
 
-        // Init Smoothie
-        const TimeSeries = window.TimeSeries;
-        const SmoothieChart = window.SmoothieChart;
-
         this.series = [];
         this.charts = [];
-        window.si.cpu().then((data) => {
+        // Smoothie loads lazily at first chart use, not before
+        // first paint; cpu() is async anyway, so this is free.
+        Promise.all([window.si.cpu(), loadScriptOnce("node_modules/smoothie/smoothie.js")]).then(([data]) => {
+            const TimeSeries = window.TimeSeries;
+            const SmoothieChart = window.SmoothieChart;
             const divide = Math.floor(data.cores / 2);
             this.divide = divide;
 
@@ -98,9 +98,7 @@ class Cpuinfo {
             for (let i = 0; i < 2; i++) {
                 this.charts[i].streamTo(document.getElementById(`mod_cpuinfo_canvas_${i}`), 500);
             }
-            document.addEventListener("visibilitychange", () => {
-                this.charts.forEach((chart) => (document.hidden ? chart.stop() : chart.start()));
-            });
+            stopChartsWhenHidden(this.charts);
 
             // Init updater
             this.updatingCPUload = false;
@@ -112,24 +110,23 @@ class Cpuinfo {
             this.updateCPUspeed();
             this.updatingCPUtasks = false;
             this.updateCPUtasks();
-            this.loadUpdater = setInterval(() => {
+            this.loadUpdater = pollWhileVisible(() => {
                 this.updateCPUload();
-            }, 500);
+            }, 1000);
             if (window.edexAppInfo.platform !== "win32") {
-                this.tempUpdater = setInterval(() => {
+                this.tempUpdater = pollWhileVisible(() => {
                     this.updateCPUtemp();
                 }, 2000);
             }
-            this.speedUpdater = setInterval(() => {
+            this.speedUpdater = pollWhileVisible(() => {
                 this.updateCPUspeed();
             }, 1000);
-            this.tasksUpdater = setInterval(() => {
+            this.tasksUpdater = pollWhileVisible(() => {
                 this.updateCPUtasks();
             }, 5000);
         });
     }
     updateCPUload() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.updatingCPUload) return;
         this.updatingCPUload = true;
         window.si.currentLoad().then((data) => {
@@ -159,7 +156,6 @@ class Cpuinfo {
         });
     }
     updateCPUtemp() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         window.si.cpuTemperature().then((data) => {
             try {
                 document.getElementById("mod_cpuinfo_temp").innerText = `${data.max}°C`;
@@ -169,7 +165,6 @@ class Cpuinfo {
         });
     }
     updateCPUspeed() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.updatingCPUspeed) return;
         this.updatingCPUspeed = true;
         window.si.cpuCurrentSpeed().then((data) => {
@@ -183,10 +178,9 @@ class Cpuinfo {
         });
     }
     updateCPUtasks() {
-        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.updatingCPUtasks) return;
         this.updatingCPUtasks = true;
-        window.si.processes().then((data) => {
+        window.si.processesCount().then((data) => {
             try {
                 document.getElementById("mod_cpuinfo_tasks").innerText = `${data.all}`;
             } catch {
