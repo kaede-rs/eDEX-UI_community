@@ -137,7 +137,7 @@
     function dispatch(type, arg) {
         ensureWorkers();
         let entry = leastBusyWorker();
-        if (entry && entry.pending.size >= 3 && workers.size < MAX_WORKERS) {
+        if (entry && entry.pending.size >= 8 && workers.size < MAX_WORKERS) {
             forkWorker();
             entry = leastBusyWorker();
         }

@@ -138,6 +138,11 @@ async function boot() {
     // See #223
     window.edex.app.focus();
 
+    // Pre-create the (invisible) main shell + terminal now so the
+    // socket connects during the boot log / title animation
+    // instead of after it. initUI reuses this shell.
+    prepareEarlyTerminal();
+
     if (window.settings.nointro || window.settings.nointroOverride) {
         initGraphicalErrorHandling();
         initSystemInformationProxy();
@@ -474,7 +479,7 @@ async function displayTitleScreen() {
     title.setAttribute("style", `border: 5px solid rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});`);
 
     await _delay(1000);
-    if (window.term) {
+    if (window.mods) {
         bootScreen.remove();
         return true;
     }
@@ -502,7 +507,20 @@ async function getDisplayName() {
 
 // Build the tab strip + main terminal client. Called at the very
 // start of initUI so connection overlaps the intro animation.
+function prepareEarlyTerminal() {
+    if (document.getElementById("main_shell")) return;
+    document.body.insertAdjacentHTML(
+        "beforeend",
+        `<section id="main_shell" style="height:0%;width:0%;opacity:0;margin-bottom:30vh;" data-augmented-ui="bl-clip tr-clip border">
+        <h3 class="title" style="opacity:0;"><p>TERMINAL</p><p>MAIN SHELL</p></h3>
+        <h1 id="main_shell_greeting"></h1>
+    </section>`
+    );
+    createMainTerminal();
+}
+
 function createMainTerminal() {
+    if (window.term && window.term[0]) return;
     const shellContainer = document.getElementById("main_shell");
     shellContainer.insertAdjacentHTML(
         "beforeend",
@@ -546,16 +564,17 @@ function createMainTerminal() {
 
 // Create the UI's html structure and initialize the terminal client and the keyboard
 async function initUI() {
-    document.body.insertAdjacentHTML(
-        "beforeend",
+    prepareEarlyTerminal();
+    const shell = document.getElementById("main_shell");
+    shell.insertAdjacentHTML(
+        "beforebegin",
         `<section class="mod_column" id="mod_column_left">
         <h3 class="title"><p>PANEL</p><p>SYSTEM</p></h3>
-    </section>
-    <section id="main_shell" style="height:0%;width:0%;opacity:0;margin-bottom:30vh;" data-augmented-ui="bl-clip tr-clip border">
-        <h3 class="title" style="opacity:0;"><p>TERMINAL</p><p>MAIN SHELL</p></h3>
-        <h1 id="main_shell_greeting"></h1>
-    </section>
-    <section class="mod_column" id="mod_column_right">
+    </section>`
+    );
+    shell.insertAdjacentHTML(
+        "afterend",
+        `<section class="mod_column" id="mod_column_right">
         <h3 class="title"><p>PANEL</p><p>NETWORK</p></h3>
     </section>`
     );
