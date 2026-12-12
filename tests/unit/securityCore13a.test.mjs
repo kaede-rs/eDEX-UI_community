@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -93,4 +96,173 @@ test("openPath: executable bit refused on POSIX even when allowlisted", () => {
         openPathVerdict({ name: "note.txt", isDirectory: false, executableBit: false, platform: "linux" }).action,
         "allow"
     );
+});
+
+const { FsCapabilities } = require("../../src/lib/fsCapabilities.js");
+
+function makeUserData() {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "edex-caps13-"));
+    const userData = path.join(base, "userData");
+    const themes = path.join(userData, "themes");
+    const keyboards = path.join(userData, "keyboards");
+    const fonts = path.join(userData, "fonts");
+    for (const dir of [themes, keyboards, fonts]) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(themes, "custom.json"), "{}");
+    fs.writeFileSync(path.join(userData, "settings.json"), "{}");
+    fs.writeFileSync(path.join(userData, "lastWindowState.json"), "{}");
+    fs.writeFileSync(path.join(userData, "versions_log.json"), "{}");
+    return { base, userData, themes, keyboards, fonts };
+}
+
+test("userData seed narrowing: subdirs granted, userData display-only, writes prompt", () => {
+    const { userData, themes, keyboards, fonts } = makeUserData();
+    const settings = path.join(userData, "settings.json");
+    const caps = new FsCapabilities({
+        seedRoots: [themes, keyboards, fonts],
+        protectedFiles: [settings],
+        sealedFiles: [path.join(userData, "lastWindowState.json"), path.join(userData, "versions_log.json")],
+        protectedDirs: [themes, keyboards, fonts],
+    });
+    // Ancestor listing of userData is display-only; cd into the
+    // themes dir itself is a granted listing.
+    assert.deepEqual(caps.canList(userData), { ok: true, grant: false });
+    assert.deepEqual(caps.canList(themes), { ok: true, grant: true });
+    // Theme reads still work when listed (editor UX)...
+    const theme = path.join(themes, "custom.json");
+    caps.recordListing(themes, [{ path: theme, isFile: true }], true);
+    assert.equal(caps.canRead(theme), true);
+    caps.recordRead(theme);
+    assert.equal(caps.canWrite(theme), true);
+    // ...but the write prompts, as do keyboard/font writes.
+    assert.equal(caps.requiresWriteConfirmation(theme), true);
+    assert.equal(caps.requiresWriteConfirmation(path.join(keyboards, "x.json")), true);
+    assert.equal(caps.requiresWriteConfirmation(path.join(fonts, "x.ttf")), true);
+    assert.equal(caps.requiresWriteConfirmation(path.join(userData, "other.txt")), false);
+    // Settings still open externally; sealed files do not open,
+    // read, or write via the bridge at all.
+    assert.equal(caps.canOpen(settings), true);
+    for (const sealed of ["lastWindowState.json", "versions_log.json"]) {
+        const file = path.join(userData, sealed);
+        caps.recordListing(userData, [{ path: file, isFile: true }], true);
+        assert.equal(caps.canRead(file), false, sealed);
+        caps.recordRead(file);
+        assert.equal(caps.canWrite(file), false, sealed);
+        assert.equal(caps.canOpen(file), false, sealed);
+    }
+});
+
+test("protectedDirs prompt on mac/win-shaped userData (no .config segment)", () => {
+    const fakeFs = { realpathSync: (p) => p };
+    for (const [pathImpl, userData] of [
+        [path.posix, "/Users/x/Library/Application Support/eDEX-UI"],
+        [path.win32, "C:\\Users\\x\\AppData\\Roaming\\eDEX-UI"],
+    ]) {
+        const themes = pathImpl.join(userData, "themes");
+        const caps = new FsCapabilities({
+            fsImpl: fakeFs,
+            pathImpl,
+            seedRoots: [themes],
+            protectedDirs: [themes],
+            sealedFiles: [pathImpl.join(userData, "lastWindowState.json")],
+        });
+        assert.equal(caps.requiresWriteConfirmation(pathImpl.join(themes, "custom.json")), true, userData);
+        assert.equal(caps.canWrite(pathImpl.join(userData, "lastWindowState.json")), false, userData);
+        assert.equal(caps.canOpen(pathImpl.join(userData, "lastWindowState.json")), false, userData);
+    }
+});
+
+test("cwd grant cap: only current + 4 recent kept, browsed/seed unaffected", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "edex-cwd13-"));
+    const seed = path.join(base, "seed");
+    fs.mkdirSync(seed);
+    const dirs = [];
+    for (let i = 0; i < 10; i++) {
+        const dir = path.join(base, `cwd${i}`);
+        fs.mkdirSync(dir);
+        dirs.push(dir);
+    }
+    const caps = new FsCapabilities({ seedRoots: [seed] });
+    // Browse cwd0 before it ages out: browsed dirs are not revoked.
+    caps.grantRoot(dirs[0]);
+    caps.recordListing(dirs[0], [], true);
+    for (const dir of dirs.slice(1)) caps.grantRoot(dir);
+    // cwd1..cwd4 revoked (never browsed), cwd5..cwd9 kept.
+    for (const dir of dirs.slice(1, 5)) assert.equal(caps.canList(dir).grant, false, dir);
+    for (const dir of dirs.slice(5)) assert.equal(caps.canList(dir).grant, true, dir);
+    assert.equal(caps.canList(dirs[0]).grant, true); // browsed
+    assert.equal(caps.canList(seed).grant, true); // exempt seed
+    // Re-granting an old cwd makes it current again.
+    caps.grantRoot(dirs[1]);
+    assert.equal(caps.canList(dirs[1]).grant, true);
+    assert.equal(caps.canList(dirs[5]).grant, false);
+});
+
+test("sensitive additions: envrc/yarnrc/tfvars/tfstate/kdbx/browser profiles", () => {
+    const home = "/home/x";
+    const caps = new FsCapabilities({ seedRoots: [home] });
+    for (const rel of [
+        ".envrc",
+        "project/.envrc",
+        ".yarnrc",
+        ".yarnrc.yml",
+        "infra/prod.tfvars",
+        "infra/terraform.tfstate",
+        "infra/terraform.tfstate.backup",
+        "vault/passwords.kdbx",
+        ".thunderbird/profile.default/key4.db",
+        ".config/BraveSoftware/Brave-Browser/Default/Cookies",
+        ".config/microsoft-edge/Default/Cookies",
+        ".config/vivaldi/Default/Cookies",
+        ".config/1Password/settings.json",
+        "Library/Application Support/BraveSoftware/Brave-Browser/Default/Cookies",
+        "Library/Application Support/Microsoft Edge/Default/Cookies",
+        "Library/Application Support/Vivaldi/Default/Cookies",
+        ".CONFIG/BRAVESOFTWARE/x",
+    ]) {
+        assert.equal(caps.isSensitive(path.posix.join(home, rel)), true, rel);
+    }
+    for (const rel of ["Documents/note.txt", ".config/other-app/config.toml", "infra/main.tf", "yarn.lock"]) {
+        assert.equal(caps.isSensitive(path.posix.join(home, rel)), false, rel);
+    }
+});
+
+test("write inode pinning: replaced file denied, normal + save-after-delete ok", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "edex-ino13-"));
+    const note = path.join(base, "note.txt");
+    fs.writeFileSync(note, "hello");
+    const caps = new FsCapabilities({ seedRoots: [base] });
+    caps.recordRead(note);
+    assert.equal(caps.canWrite(note), true);
+    assert.equal(caps.matchesRecordedIdentity(note, fs.statSync(note)), true);
+    // Replace via rename-over: same path, different inode.
+    const tmp = path.join(base, "tmp.txt");
+    fs.writeFileSync(tmp, "swapped");
+    fs.renameSync(tmp, note);
+    assert.equal(caps.canWrite(note), false);
+    assert.equal(caps.matchesRecordedIdentity(note, fs.statSync(note)), false);
+    // Re-reading the new file re-pins it.
+    caps.recordRead(note);
+    assert.equal(caps.canWrite(note), true);
+    // Save-after-delete: parent still inside a root.
+    fs.unlinkSync(note);
+    assert.equal(caps.canWrite(note), true);
+});
+
+test("save-after-delete denied when the root was revoked", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "edex-ino13b-"));
+    const dirs = [];
+    for (let i = 0; i < 6; i++) {
+        const dir = path.join(base, `d${i}`);
+        fs.mkdirSync(dir);
+        dirs.push(dir);
+    }
+    const note = path.join(dirs[0], "note.txt");
+    fs.writeFileSync(note, "hello");
+    const caps = new FsCapabilities({});
+    caps.grantRoot(dirs[0]);
+    caps.recordRead(note);
+    fs.unlinkSync(note);
+    assert.equal(caps.canWrite(note), true);
+    for (const dir of dirs.slice(1)) caps.grantRoot(dir); // evicts d0
+    assert.equal(caps.canWrite(note), false);
 });

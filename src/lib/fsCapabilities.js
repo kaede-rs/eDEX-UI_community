@@ -27,6 +27,22 @@
 // - Sensitive matching is case-insensitive and covers credential
 //   files (.npmrc, .env*, *.pem, *.key, ...) and browser/tool
 //   profile dirs (.mozilla, .config/gh, .config/google-chrome...).
+//
+// Later hardening:
+// - Seed roots are the userData themes/keyboards/fonts subdirs
+//   only, not userData itself; writes under those dirs require a
+//   main confirmation (protectedDirs) on every platform, and
+//   lastWindowState.json/versions_log.json are sealed files
+//   (no bridge read/write/open at all).
+// - cwd grants are capped (current + 4 recent); older cwd roots
+//   are revoked unless the dir was browsed or is a confirmed
+//   mount. Exempt seed roots are never revoked.
+// - recordRead pins the file identity (dev+ino); canWrite and
+//   the bridge write re-check it, so swapping the path (rename,
+//   symlink retarget) between read and save is denied. A
+//   pre-existing hardlink inside a root pointing at an outside
+//   inode is out of model: placing it already required write
+//   access to the root, and the recorded identity is that inode.
 const nodeFs = require("fs");
 const nodePath = require("path");
 
@@ -43,6 +59,7 @@ const SENSITIVE_SEGMENTS = new Set([
     ".kube",
     ".docker",
     ".mozilla",
+    ".thunderbird",
 ]);
 // Credential locations identified by a parent/child segment pair.
 const SENSITIVE_PAIRS = new Set([
@@ -50,6 +67,13 @@ const SENSITIVE_PAIRS = new Set([
     ".config/gcloud",
     ".config/google-chrome",
     ".config/chromium",
+    ".config/bravesoftware",
+    ".config/microsoft-edge",
+    ".config/vivaldi",
+    ".config/1password",
+    "application support/bravesoftware",
+    "application support/microsoft edge",
+    "application support/vivaldi",
     ".cargo/credentials.toml",
 ]);
 // Credential files denied by basename wherever they appear.
@@ -63,6 +87,9 @@ const SENSITIVE_FILES = new Set([
     "id_ed25519",
     ".npmrc",
     ".pypirc",
+    ".envrc",
+    ".yarnrc",
+    ".yarnrc.yml",
 ]);
 
 function isSensitiveBasename(base) {
@@ -71,12 +98,24 @@ function isSensitiveBasename(base) {
         base === ".env" ||
         base.startsWith(".env.") ||
         base.endsWith(".pem") ||
-        base.endsWith(".key")
+        base.endsWith(".key") ||
+        base.endsWith(".tfvars") ||
+        base.endsWith(".tfstate") ||
+        base.endsWith(".tfstate.backup") ||
+        base.endsWith(".kdbx")
     );
 }
 
 class FsCapabilities {
-    constructor({ fsImpl = nodeFs, pathImpl = nodePath, seedRoots = [], mountRoots = [], protectedFiles = [] } = {}) {
+    constructor({
+        fsImpl = nodeFs,
+        pathImpl = nodePath,
+        seedRoots = [],
+        mountRoots = [],
+        protectedFiles = [],
+        sealedFiles = [],
+        protectedDirs = [],
+    } = {}) {
         this.fs = fsImpl;
         this.path = pathImpl;
         // Windows paths are case-insensitive; POSIX ones are not.
@@ -84,15 +123,28 @@ class FsCapabilities {
         // a ".SSH" directory is not a safe place either way.)
         this.caseInsensitivePaths = pathImpl.sep === "\\";
         this.seedRoots = new Set();
+        // cwd grants in grant order (oldest first), capped; see
+        // grantRoot. Seed roots above are exempt from the cap.
+        this.cwdRoots = [];
         this.browsedDirs = new Set();
         // Known mount points only — NOT grants. A mount becomes a
         // root via grantMount() after main-side confirmation.
         this.knownMounts = new Set(mountRoots.map((root) => this._key(root)));
         this.listedEntries = new Map(); // path key -> { realPath, isDirectory, isFile }
         this.protectedFiles = new Set(); // path keys (settings.json, shortcuts.json)
-        this.readFiles = new Map(); // path key -> realPath at read time
+        // Sealed files (lastWindowState.json, versions_log.json):
+        // like protected files, but not even openable externally —
+        // the renderer never legitimately opens them.
+        this.sealedFiles = new Set();
+        // Dirs whose files need a write confirmation (themes/
+        // keyboards/fonts: persistence the renderer must not
+        // rewrite silently, on any platform).
+        this.protectedDirs = new Set();
+        this.readFiles = new Map(); // path key -> { realPath, dev, ino } at read time
         for (const file of protectedFiles) this.protectFile(file);
-        for (const root of seedRoots) this.grantRoot(root);
+        for (const file of sealedFiles) this.sealFile(file);
+        for (const dir of protectedDirs) this.protectDir(dir);
+        for (const root of seedRoots) this.grantRoot(root, { exempt: true });
     }
 
     _normalize(p) {
@@ -120,7 +172,7 @@ class FsCapabilities {
     }
 
     _roots() {
-        return [...this.seedRoots, ...this.browsedDirs];
+        return [...this.seedRoots, ...this.cwdRoots, ...this.browsedDirs];
     }
 
     _withinRoots(real) {
@@ -154,20 +206,59 @@ class FsCapabilities {
     }
 
     isProtected(p) {
-        return this.protectedFiles.has(this._key(p)) || this.protectedFiles.has(this._key(this._real(p)));
+        return (
+            this.protectedFiles.has(this._key(p)) ||
+            this.protectedFiles.has(this._key(this._real(p))) ||
+            this.sealedFiles.has(this._key(p)) ||
+            this.sealedFiles.has(this._key(this._real(p)))
+        );
+    }
+
+    sealFile(file) {
+        if (typeof file !== "string" || !this.path.isAbsolute(file)) return;
+        this.sealedFiles.add(this._key(file));
+        this.sealedFiles.add(this._key(this._real(file)));
+    }
+
+    protectDir(dir) {
+        if (typeof dir !== "string" || !this.path.isAbsolute(dir)) return;
+        // Store both spellings: the dir may not exist yet at
+        // construction (asset mirror creates it later), and a
+        // symlinked userData resolves differently once it does.
+        this.protectedDirs.add(this._normalize(dir));
+        this.protectedDirs.add(this._real(dir));
+    }
+
+    isInProtectedDir(p) {
+        for (const candidate of [this._normalize(p), this._real(p)]) {
+            for (const dir of this.protectedDirs) {
+                if (this._isWithin(candidate, dir)) return true;
+            }
+        }
+        return false;
     }
 
     // Seed/cwd roots. The filesystem root is refused here: a
     // terminal `cd /` still shows a display-only ancestor listing,
     // and granting "/" as a browsable root requires the confirmed
-    // mount grant. Sensitive dirs are refused as before. Roots
-    // accumulate per cwd (multiple tabs); that is a deliberate
-    // user-action trail, documented in docs/PHASE-12a.md.
-    grantRoot(dir) {
+    // mount grant. Sensitive dirs are refused as before.
+    // cwd grants (exempt=false) are capped at the current dir
+    // plus 4 recent: a long session of `cd` must not accumulate
+    // an ever-growing readable tree. Revoking a cwd root does
+    // not revoke dirs the user actually browsed (browsedDirs) or
+    // confirmed mounts, and exempt seed roots never expire.
+    grantRoot(dir, { exempt = false } = {}) {
         if (typeof dir !== "string" || !this.path.isAbsolute(dir) || this.isSensitive(dir)) return false;
         const real = this._real(dir);
         if (real === this.path.parse(real).root) return false;
-        this.seedRoots.add(real);
+        if (exempt) {
+            this.seedRoots.add(real);
+            return true;
+        }
+        if (this.seedRoots.has(real)) return true;
+        this.cwdRoots = this.cwdRoots.filter((root) => root !== real);
+        this.cwdRoots.push(real);
+        while (this.cwdRoots.length > 5) this.cwdRoots.shift();
         return true;
     }
 
@@ -266,27 +357,69 @@ class FsCapabilities {
 
     recordRead(file) {
         if (this.isProtected(file) || this.isSensitive(file)) return;
-        this.readFiles.set(this._key(file), this._real(file));
+        // Pin the identity (dev+ino of the resolved target), not
+        // just the path: a rename/symlink swap between read and
+        // save must not redirect the editor write. ino 0 (some
+        // Windows filesystems) means no usable identity.
+        /** @type {number | null} */
+        let dev = null;
+        /** @type {number | null} */
+        let ino = null;
+        try {
+            const stat = this.fs.statSync(file);
+            if (stat.ino) {
+                dev = stat.dev;
+                ino = stat.ino;
+            }
+        } catch {
+            // Identity unknown; canWrite falls back to realpath.
+        }
+        this.readFiles.set(this._key(file), { realPath: this._real(file), dev, ino });
+    }
+
+    // Does this stat (from the opened write handle) still name
+    // the file that was read? The handle pins the inode, so a
+    // path swap after open cannot redirect the write; this check
+    // catches a swap that happened before open.
+    matchesRecordedIdentity(file, stat) {
+        const recorded = this.readFiles.get(this._key(file));
+        if (!recorded) return false;
+        if (recorded.ino === null) return true;
+        return stat.dev === recorded.dev && stat.ino === recorded.ino;
     }
 
     canWrite(file) {
         if (this.isProtected(file) || this.isSensitive(file)) return false;
-        const recordedReal = this.readFiles.get(this._key(file));
-        if (recordedReal === undefined || !this._withinRoots(recordedReal)) return false;
-        // If the file still exists it must resolve to the same target
-        // that was read; recreating a deleted file at the same path is
-        // the editor's normal save-after-delete case.
+        const recorded = this.readFiles.get(this._key(file));
+        if (!recorded || !this._withinRoots(recorded.realPath)) return false;
+        let stat;
         try {
-            return this.fs.realpathSync(file) === recordedReal;
+            stat = this.fs.statSync(file);
         } catch {
-            return true;
+            // Save-after-delete: recreating is the editor's normal
+            // case, but only while the parent dir is still inside
+            // a granted root.
+            try {
+                return this._withinRoots(this.fs.realpathSync(this.path.dirname(file)));
+            } catch {
+                return false;
+            }
         }
+        // Still exists: must resolve to the same target that was
+        // read, and be the same inode (a replaced file at the
+        // same path is a different file than the one displayed).
+        if (this._real(file) !== recorded.realPath) return false;
+        return this.matchesRecordedIdentity(file, stat);
     }
 
     // Dotfiles and config paths are persistence targets (.bashrc,
     // ~/.config/..., .git/config): main asks the user to confirm
     // before the bridge writes them, even after an editor read.
     requiresWriteConfirmation(file) {
+        // Protected dirs (themes/keyboards/fonts) prompt on every
+        // platform: on macOS/Windows userData has no .config
+        // segment, so the segment rules below never fired there.
+        if (this.isInProtectedDir(file)) return true;
         const segments = this._normalize(file)
             .split(this.path.sep)
             .filter(Boolean)
@@ -298,7 +431,11 @@ class FsCapabilities {
     canOpen(target) {
         // Exact main-owned config files may open in the user's
         // external editor; that grants no bridge read/write.
-        if (this.isProtected(target)) return true;
+        // Sealed files may not open at all.
+        if (this.protectedFiles.has(this._key(target)) || this.protectedFiles.has(this._key(this._real(target)))) {
+            return true;
+        }
+        if (this.isProtected(target)) return false;
         if (this.isSensitive(target)) return false;
         if (this.listedEntries.has(this._key(target))) return true;
         const real = this._real(target);

@@ -108,6 +108,7 @@ const Terminal = require("./classes/terminal.class.js").Terminal;
 const settingsFile = path.join(app.getPath("userData"), "settings.json");
 const shortcutsFile = path.join(app.getPath("userData"), "shortcuts.json");
 const lastWindowStateFile = path.join(app.getPath("userData"), "lastWindowState.json");
+const versionsLogFile = path.join(app.getPath("userData"), "versions_log.json");
 const themesDir = path.join(app.getPath("userData"), "themes");
 const innerThemesDir = path.join(__dirname, "assets/themes");
 const kblayoutsDir = path.join(app.getPath("userData"), "keyboards");
@@ -271,18 +272,29 @@ function getWin() {
 }
 
 // Filesystem capabilities (lib/fsCapabilities.js): main
-// tracks seed roots (home, userData, configured/terminal cwd), browsed
-// dirs, listed entries and read files. Renderer-chosen roots no
-// longer grant anything by themselves.
-// Seed roots are userData + the terminal cwd (granted in initApp
-// and on every cwd change) — NOT the whole home directory, and
-// mounts grant nothing until picked in the disk view.
+// tracks seed roots, cwd grants, browsed dirs, listed entries
+// and read files. Renderer-chosen roots no longer grant
+// anything by themselves.
+// Seed roots are only the userData themes/keyboards/fonts
+// subdirs — NOT userData itself (its listing is display-only
+// unless a cwd grant covers it) and NOT the whole home
+// directory. The terminal cwd is granted in initApp and on
+// every cwd change (capped, oldest revoked); mounts grant
+// nothing until picked in the disk view.
 const fsCaps = new FsCapabilities({
-    seedRoots: [app.getPath("userData")],
+    seedRoots: [themesDir, kblayoutsDir, fontsDir],
     // Main-owned config is never readable/writable via
     // the FS bridge (any platform); getSettings/saveSettings are
     // the only path, and shell/env changes there prompt with a diff.
     protectedFiles: [settingsFile, shortcutsFile],
+    // Window state / version history: main-only, sealed even
+    // from external-editor open; the renderer never writes them
+    // through the bridge (window state goes via its own handler).
+    sealedFiles: [lastWindowStateFile, versionsLogFile],
+    // Theme/keyboard/font files are persistence: bridge writes
+    // there prompt in main on every platform (reads stay open
+    // so the editor UX for custom themes keeps working).
+    protectedDirs: [themesDir, kblayoutsDir, fontsDir],
 });
 
 // Shared context for the bridge namespace modules in src/bridge/:
@@ -425,12 +437,13 @@ if (!fs.existsSync(lastWindowStateFile)) {
 // Config files exist now: capture their realpaths as protected.
 fsCaps.protectFile(settingsFile);
 fsCaps.protectFile(shortcutsFile);
+fsCaps.sealFile(lastWindowStateFile);
 
 // Version history logging, deferred until after window creation
 // with the asset mirror: nothing reads it during boot,
 // so neither its read nor its write belongs on the pre-window path.
 function recordVersionHistory() {
-    const versionHistoryPath = path.join(app.getPath("userData"), "versions_log.json");
+    const versionHistoryPath = versionsLogFile;
     fs.promises
         .readFile(versionHistoryPath, "utf-8")
         .then((raw) => {
@@ -602,9 +615,10 @@ async function initApp() {
         settings.cwd = os.homedir();
     }
     // cwd grants: the terminal directory is a user-action trail
-    // (typed `cd`), so each cwd becomes an FS seed root. grantRoot
-    // refuses the filesystem root and sensitive dirs; roots are
-    // never revoked within a run (multiple tabs).
+    // (typed `cd`), so each cwd becomes an FS root. grantRoot
+    // refuses the filesystem root and sensitive dirs, and caps
+    // cwd roots at current + 4 recent (browsed dirs and seed
+    // roots are unaffected).
     fsCaps.grantRoot(settings.cwd);
 
     // See #366. shell-env 4 is ESM-only with named exports only

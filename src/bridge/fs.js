@@ -207,7 +207,42 @@ function registerFs(ctx) {
         ) {
             reject("writeFile cancelled by user");
         }
-        await fs.promises.writeFile(resolved, content, "utf-8");
+        // Re-validate immediately before writing: the confirmation
+        // dialog (or any await above) is a window where the path
+        // could be swapped for a different file.
+        if (!fsCaps.canWrite(resolved)) {
+            reject("writeFile denied: file changed since it was opened in the editor");
+        }
+        // Write through an opened handle pinned to the recorded
+        // inode: a path swap after open cannot redirect the
+        // write, and a swap before open fails the identity check.
+        let handle;
+        let recreated = false;
+        try {
+            handle = await fs.promises.open(resolved, "r+");
+        } catch (err) {
+            if (/** @type {NodeJS.ErrnoException} */ (err).code !== "ENOENT") throw err;
+            // Editor save-after-delete: recreate exclusively, and
+            // only while canWrite still allows it (parent inside a
+            // granted root). "wx" fails if something reappeared.
+            if (!fsCaps.canWrite(resolved)) {
+                reject("writeFile denied: file changed since it was opened in the editor");
+            }
+            handle = await fs.promises.open(resolved, "wx");
+            recreated = true;
+        }
+        try {
+            if (!recreated && !fsCaps.matchesRecordedIdentity(resolved, await handle.stat())) {
+                reject("writeFile denied: file changed since it was opened in the editor");
+            }
+            await handle.truncate(0);
+            await handle.writeFile(content, "utf-8");
+        } finally {
+            await handle.close();
+        }
+        // Refresh the pinned identity: a recreated file has a new
+        // inode, and the next save must match the file just saved.
+        fsCaps.recordRead(resolved);
         return true;
     });
     handle(ipc, "edex:fs:getParentDir", (e, targetPath) =>
