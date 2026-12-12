@@ -106,21 +106,23 @@ test("fs capabilities: arbitrary paths outside granted roots are denied", () => 
     assert.equal(caps.canWrite(path.join(home, "note.txt")), false);
 });
 
-test("fs capabilities: symlink entry reads only the exact displayed target", () => {
+test("fs capabilities: symlink escape is denied, in-root symlink reads exact target", () => {
     const { home, outside } = makeTree();
     const caps = new FsCapabilities({ seedRoots: [home] });
     caps.recordListing(home, [{ path: path.join(home, "link.txt"), isFile: true }], true);
-    // The user saw link.txt in the listing; reading it is allowed even
-    // though it resolves outside. The target path itself was never
-    // displayed, so naming it directly is denied.
-    assert.equal(caps.canRead(path.join(home, "link.txt")), true);
-    assert.equal(caps.canRead(path.join(outside, "secret.txt")), false);
-    // Swap the symlink target after listing: now it is a different
-    // file than displayed and must be denied.
-    fs.unlinkSync(path.join(home, "link.txt"));
-    fs.writeFileSync(path.join(outside, "other.txt"), "other");
-    fs.symlinkSync(path.join(outside, "other.txt"), path.join(home, "link.txt"));
+    // Phase 12a: link.txt resolves outside every granted root, so
+    // listing it grants nothing (escape via terminal cd / confirmed
+    // mount grant instead).
     assert.equal(caps.canRead(path.join(home, "link.txt")), false);
+    assert.equal(caps.canRead(path.join(outside, "secret.txt")), false);
+    // A symlink to a file inside the root reads only the exact
+    // displayed target; swapping it after listing is denied.
+    fs.symlinkSync(path.join(home, "note.txt"), path.join(home, "inner-link.txt"));
+    caps.recordListing(home, [{ path: path.join(home, "inner-link.txt"), isFile: true }], true);
+    assert.equal(caps.canRead(path.join(home, "inner-link.txt")), true);
+    fs.unlinkSync(path.join(home, "inner-link.txt"));
+    fs.symlinkSync(path.join(home, "sub", "inner.txt"), path.join(home, "inner-link.txt"));
+    assert.equal(caps.canRead(path.join(home, "inner-link.txt")), false);
 });
 
 test("fs capabilities: write only to a file previously read as text", () => {

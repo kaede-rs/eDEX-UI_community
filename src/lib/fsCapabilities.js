@@ -7,11 +7,32 @@
 // /etc), and sensitive credential directories are denied outright
 // even inside a granted root. The terminal itself is unaffected —
 // this only bounds what renderer script can reach via the bridge.
+//
+// Phase 12a hardening:
+// - grantMount requires a main-side confirmation (the handler shows
+//   the dialog; grantMount(dir) without `confirmed` refuses any
+//   mount not already covered by a root), so renderer script cannot
+//   silently grant "/" and chain list/read/write from there.
+// - settings.json / shortcuts.json are protected files: never
+//   readable/writable through the FS bridge on any platform (the
+//   renderer uses getSettings/getShortcuts and saveSettings, whose
+//   shell/env changes prompt). Opening them in an external editor
+//   (canOpen, exact path only) stays allowed.
+// - Symlink entries whose target resolves outside every granted
+//   root are not recorded, so listing a directory cannot chain
+//   through a symlink into the rest of the disk. Browsing a
+//   symlinked dir inside the roots (e.g. ~/docs -> ~/Documents)
+//   keeps working; escaping needs a terminal `cd` (cwd grant) or a
+//   confirmed mount grant, both user actions.
+// - Sensitive matching is case-insensitive and covers credential
+//   files (.npmrc, .env*, *.pem, *.key, ...) and browser/tool
+//   profile dirs (.mozilla, .config/gh, .config/google-chrome...).
 const nodeFs = require("fs");
 const nodePath = require("path");
 
 // Directory names that hold credentials. Any path containing one of
-// these segments is denied for list/read/write/open via the bridge.
+// these segments (case-insensitive) is denied for list/read/write/
+// open via the bridge.
 const SENSITIVE_SEGMENTS = new Set([
     ".ssh",
     ".gnupg",
@@ -21,6 +42,15 @@ const SENSITIVE_SEGMENTS = new Set([
     "keyrings",
     ".kube",
     ".docker",
+    ".mozilla",
+]);
+// Credential locations identified by a parent/child segment pair.
+const SENSITIVE_PAIRS = new Set([
+    ".config/gh",
+    ".config/gcloud",
+    ".config/google-chrome",
+    ".config/chromium",
+    ".cargo/credentials.toml",
 ]);
 // Credential files denied by basename wherever they appear.
 const SENSITIVE_FILES = new Set([
@@ -31,25 +61,47 @@ const SENSITIVE_FILES = new Set([
     "id_dsa",
     "id_ecdsa",
     "id_ed25519",
+    ".npmrc",
+    ".pypirc",
 ]);
 
+function isSensitiveBasename(base) {
+    return (
+        SENSITIVE_FILES.has(base) ||
+        base === ".env" ||
+        base.startsWith(".env.") ||
+        base.endsWith(".pem") ||
+        base.endsWith(".key")
+    );
+}
+
 class FsCapabilities {
-    constructor({ fsImpl = nodeFs, pathImpl = nodePath, seedRoots = [], mountRoots = [] } = {}) {
+    constructor({ fsImpl = nodeFs, pathImpl = nodePath, seedRoots = [], mountRoots = [], protectedFiles = [] } = {}) {
         this.fs = fsImpl;
         this.path = pathImpl;
+        // Windows paths are case-insensitive; POSIX ones are not.
+        // (Sensitive-name matching below is always case-insensitive:
+        // a ".SSH" directory is not a safe place either way.)
+        this.caseInsensitivePaths = pathImpl.sep === "\\";
         this.seedRoots = new Set();
         this.browsedDirs = new Set();
         // Known mount points only — NOT grants. A mount becomes a
-        // root via grantMount() when the user picks it in disk view.
-        this.knownMounts = new Set(mountRoots.map((root) => this._normalize(root)));
-        this.listedEntries = new Map(); // normalized path -> { realPath, isDirectory, isFile }
-        this.grantedFiles = new Set(); // normalized paths (settings.json, shortcuts.json)
-        this.readFiles = new Map(); // normalized path -> realPath at read time
+        // root via grantMount() after main-side confirmation.
+        this.knownMounts = new Set(mountRoots.map((root) => this._key(root)));
+        this.listedEntries = new Map(); // path key -> { realPath, isDirectory, isFile }
+        this.protectedFiles = new Set(); // path keys (settings.json, shortcuts.json)
+        this.readFiles = new Map(); // path key -> realPath at read time
+        for (const file of protectedFiles) this.protectFile(file);
         for (const root of seedRoots) this.grantRoot(root);
     }
 
     _normalize(p) {
         return this.path.resolve(p);
+    }
+
+    _key(p) {
+        const normalized = this._normalize(p);
+        return this.caseInsensitivePaths ? normalized.toLowerCase() : normalized;
     }
 
     _real(p) {
@@ -61,7 +113,9 @@ class FsCapabilities {
     }
 
     _isWithin(child, parent) {
-        const rel = this.path.relative(parent, child);
+        const c = this.caseInsensitivePaths ? child.toLowerCase() : child;
+        const p = this.caseInsensitivePaths ? parent.toLowerCase() : parent;
+        const rel = this.path.relative(p, c);
         return rel === "" || (rel !== ".." && !rel.startsWith(`..${this.path.sep}`) && !this.path.isAbsolute(rel));
     }
 
@@ -69,42 +123,81 @@ class FsCapabilities {
         return [...this.seedRoots, ...this.browsedDirs];
     }
 
+    _withinRoots(real) {
+        return this._roots().some((root) => this._isWithin(real, root));
+    }
+
     // Sensitive check runs on both the named path and its realpath,
     // so a symlink into ~/.ssh is denied too.
     isSensitive(p) {
         for (const candidate of [this._normalize(p), this._real(p)]) {
-            const segments = candidate.split(this.path.sep).filter(Boolean);
+            const segments = candidate
+                .split(this.path.sep)
+                .filter(Boolean)
+                .map((segment) => segment.toLowerCase());
             if (segments.some((segment) => SENSITIVE_SEGMENTS.has(segment))) return true;
-            if (SENSITIVE_FILES.has(segments[segments.length - 1])) return true;
+            for (let i = 0; i + 1 < segments.length; i++) {
+                if (SENSITIVE_PAIRS.has(`${segments[i]}/${segments[i + 1]}`)) return true;
+            }
+            if (isSensitiveBasename(segments[segments.length - 1] || "")) return true;
         }
         return false;
     }
 
-    grantRoot(dir) {
-        if (typeof dir === "string" && this.path.isAbsolute(dir) && !this.isSensitive(dir)) {
-            this.seedRoots.add(this._real(dir));
-        }
+    // Register a main-owned config file that the FS bridge must
+    // never read/write (Phase 12a). Call again once the file exists
+    // so its realpath is captured too (symlink-to-config denial).
+    protectFile(file) {
+        if (typeof file !== "string" || !this.path.isAbsolute(file)) return;
+        this.protectedFiles.add(this._key(file));
+        this.protectedFiles.add(this._key(this._real(file)));
     }
 
-    grantFile(file) {
-        if (typeof file === "string" && this.path.isAbsolute(file)) {
-            this.grantedFiles.add(this._normalize(file));
-        }
+    isProtected(p) {
+        return this.protectedFiles.has(this._key(p)) || this.protectedFiles.has(this._key(this._real(p)));
+    }
+
+    // Seed/cwd roots. The filesystem root is refused here: a
+    // terminal `cd /` still shows a display-only ancestor listing,
+    // and granting "/" as a browsable root requires the confirmed
+    // mount grant. Sensitive dirs are refused as before. Roots
+    // accumulate per cwd (multiple tabs); that is a deliberate
+    // user-action trail, documented in docs/PHASE-12a.md.
+    grantRoot(dir) {
+        if (typeof dir !== "string" || !this.path.isAbsolute(dir) || this.isSensitive(dir)) return false;
+        const real = this._real(dir);
+        if (real === this.path.parse(real).root) return false;
+        this.seedRoots.add(real);
+        return true;
     }
 
     setMountRoots(roots) {
-        this.knownMounts = new Set(roots.map((root) => this._normalize(root)));
+        this.knownMounts = new Set(roots.map((root) => this._key(root)));
     }
 
     isKnownMount(dir) {
-        return this.knownMounts.has(this._normalize(dir)) || this.knownMounts.has(this._real(dir));
+        return this.knownMounts.has(this._key(dir)) || this.knownMounts.has(this._key(this._real(dir)));
     }
 
-    // The user picked this mount in the disk view: grant exactly
-    // that mount root (not every mount, and not / unless / itself
-    // was the picked mount).
-    grantMount(dir) {
-        if (!this.isKnownMount(dir) || this.isSensitive(dir)) return false;
+    // Policy for a renderer-originated mount grant request. A mount
+    // already covered by a granted root needs nothing; any other
+    // known mount needs the main-side confirmation dialog, because
+    // the bridge call itself carries no proof of a disk-view click.
+    mountGrantVerdict(dir) {
+        if (!this.isKnownMount(dir) || this.isSensitive(dir)) {
+            return { known: false, needsConfirmation: false, alreadyGranted: false };
+        }
+        const alreadyGranted = this._withinRoots(this._real(dir));
+        return { known: true, needsConfirmation: !alreadyGranted, alreadyGranted };
+    }
+
+    // Grant exactly this mount root. `confirmed` must be true when
+    // the verdict says confirmation is needed — the IPC handler
+    // passes it only after the user allows the main-side dialog.
+    grantMount(dir, confirmed = false) {
+        const verdict = this.mountGrantVerdict(dir);
+        if (!verdict.known) return false;
+        if (verdict.needsConfirmation && !confirmed) return false;
         this.browsedDirs.add(this._real(dir));
         return true;
     }
@@ -114,11 +207,13 @@ class FsCapabilities {
     // a browsed root and records its entries; ancestor listings are
     // display-only (grant=false, entries never recorded).
     canList(dir) {
-        if (this.isSensitive(dir)) return { ok: false, grant: false };
-        const normalized = this._normalize(dir);
+        if (this.isSensitive(dir) || this.isProtected(dir)) return { ok: false, grant: false };
         const real = this._real(dir);
-        const entry = this.listedEntries.get(normalized);
-        if (entry && entry.isDirectory) return { ok: true, grant: true };
+        const entry = this.listedEntries.get(this._key(dir));
+        // A displayed symlink dir only chains inside the roots; an
+        // escape target was never recorded (recordListing), and this
+        // re-check covers a target swapped after listing.
+        if (entry && entry.isDirectory && this._withinRoots(real)) return { ok: true, grant: true };
         for (const root of this._roots()) {
             if (this._isWithin(real, root)) return { ok: true, grant: true };
         }
@@ -128,17 +223,32 @@ class FsCapabilities {
         return { ok: false, grant: false };
     }
 
+    // Watching requires a granted (not display-only) directory:
+    // ancestor watch would leak change events for dirs the user
+    // never opened (Phase 12a).
+    canWatch(dir) {
+        return this.canList(dir).grant;
+    }
+
     recordListing(dir, entries, grant) {
         // Display-only (ancestor) listings record nothing: their
         // entries must not become capabilities, or listing / would
         // chain into listing/reading /etc/passwd (Phase 11a).
         if (!grant) return;
+        // Defence in depth: only dirs inside the roots become
+        // browsed roots (grantMount/grantRoot add roots explicitly).
+        if (!this._withinRoots(this._real(dir))) return;
         this.browsedDirs.add(this._real(dir));
         for (const entry of entries) {
             if (!entry || typeof entry.path !== "string") continue;
-            if (this.isSensitive(entry.path)) continue;
-            this.listedEntries.set(this._normalize(entry.path), {
-                realPath: this._real(entry.path),
+            if (this.isSensitive(entry.path) || this.isProtected(entry.path)) continue;
+            const realPath = this._real(entry.path);
+            // Symlink escape: the displayed name is inside a root
+            // but its target is not — recording it would let the
+            // bridge read/list outside every grant.
+            if (!this._withinRoots(realPath)) continue;
+            this.listedEntries.set(this._key(entry.path), {
+                realPath,
                 isDirectory: !!entry.isDirectory || !!entry.targetIsDirectory,
                 isFile: !!entry.isFile,
             });
@@ -146,25 +256,23 @@ class FsCapabilities {
     }
 
     canRead(file) {
-        const normalized = this._normalize(file);
-        if (this.grantedFiles.has(normalized)) return true;
-        if (this.isSensitive(file)) return false;
-        const entry = this.listedEntries.get(normalized);
+        if (this.isProtected(file) || this.isSensitive(file)) return false;
+        const entry = this.listedEntries.get(this._key(file));
         if (!entry || !entry.isFile) return false;
         // The entry must still resolve to what the listing saw; a
         // swapped symlink target is a different file than displayed.
-        return this._real(file) === entry.realPath;
+        return this._real(file) === entry.realPath && this._withinRoots(entry.realPath);
     }
 
     recordRead(file) {
-        this.readFiles.set(this._normalize(file), this._real(file));
+        if (this.isProtected(file) || this.isSensitive(file)) return;
+        this.readFiles.set(this._key(file), this._real(file));
     }
 
     canWrite(file) {
-        if (this.isSensitive(file)) return false;
-        const normalized = this._normalize(file);
-        const recordedReal = this.readFiles.get(normalized);
-        if (recordedReal === undefined) return false;
+        if (this.isProtected(file) || this.isSensitive(file)) return false;
+        const recordedReal = this.readFiles.get(this._key(file));
+        if (recordedReal === undefined || !this._withinRoots(recordedReal)) return false;
         // If the file still exists it must resolve to the same target
         // that was read; recreating a deleted file at the same path is
         // the editor's normal save-after-delete case.
@@ -176,29 +284,48 @@ class FsCapabilities {
     }
 
     // Dotfiles and config paths are persistence targets (.bashrc,
-    // ~/.config/...): main asks the user to confirm before the
-    // bridge writes them, even after an editor read.
+    // ~/.config/..., .git/config): main asks the user to confirm
+    // before the bridge writes them, even after an editor read.
     requiresWriteConfirmation(file) {
-        const segments = this._normalize(file).split(this.path.sep).filter(Boolean);
+        const segments = this._normalize(file)
+            .split(this.path.sep)
+            .filter(Boolean)
+            .map((segment) => segment.toLowerCase());
         const base = segments[segments.length - 1] || "";
-        return base.startsWith(".") || segments.includes(".config");
+        return base.startsWith(".") || segments.includes(".config") || segments.includes(".git");
     }
 
     canOpen(target) {
-        const normalized = this._normalize(target);
-        if (this.grantedFiles.has(normalized)) return true;
+        // Exact main-owned config files may open in the user's
+        // external editor; that grants no bridge read/write.
+        if (this.isProtected(target)) return true;
         if (this.isSensitive(target)) return false;
-        if (this.listedEntries.has(normalized)) return true;
+        if (this.listedEntries.has(this._key(target))) return true;
         const real = this._real(target);
         return this._roots().some((root) => real === root);
     }
 
     canExists(target) {
-        const normalized = this._normalize(target);
-        if (this.grantedFiles.has(normalized) || this.listedEntries.has(normalized)) return true;
+        if (this.isProtected(target) || this.listedEntries.has(this._key(target))) return true;
         if (this.isKnownMount(target)) return true;
         return this.canList(target).ok;
     }
 }
 
-module.exports = { FsCapabilities };
+// Display-only (ancestor) listings return names and kinds only —
+// sizes/mtimes of directories the user never opened are not the
+// renderer's business (Phase 12a). The file browser renders "--"
+// for the missing fields, exactly as for lstat failures.
+function displayOnlyEntries(entries) {
+    return entries.map((entry) => ({
+        name: entry.name,
+        path: entry.path,
+        isDirectory: !!entry.isDirectory,
+        isFile: !!entry.isFile,
+        isSymbolicLink: !!entry.isSymbolicLink,
+        targetIsDirectory: !!entry.targetIsDirectory,
+        ...(entry.lstatFailed ? { lstatFailed: true } : {}),
+    }));
+}
+
+module.exports = { FsCapabilities, displayOnlyEntries };

@@ -23,9 +23,26 @@ const ENV_DENYLIST = new Set([
     "ENV",
     "ZDOTDIR",
     "IFS",
+    // Shell/tool command hooks + PATH/HOME hijack (Phase 12a):
+    // these run commands or redirect program lookup at next launch.
+    "PROMPT_COMMAND",
+    "GIT_SSH_COMMAND",
+    "GIT_SSH",
+    "GIT_ASKPASS",
+    "SSH_ASKPASS",
+    "LESSOPEN",
+    "MANPAGER",
+    "PAGER",
+    "PATH",
+    "HOME",
 ]);
 function isDeniedEnvKey(key) {
-    return ENV_DENYLIST.has(key) || key.startsWith("LD_") || key.startsWith("DYLD_") || key.startsWith("_DYLD_");
+    // Case-insensitive: Windows env names are, and a lowercase
+    // "path" is never a legitimate distinct variable to set here.
+    const upper = key.toUpperCase();
+    return (
+        ENV_DENYLIST.has(upper) || upper.startsWith("LD_") || upper.startsWith("DYLD_") || upper.startsWith("_DYLD_")
+    );
 }
 
 const SETTINGS_TYPES = {
@@ -58,6 +75,7 @@ const SETTINGS_TYPES = {
     experimentalGlobeFeatures: "boolean",
     experimentalFeatures: "boolean",
     externalIpLookup: "boolean",
+    geoIpLookup: "boolean",
 };
 
 const STRING_LIMITS = { shell: 512, cwd: 4096, username: 128, pingAddr: 253, iface: 64 };

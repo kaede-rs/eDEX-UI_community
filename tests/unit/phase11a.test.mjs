@@ -68,8 +68,9 @@ test("fs capabilities: mounts grant nothing until grantMount picks one", () => {
     const { base, home } = makeTree();
     const caps = new FsCapabilities({ seedRoots: [home], mountRoots: [base] });
     assert.equal(caps.canList(base).grant, false);
-    assert.equal(caps.grantMount(path.join(base, "etc")), false); // not a mount root
-    assert.equal(caps.grantMount(base), true);
+    assert.equal(caps.grantMount(path.join(base, "etc"), true), false); // not a mount root
+    assert.equal(caps.grantMount(base), false); // Phase 12a: needs main-side confirmation
+    assert.equal(caps.grantMount(base, true), true);
     assert.equal(caps.canList(path.join(base, "etc")).ok, true);
 });
 
