@@ -1,0 +1,18 @@
+{
+    // Phase 10b: real type checking for the pure-logic lib modules.
+    // The rest of src/ is unchecked JS until the ESM/TS conversion;
+    // tsconfig.json stays as groundwork for that.
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "nodenext",
+        "moduleResolution": "nodenext",
+        "strict": true,
+        "noImplicitAny": false,
+        "checkJs": true,
+        "allowJs": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true
+    },
+    "include": ["src/lib/*.js"]
+}

@@ -1,10 +1,5 @@
-// Terminal WebSocket authentication (Phase 10a). The terminal socket
-// gives whoever connects a shell, so it must never be reachable by
-// other local processes or web pages: the server binds loopback only
-// (terminal.class.js) and every handshake must carry a per-launch
-// high-entropy token that main delivers to the renderer via the bridge
-// and nowhere else. Pure helpers here so the policy is unit-testable
-// without node-pty/Electron.
+// Terminal WebSocket token auth: loopback bind + per-launch token
+// delivered only via the bridge.
 const crypto = require("crypto");
 
 function generateTerminalToken() {

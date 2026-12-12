@@ -1,10 +1,8 @@
-// Pure IP classification for the geo bridge: accept IPv4 and IPv6
-// (the external-IP service can return either), and treat private /
-// loopback / link-local / unspecified addresses as "no geo record"
-// instead of an error — they have no MaxMind entry and must not spam
-// the log on every netstat poll (Phase 7 real-machine report).
+// Public-IP classification for the geo bridge: private/loopback/
+// link-local addresses are "no geo record", not an error.
 const net = require("net");
 
+/** @param {unknown} ip @returns {boolean} */
 function isPublicIp(ip) {
     if (typeof ip !== "string") return false;
     const version = net.isIP(ip);

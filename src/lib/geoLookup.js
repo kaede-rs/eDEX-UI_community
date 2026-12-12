@@ -1,13 +1,9 @@
-// Main-side MaxMind GeoIP reader (geolite2-redist + maxmind), lazy-loaded.
-// Formerly owned by the renderer (classes/netstat.class.js); moved to main
-// in Phase 5a so the sandboxed renderer never touches the filesystem or
-// downloads the database. One download attempt per app run, matching the
-// old renderer's single attempt: a failed load stays failed until restart
-// (the old code left the failure as an unhandled rejection in the
-// renderer; here it is recorded and lookup() rejects cleanly instead).
+// Main-side MaxMind GeoIP reader, lazy-loaded; one download attempt
+// per run, failures reject lookup() cleanly. See docs/history/.
 const path = require("path");
 const { app } = require("electron");
 
+/** @type {Promise<any> | null} */
 let readerPromise = null;
 let ready = false;
 
@@ -29,8 +25,12 @@ async function loadReader() {
     // downloaded database against the mirror's sha384 checksum
     // (verifyChecksums in its dist/download-helpers.js) before
     // returning, so no extra checksum step is needed here (Phase 10a).
-    await geolite2.downloadDbs({ path: cacheDir, dbList: ["GeoLite2-City"] });
-    const reader = await geolite2.open("GeoLite2-City", (dbPath) => maxmind.open(dbPath), cacheDir);
+    await geolite2.downloadDbs({ path: cacheDir, dbList: [/** @type {any} */ ("GeoLite2-City")] });
+    const reader = await geolite2.open(
+        /** @type {any} */ ("GeoLite2-City"),
+        (dbPath) => maxmind.open(dbPath),
+        cacheDir
+    );
     ready = true;
     return reader;
 }

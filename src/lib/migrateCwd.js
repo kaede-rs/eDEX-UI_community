@@ -1,5 +1,7 @@
 "use strict";
 
+// Migrate settings.cwd from the old config-dir default to home,
+// only when it still equals that default.
 const path = require("path");
 
 // Start-directory migration (Phase 8).
@@ -14,6 +16,7 @@ const path = require("path");
 // user and is never touched.
 //
 // Returns true when settings.cwd was rewritten.
+/** @param {any} settings @param {string} userDataDir @param {string} homeDir @returns {boolean} */
 function migrateSettingsCwd(settings, userDataDir, homeDir) {
     if (!settings || typeof settings.cwd !== "string") return false;
     if (path.resolve(settings.cwd) !== path.resolve(userDataDir)) return false;

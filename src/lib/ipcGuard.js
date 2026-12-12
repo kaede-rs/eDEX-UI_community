@@ -1,11 +1,4 @@
-// IPC sender validation + payload caps (Phase 10a).
-//
-// Every bridge handler is registered through handle()/on() here. A
-// call is only honoured when it comes from the app window's main
-// frame showing ui.html — a compromised subframe, a navigated page,
-// or another webContents cannot drive main. Payloads are size-capped
-// before any handler runs, so a renderer cannot make main allocate
-// unbounded strings/arrays/objects.
+// IPC sender validation + payload caps for every bridge handler.
 const MAX_PAYLOAD_BYTES = 12 * 1024 * 1024;
 const MAX_STRING_LENGTH = 10 * 1024 * 1024;
 const MAX_ARRAY_LENGTH = 10000;
@@ -13,7 +6,9 @@ const MAX_OBJECT_KEYS = 1000;
 const MAX_DEPTH = 8;
 const MAX_ARGS = 8;
 
+/** @type {any} */
 let appWindow = null;
+/** @type {any} */
 let logger = null;
 
 function setAppWindow(win, log) {
@@ -89,7 +84,7 @@ function on(ipc, channel, fn) {
             assertSender(event);
             assertPayload(args);
         } catch (err) {
-            if (logger) logger.warn(`Bridge validation: ${err.message} (${channel})`);
+            if (logger) logger.warn(`Bridge validation: ${/** @type {Error} */ (err).message} (${channel})`);
             return;
         }
         fn(event, ...args);

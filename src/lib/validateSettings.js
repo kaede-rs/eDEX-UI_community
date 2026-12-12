@@ -1,17 +1,5 @@
-// Pure settings / window-state validation for the edex.settings bridge
-// (§2.2), hardened in Phase 10a with semantic ranges and normalization.
-// Throws a plain Error on the first violation; the caller (_boot.js)
-// logs via signale.warn and rethrows, so the invoke rejects. Strict by
-// design: known keys only, each with the expected type — unknown keys
-// are rejected, not stripped, so a typo'd key fails loudly instead of
-// silently vanishing.
-//
-// shellArgs accepts the editor's string form or an array; env accepts
-// an object or the editor's JSON string form. normalizeShellArgs /
-// normalizeEnv turn both into the shapes node-pty / process env need —
-// before Phase 10a a string shellArgs was passed to node-pty as-is
-// (it expects an array) and an object env rendered as
-// "[object Object]" in the editor and came back as that string.
+// Settings/window-state validation for the bridge: known keys only,
+// strict types/ranges, unknown keys rejected. Throws on violation.
 const NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HOST_PATTERN = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;

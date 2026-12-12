@@ -1,9 +1,5 @@
-// systeminformation bridge allowlist (Phase 10a).
-//
-// The renderer used to name any property of the `si` object and main
-// called it — including inherited names like "constructor". Only the
-// methods the UI actually calls are allowed now, each with an argument
-// schema. Keep this list in sync with `window.si.*` call sites.
+// systeminformation allowlist: only methods the UI calls, with
+// argument schemas. Keep in sync with window.si.* call sites.
 const NO_ARG_METHODS = new Set([
     "battery",
     "blockDevices",
@@ -24,6 +20,7 @@ const NO_ARG_METHODS = new Set([
 // name from networkInterfaces(), or nothing for all interfaces.
 const IFACE_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 
+/** @param {unknown} type @param {unknown} args @returns {any[]} */
 function validateSysinfoCall(type, args) {
     if (typeof type !== "string") throw new Error("sysinfo method must be a string");
     if (!Array.isArray(args)) throw new Error("sysinfo arguments must be an array");

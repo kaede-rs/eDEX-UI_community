@@ -1,29 +1,5 @@
-// Filesystem bridge capabilities (Phase 10a).
-//
-// Before this, any absolute path the renderer named could be listed,
-// read, or — once it had named a directory to list — written under.
-// That made the write restriction meaningless: the renderer chose the
-// root. Now main tracks what the user has actually opened:
-//
-//   - seed roots: home, userData, the configured cwd, and directories
-//     the terminal itself cd'd into (observed by main, not claimed by
-//     the renderer);
-//   - browsed dirs: directories reached by listing a seed/browsed dir
-//     and opening one of its entries (or a mount root from the disk
-//     view);
-//   - listed entries: the exact files/dirs a listing returned — reads
-//     and opens are limited to these (plus explicitly granted config
-//     files), so a path the UI never displayed cannot be read;
-//   - read files: exact files read as text through the bridge — the
-//     only paths writeFile may write (the editor's save), verified by
-//     realpath so a symlink swapped after the read cannot redirect
-//     the write.
-//
-// Ancestors of a granted root may be *listed* (the file browser's
-// "go up" needs it) but listing an ancestor does not grant it as a
-// root. All checks resolve symlinks with realpath first, so a symlink
-// inside a granted dir pointing outside does not silently widen read
-// access beyond the exact entry the user saw.
+// Filesystem bridge capabilities: main grants access only to roots
+// and entries the user actually opened. See docs/history/PHASE-10a.md.
 const nodeFs = require("fs");
 const nodePath = require("path");
 

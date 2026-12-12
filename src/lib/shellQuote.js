@@ -1,11 +1,5 @@
-// Quote one argument for insertion into the user's shell (file-browser
-// cd / path insertion, fuzzy finder). Single quotes are the only safe
-// quoting in both POSIX shells and PowerShell: inside them, $, `, ",
-// ;, |, & and whitespace are all literal. The one character that cannot
-// appear inside single quotes is the quote itself — POSIX closes,
-// escapes and reopens ('\''), PowerShell doubles it ('').
-// Loaded as a classic script in the renderer (window.shellQuote) and
-// require()d by unit tests.
+// Single-quote one argument for POSIX shells / PowerShell insertion.
+/** @param {string} value @param {string} [platform] @returns {string} */
 function quoteShellArg(value, platform) {
     const text = String(value);
     if (platform === "win32") {
@@ -15,7 +9,7 @@ function quoteShellArg(value, platform) {
 }
 
 if (typeof window !== "undefined") {
-    window.shellQuote = quoteShellArg;
+    /** @type {any} */ (window).shellQuote = quoteShellArg;
 }
 if (typeof module !== "undefined" && module.exports) {
     module.exports = { quoteShellArg };
