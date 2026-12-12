@@ -58,6 +58,12 @@ class LocationGlobe {
 
             // Init animations
             this._animate = () => {
+                if (document.hidden) {
+                    // Phase 10b: don't tick the globe while hidden;
+                    // re-check shortly so it resumes on visible.
+                    setTimeout(() => requestAnimationFrame(window.mods.globe._animate), 500);
+                    return;
+                }
                 if (window.mods.globe.globe) {
                     window.mods.globe.globe.tick();
                 }
@@ -179,6 +185,7 @@ class LocationGlobe {
         return (Math.random() * (to - from) + from).toFixed(fixed) * 1;
     }
     updateLoc() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (window.mods.netstat.offline) {
             document.querySelector("div#mod_globe").setAttribute("class", "offline");
             document.querySelector("i.mod_globe_headerInfo").innerText = "(OFFLINE)";
@@ -221,6 +228,7 @@ class LocationGlobe {
         document.querySelector("div#mod_globe").setAttribute("class", "");
     }
     updateConns() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (!window.mods.globe.globe || window.mods.netstat.offline) return false;
         window.si.networkConnections().then((conns) => {
             const newconns = [];

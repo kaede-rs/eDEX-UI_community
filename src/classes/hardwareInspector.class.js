@@ -29,6 +29,7 @@ class HardwareInspector {
         }, 20000);
     }
     updateInfo() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         window.si.system().then((d) => {
             window.si.chassis().then((e) => {
                 document.getElementById("mod_hardwareInspector_manufacturer").innerText = this._trimDataString(

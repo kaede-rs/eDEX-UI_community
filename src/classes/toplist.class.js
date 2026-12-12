@@ -20,6 +20,7 @@ class Toplist {
         }, 2000);
     }
     updateList() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.currentlyUpdating) return;
 
         this.currentlyUpdating = true;
@@ -100,7 +101,7 @@ class Toplist {
         }
 
         function updateProcessList() {
-            if (currentlyUpdating) return;
+            if (document.hidden || currentlyUpdating) return;
             currentlyUpdating = true;
             window.si.processes().then((data) => {
                 if (window.settings.excludeThreadsFromToplist === true) {

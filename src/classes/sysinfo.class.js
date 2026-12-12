@@ -122,6 +122,7 @@ class Sysinfo {
             uptime.minutes;
     }
     updateBattery() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         window.si.battery().then((bat) => {
             const indicator = document.querySelector("#mod_sysinfo > div:last-child > h2");
             if (bat.hasBattery) {

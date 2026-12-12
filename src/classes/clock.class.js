@@ -19,6 +19,7 @@ class Clock {
         }, 1000);
     }
     updateClock() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         const time = new Date();
         let array = [time.getHours(), time.getMinutes(), time.getSeconds()];
 

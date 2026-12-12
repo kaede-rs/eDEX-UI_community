@@ -36,6 +36,7 @@ class RAMwatcher {
         }, 1500);
     }
     updateInfo() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.currentlyUpdating) return;
         this.currentlyUpdating = true;
         window.si.mem().then((data) => {

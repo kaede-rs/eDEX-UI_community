@@ -64,6 +64,9 @@ class Conninfo {
 
         this.charts[0].streamTo(document.getElementById("mod_conninfo_canvas_top"), 1000);
         this.charts[1].streamTo(document.getElementById("mod_conninfo_canvas_bottom"), 1000);
+        document.addEventListener("visibilitychange", () => {
+            this.charts.forEach((chart) => (document.hidden ? chart.stop() : chart.start()));
+        });
 
         // Init updater
         this.updateInfo();
@@ -72,6 +75,7 @@ class Conninfo {
         }, 1000);
     }
     updateInfo() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         const time = new Date().getTime();
 
         if (window.mods.netstat.offline || window.mods.netstat.iface === null) {

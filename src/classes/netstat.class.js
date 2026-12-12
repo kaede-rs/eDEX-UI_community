@@ -49,6 +49,7 @@ class Netstat {
         }, 2000);
     }
     async updateInfo() {
+        if (document.hidden) return;
         // The GeoIP DB loads lazily in main; poll its readiness until
         // the first successful check, exactly like the old
         // geolite2.open() callback set lastconn.finished.

@@ -98,6 +98,9 @@ class Cpuinfo {
             for (let i = 0; i < 2; i++) {
                 this.charts[i].streamTo(document.getElementById(`mod_cpuinfo_canvas_${i}`), 500);
             }
+            document.addEventListener("visibilitychange", () => {
+                this.charts.forEach((chart) => (document.hidden ? chart.stop() : chart.start()));
+            });
 
             // Init updater
             this.updatingCPUload = false;
@@ -126,6 +129,7 @@ class Cpuinfo {
         });
     }
     updateCPUload() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.updatingCPUload) return;
         this.updatingCPUload = true;
         window.si.currentLoad().then((data) => {
@@ -155,6 +159,7 @@ class Cpuinfo {
         });
     }
     updateCPUtemp() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         window.si.cpuTemperature().then((data) => {
             try {
                 document.getElementById("mod_cpuinfo_temp").innerText = `${data.max}°C`;
@@ -164,6 +169,7 @@ class Cpuinfo {
         });
     }
     updateCPUspeed() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.updatingCPUspeed) return;
         this.updatingCPUspeed = true;
         window.si.cpuCurrentSpeed().then((data) => {
@@ -177,6 +183,7 @@ class Cpuinfo {
         });
     }
     updateCPUtasks() {
+        if (document.hidden) return; // Phase 10b: no polling while hidden
         if (this.updatingCPUtasks) return;
         this.updatingCPUtasks = true;
         window.si.processes().then((data) => {

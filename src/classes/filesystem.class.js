@@ -96,6 +96,7 @@ class FilesystemDisplay {
         });
 
         this._timer = setInterval(() => {
+            if (document.hidden) return;
             if (this._runNextTick === true) {
                 this._runNextTick = false;
                 this.readFS(this.dirpath);
