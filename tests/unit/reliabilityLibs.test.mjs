@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { writeFileAtomicSync, writeFileAtomic, copyFileAtomicSync, copyFileAtomic } from "../../src/lib/atomicWrite.js";
 import { reserveExtraTerminalSlot, releaseExtraTerminalSlot } from "../../src/lib/terminalSlots.js";
-import { isPortFree, findFreePort } from "../../src/lib/portProbe.js";
+import { isPortFree, findFreePort, isBindConflict, attemptPorts } from "../../src/lib/portProbe.js";
 import { createWorkerBackoff } from "../../src/lib/workerBackoff.js";
 import { terminalFitCorrection } from "../../src/lib/terminalFit.js";
 
@@ -89,6 +89,46 @@ test("port probe: occupied port detected, findFreePort skips it", async () => {
     // Injected probe: all busy -> null; range past 65535 -> null.
     assert.equal(await findFreePort(3000, { attempts: 3, probe: async () => false }), null);
     assert.equal(await findFreePort(65535, { attempts: 3, probe: async (p) => p > 65535 }), null);
+});
+
+test("attemptPorts: bind conflict retries next port, other errors propagate, exhaustion is bounded", async () => {
+    const conflict = () => Object.assign(new Error("listen EADDRINUSE"), { code: "EADDRINUSE" });
+    assert.equal(isBindConflict(conflict()), true);
+    assert.equal(isBindConflict(new Error("nope")), false);
+    assert.equal(isBindConflict(null), false);
+
+    // Taken in the probe->bind window twice, third port binds; the
+    // caller learns the actual port.
+    const tried = [];
+    const bound = await attemptPorts([3000, 3001, 3002], async (port) => {
+        tried.push(port);
+        if (port < 3002) throw conflict();
+        return { port };
+    });
+    assert.deepEqual(tried, [3000, 3001, 3002]);
+    assert.equal(bound.port, 3002);
+    assert.equal(bound.value.port, 3002);
+    assert.equal(bound.error, null);
+
+    // Non-conflict failure: no retry on later ports.
+    let calls = 0;
+    await assert.rejects(
+        attemptPorts([3000, 3001], async () => {
+            calls++;
+            throw new Error("shell spawn failed");
+        }),
+        /shell spawn failed/
+    );
+    assert.equal(calls, 1);
+
+    // All conflict: bounded exhaustion carries the last error for
+    // the caller's guidance message.
+    const exhausted = await attemptPorts([3000, 3001], async () => {
+        throw conflict();
+    });
+    assert.equal(exhausted.port, null);
+    assert.equal(exhausted.value, null);
+    assert.match(exhausted.error.message, /EADDRINUSE/);
 });
 
 test("atomic write: replaces content, leaves no temp, failure keeps original", async () => {

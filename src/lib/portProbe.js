@@ -41,4 +41,39 @@ async function findFreePort(start, opts = {}) {
     return null;
 }
 
-module.exports = { isPortFree, findFreePort };
+/**
+ * @param {unknown} err
+ * @returns {boolean} whether err is a bind conflict worth retrying
+ * on the next port (the probe->bind TOCTOU window: another process
+ * can take the probed port before the terminal server binds it)
+ */
+function isBindConflict(err) {
+    return !!err && typeof err === "object" && /** @type {NodeJS.ErrnoException} */ (err).code === "EADDRINUSE";
+}
+
+/**
+ * Run attempt(port) for each candidate port until one succeeds.
+ * Only bind conflicts advance to the next port; any other failure
+ * propagates immediately (retrying a broken shell spawn on ten
+ * ports helps nobody). Exhaustion returns port/value null with the
+ * last bind error, so the caller can fail with guidance.
+ * @template T
+ * @param {number[]} ports candidate ports in order
+ * @param {(port: number) => Promise<T>} attempt
+ * @returns {Promise<{ port: number, value: T, error: null } | { port: null, value: null, error: Error | null }>}
+ */
+async function attemptPorts(ports, attempt) {
+    /** @type {Error | null} */
+    let lastError = null;
+    for (const port of ports) {
+        try {
+            return { port, value: await attempt(port), error: null };
+        } catch (err) {
+            if (!isBindConflict(err)) throw err;
+            lastError = /** @type {Error} */ (err);
+        }
+    }
+    return { port: null, value: null, error: lastError };
+}
+
+module.exports = { isPortFree, findFreePort, isBindConflict, attemptPorts };

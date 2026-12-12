@@ -6,7 +6,7 @@
 const Color = require("color").default;
 const { computeTerminalColors } = require("../lib/terminalColors.js");
 const { reserveExtraTerminalSlot, releaseExtraTerminalSlot } = require("../lib/terminalSlots.js");
-const { isPortFree } = require("../lib/portProbe.js");
+const { isPortFree, isBindConflict } = require("../lib/portProbe.js");
 
 // Populated by _boot.js as terminals are created; getConnection
 // rejects unknown ports.
@@ -96,6 +96,29 @@ function registerTerminalSpawn(ctx, deps) {
                 releaseExtraTerminalSlot(extraTtys, port);
                 signale.error(`TTY spawn failed on port ${port}: ${/** @type {Error} */ (err).message}`);
                 return { ok: false, error: `terminal spawn failed: ${/** @type {Error} */ (err).message}` };
+            }
+            // Confirm the bind before telling the renderer the
+            // port: the probe above is a TOCTOU window, and a port
+            // taken in between used to hand the tab a dead socket.
+            // On conflict, tear down and try the next slot.
+            try {
+                await term.whenListening;
+            } catch (err) {
+                term.close();
+                releaseExtraTerminalSlot(extraTtys, port);
+                if (isBindConflict(err)) {
+                    triedBusy.add(port);
+                    signale.warn(`Extra TTY port ${port} was taken before bind; trying the next slot.`);
+                    continue;
+                }
+                signale.error(`TTY spawn failed on port ${port}: ${/** @type {Error} */ (err).message}`);
+                return { ok: false, error: `terminal spawn failed: ${/** @type {Error} */ (err).message}` };
+            }
+            if (term._ttyExited) {
+                term.close();
+                releaseExtraTerminalSlot(extraTtys, port);
+                signale.error(`TTY spawn failed on port ${port}: shell exited during startup`);
+                return { ok: false, error: "terminal spawn failed: shell exited during startup" };
             }
             terminalRegistry.set(term.port, term);
             signale.success(`New terminal back-end initialized at ${port}`);

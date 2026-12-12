@@ -704,6 +704,11 @@ function createMainTerminal() {
             role: "client",
             parentId: "terminal0",
             port: edexAppInfo.terminalPort || window.settings.port || 3000,
+            // Main may still be starting, or may move the terminal
+            // to the next port on a bind conflict; the client
+            // retries and re-reads the actual port (see
+            // terminal.class.js).
+            retryConnect: true,
         }),
     };
     // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState

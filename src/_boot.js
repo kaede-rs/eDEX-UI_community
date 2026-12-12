@@ -76,7 +76,7 @@ const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeome
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 const { defaultSettings } = require("./lib/bootDefaults.js");
 const { writeFileAtomicSync, writeFileAtomic } = require("./lib/atomicWrite.js");
-const { findFreePort } = require("./lib/portProbe.js");
+const { findFreePort, attemptPorts } = require("./lib/portProbe.js");
 // Actual main-terminal port after the availability probe/fallback;
 // null until initApp chooses it, before createWindow,
 // so the renderer's getAppInfo always carries the real port.
@@ -684,23 +684,58 @@ async function initApp() {
         settings.env
     );
 
-    signale.pending(`Creating new terminal process on port ${actualTerminalPort}`);
-    tty = new Terminal({
-        role: "server",
-        shell: settings.shell,
-        params: settings.shellArgs,
-        cwd: settings.cwd,
-        env: cleanEnv,
-        port: actualTerminalPort,
-        onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
+    // The probe above and the bind here are a TOCTOU window:
+    // another process can take the probed port in between. Await
+    // the actual bind and retry the next ports (bounded) on
+    // EADDRINUSE; the renderer re-reads getAppInfo on each connect
+    // attempt, so it learns the port that finally bound.
+    const candidatePorts = Array.from({ length: 10 }, (_, i) => actualTerminalPort + i).filter((port) => port <= 65535);
+    const bound = await attemptPorts(candidatePorts, async (port) => {
+        signale.pending(`Creating new terminal process on port ${port}`);
+        const candidate = new Terminal({
+            role: "server",
+            shell: settings.shell,
+            params: settings.shellArgs,
+            cwd: settings.cwd,
+            env: cleanEnv,
+            port,
+            onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
+        });
+        // A superseded candidate (bind conflict, being torn down
+        // for the retry) must not quit the app when its shell dies.
+        let superseded = false;
+        candidate.onclosed = (code, signal) => {
+            if (superseded) return;
+            candidate.ondisconnected = () => {};
+            signale.complete("Terminal exited", code, signal);
+            app.quit();
+        };
+        try {
+            await candidate.whenListening;
+        } catch (err) {
+            superseded = true;
+            candidate.close();
+            throw err;
+        }
+        return candidate;
     });
+    if (!bound.value) {
+        throw new Error(
+            `No free terminal port in ${candidatePorts[0]}-${candidatePorts[candidatePorts.length - 1]} ` +
+                `(${bound.error ? bound.error.message : "all busy"}); ` +
+                'free one or change "port" in settings.json, then restart eDEX-UI.'
+        );
+    }
+    tty = bound.value;
+    if (bound.port !== actualTerminalPort) {
+        signale.warn(
+            `Terminal port ${actualTerminalPort} was taken before bind; using ${bound.port} for this session ` +
+                "(settings.json unchanged)."
+        );
+        actualTerminalPort = bound.port;
+    }
     terminalRegistry.set(tty.port, tty);
     signale.success(`Terminal back-end initialized!`);
-    tty.onclosed = (code, signal) => {
-        tty.ondisconnected = () => {};
-        signale.complete("Terminal exited", code, signal);
-        app.quit();
-    };
     tty.onopened = () => {
         signale.success("Connected to frontend!");
         bootTiming("terminal connected");

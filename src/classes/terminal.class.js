@@ -119,26 +119,35 @@ class Terminal {
                 .forEach((textarea) => textarea.setAttribute("readonly", "readonly"));
             this.term.focus();
 
-            window.edex.terminal.send(this.port, "Renderer startup");
-            window.edex.terminal.onMessage(this.port, (...args) => {
-                switch (args[0]) {
-                    case "New cwd":
-                        this.cwd = args[1];
-                        this.oncwdchange(this.cwd);
-                        break;
-                    case "Fallback cwd":
-                        this.cwd = "FALLBACK |-- " + args[1];
-                        this.oncwdchange(this.cwd);
-                        break;
-                    case "New process":
-                        if (this.onprocesschange) {
-                            this.onprocesschange(args[1]);
-                        }
-                        break;
-                    default:
-                        return;
-                }
-            });
+            // Announce + subscribe for the current port; re-run when
+            // a connect retry learns the main terminal moved ports
+            // (bind-conflict retry in main), so cwd/process updates
+            // follow the socket to the new channel.
+            this._unsubscribeMessages = null;
+            this._announceToServer = () => {
+                if (this._unsubscribeMessages) this._unsubscribeMessages();
+                window.edex.terminal.send(this.port, "Renderer startup");
+                this._unsubscribeMessages = window.edex.terminal.onMessage(this.port, (...args) => {
+                    switch (args[0]) {
+                        case "New cwd":
+                            this.cwd = args[1];
+                            this.oncwdchange(this.cwd);
+                            break;
+                        case "Fallback cwd":
+                            this.cwd = "FALLBACK |-- " + args[1];
+                            this.oncwdchange(this.cwd);
+                            break;
+                        case "New process":
+                            if (this.onprocesschange) {
+                                this.onprocesschange(args[1]);
+                            }
+                            break;
+                        default:
+                            return;
+                    }
+                });
+            };
+            this._announceToServer();
             this.resendCWD = () => {
                 this.oncwdchange(this.cwd || null);
             };
@@ -149,34 +158,77 @@ class Terminal {
             // so other local processes / web pages cannot get a shell.
             this.socket = null;
             this._socketQueue = [];
-            this._connectSocket = async () => {
+            // onclose fires exactly once: the socket close event and
+            // a failed connect attempt both lead here, and the tab
+            // teardown behind onclose is not idempotent.
+            this._closeNotified = false;
+            this._notifyClose = (e) => {
+                if (this._closeNotified) return;
+                this._closeNotified = true;
+                if (this.onclose) this.onclose(e);
+            };
+            this._connectOnce = async () => {
                 const connection = await window.edex.terminal.getConnection(this.port);
                 // Token in the subprotocol header, not the URL (Phase 11a).
                 const socket = new WebSocket(`ws://127.0.0.1:${connection.port}/`, ["edex-terminal", connection.token]);
                 this.socket = socket;
-                let opened = false;
-                socket.onopen = () => {
-                    opened = true;
-                    const attachAddon = new AttachAddon(socket);
-                    this.term.loadAddon(attachAddon);
-                    for (const queued of this._socketQueue) socket.send(queued);
-                    this._socketQueue = [];
-                    this.fit();
-                };
-                socket.onerror = (e) => {
-                    console.warn("Terminal socket error", e);
-                };
-                socket.onclose = (e) => {
-                    if (!opened) {
-                        this.term.writeln(
-                            `\x1b[1m[terminal disconnected: could not connect on port ${connection.port}]\x1b[0m`
-                        );
-                    }
-                    if (this.onclose) {
-                        this.onclose(e);
-                    }
-                };
                 socket.addEventListener("message", this._onSocketMessage);
+                await new Promise((resolve, reject) => {
+                    let opened = false;
+                    socket.onopen = () => {
+                        opened = true;
+                        const attachAddon = new AttachAddon(socket);
+                        this.term.loadAddon(attachAddon);
+                        for (const queued of this._socketQueue) socket.send(queued);
+                        this._socketQueue = [];
+                        this.fit();
+                        resolve();
+                    };
+                    socket.onerror = (e) => {
+                        console.warn("Terminal socket error", e);
+                    };
+                    socket.onclose = (e) => {
+                        if (opened) {
+                            this._notifyClose(e);
+                        } else {
+                            reject(new Error(`could not connect on port ${connection.port}`));
+                        }
+                    };
+                });
+            };
+            // The main terminal retries for a while: it is created
+            // before the server exists, and main may move it to the
+            // next port when the probed one is taken in the
+            // probe->bind window, so each attempt re-reads the
+            // actual port from getAppInfo. Extra tabs spawn only
+            // after main confirms the bind, so one attempt is
+            // enough there and failure tears the tab down promptly.
+            this._connectSocket = async () => {
+                const attempts = opts.retryConnect ? 40 : 1;
+                let lastError = null;
+                for (let attempt = 0; attempt < attempts; attempt++) {
+                    if (opts.retryConnect) {
+                        try {
+                            const info = await window.edex.app.getAppInfo();
+                            if (Number.isInteger(info.terminalPort) && info.terminalPort !== this.port) {
+                                this.port = info.terminalPort;
+                                this._announceToServer();
+                            }
+                        } catch {
+                            // Keep the current port; connect may still work.
+                        }
+                    }
+                    try {
+                        await this._connectOnce();
+                        return;
+                    } catch (err) {
+                        lastError = err;
+                    }
+                    if (attempt + 1 < attempts) {
+                        await new Promise((resolve) => setTimeout(resolve, 250));
+                    }
+                }
+                throw lastError || new Error("terminal connect failed");
             };
 
             this.lastSoundFX = Date.now();
@@ -211,7 +263,7 @@ class Terminal {
             this._connectSocket().catch((e) => {
                 console.warn("Terminal socket connect failed", e);
                 this.term.writeln(`\x1b[1m[terminal disconnected: ${e.message}]\x1b[0m`);
-                if (this.onclose) this.onclose(e);
+                this._notifyClose(e);
             });
 
             parent.addEventListener("wheel", (e) => {
@@ -520,10 +572,22 @@ class Terminal {
                     );
                 },
             });
+            // Bind confirmation for the caller: the port probe and
+            // this bind are a TOCTOU window, so spawn paths await
+            // whenListening and retry the next port on EADDRINUSE
+            // instead of leaving a silently dead terminal. Errors
+            // after a successful bind only log (below); rejecting
+            // an already-resolved promise is a no-op.
+            this.whenListening = new Promise((resolve, reject) => {
+                this._resolveListening = resolve;
+                this._rejectListening = reject;
+            });
+            this.wss.once("listening", () => this._resolveListening());
             this.wss.on("error", (err) => {
                 // e.g. EADDRINUSE on respawn: log, never crash main
                 // via uncaughtException (Phase 11a).
                 console.error(`Terminal websocket error on port ${this.port}:`, err.message);
+                this._rejectListening(err);
             });
             this._ipcHandler = (e, ...args) => {
                 try {
