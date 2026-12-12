@@ -37,17 +37,15 @@
         "mime-types": "^3.0.2",
         "node-pty": "1.1.0",
         "pdfjs-dist": "^6.5.438",
-        "pretty-bytes": "7.2.0",
         "shell-env": "4.0.3",
         "signale": "1.4.0",
         "smoothie": "1.36.1",
         "systeminformation": "5.33.34",
-        "tail": "2.2.6",
         "username": "7.0.0",
-        "which": "2.0.2",
+        "which": "^7.0.0",
         "ws": "8.23.2"
     },
     "optionalDependencies": {
-        "osx-temperature-sensor": "1.0.7"
+        "osx-temperature-sensor": "^1.0.8"
     }
 }

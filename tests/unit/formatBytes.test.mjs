@@ -6,7 +6,7 @@ import formatBytes from "../../src/lib/formatBytes.js";
 // only; pin its output against the real package for a value sweep.
 // pretty-bytes 7 is ESM-only, so the reference is loaded by dynamic
 // import (require() would return the module namespace, not the function).
-const { default: prettyBytes } = await import("../../src/node_modules/pretty-bytes/index.js");
+const { default: prettyBytes } = await import("../../node_modules/pretty-bytes/index.js");
 
 const VALUES = [
     0,
