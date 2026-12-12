@@ -23,7 +23,12 @@ async function loadReader() {
 }
 
 function getReader() {
-    if (!readerPromise) readerPromise = loadReader();
+    if (!readerPromise) {
+        readerPromise = loadReader();
+        // One attempt per run by design; log why it failed instead of
+        // leaving geo silently dead (bridge turns it into null).
+        readerPromise.catch((err) => console.warn("GeoIP database load failed:", err && err.message));
+    }
     return readerPromise;
 }
 
