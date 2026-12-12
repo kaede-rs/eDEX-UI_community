@@ -77,6 +77,25 @@ function settingsChangeConfirmation(current, next) {
     scalarChange("shell");
     scalarChange("cwd");
     scalarChange("pingAddr");
+    // GeoIP opt-in + MaxMind credentials (Phase 16): enabling a
+    // network download and storing a secret are persistence a
+    // compromised renderer should not flip silently. Only the
+    // key names are shown, never the credential values.
+    if (next.geoIpLookup !== undefined && (!baseline || next.geoIpLookup !== baseline.geoIpLookup)) {
+        if (baseline || next.geoIpLookup === true) {
+            changes.push("geoIpLookup");
+            lines.push(
+                `geoIpLookup: ${baseline && baseline.geoIpLookup === true ? "true" : "false"} -> ${next.geoIpLookup === true ? "true" : "false"}`
+            );
+        }
+    }
+    for (const key of ["maxmindAccountId", "maxmindLicenseKey"]) {
+        if (next[key] === undefined) continue;
+        const before = baseline ? baseline[key] || "" : "";
+        if (next[key] === before) continue;
+        changes.push(key);
+        lines.push(`${key}: ${before ? "(set)" : "(unset)"} -> ${next[key] ? "(set)" : "(unset)"} (value not shown)`);
+    }
 
     if (next.shellArgs !== undefined) {
         const nextArgs = normalizedOrRaw(normalizeShellArgs, next.shellArgs);

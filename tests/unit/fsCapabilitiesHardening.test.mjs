@@ -254,10 +254,40 @@ test("env denylist: command hooks and PATH/HOME rejected, geoIpLookup accepted",
         "PATH",
         "HOME",
         "path",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_CONFIG_SYSTEM",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_KEY_0",
+        "GIT_CONFIG_VALUE_0",
+        "EDITOR",
+        "VISUAL",
+        "BROWSER",
+        "GIT_PAGER",
+        "SHELLOPTS",
+        "BASHOPTS",
+        "INPUTRC",
+        "HISTFILE",
+        "NODE_EXTRA_CA_CERTS",
+        "SSL_CERT_FILE",
     ]) {
         assert.throws(() => validateSettings({ env: { [key]: "x" } }), /not allowed/, key);
     }
     validateSettings({ env: { FOO: "bar" }, geoIpLookup: false, externalIpLookup: false });
+});
+
+test("maxmind credential settings validate shape without echoing the key", () => {
+    validateSettings({ maxmindAccountId: "", maxmindLicenseKey: "" });
+    validateSettings({ maxmindAccountId: "123456", maxmindLicenseKey: "abcdefghijklmnop" });
+    assert.throws(() => validateSettings({ maxmindAccountId: "abc" }), /maxmindAccountId/);
+    assert.throws(() => validateSettings({ maxmindAccountId: 123456 }), /maxmindAccountId/);
+    assert.throws(() => validateSettings({ maxmindLicenseKey: "short" }), /maxmindLicenseKey/);
+    assert.throws(() => validateSettings({ maxmindLicenseKey: "has space in it ok" }), /maxmindLicenseKey/);
+    try {
+        validateSettings({ maxmindLicenseKey: "x".repeat(200) });
+        assert.fail("oversized key must throw");
+    } catch (err) {
+        assert.ok(!err.message.includes("xxxx")); // secret never echoed
+    }
 });
 
 test("paste sanitize strips bracketed-paste escapes and controls, keeps text", () => {

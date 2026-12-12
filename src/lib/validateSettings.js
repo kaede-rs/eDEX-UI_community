@@ -35,13 +35,38 @@ const ENV_DENYLIST = new Set([
     "PAGER",
     "PATH",
     "HOME",
+    // Indirect command/config injection (Phase 16): git config
+    // can set core.sshCommand/core.pager, editor/browser/pager
+    // hooks run on common commands, shell option files and
+    // history/inputrc redirect shell behaviour, CA cert overrides
+    // weaken TLS verification for child processes.
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_SYSTEM",
+    "GIT_CONFIG_COUNT",
+    "EDITOR",
+    "VISUAL",
+    "BROWSER",
+    "GIT_PAGER",
+    "SHELLOPTS",
+    "BASHOPTS",
+    "INPUTRC",
+    "HISTFILE",
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
 ]);
 function isDeniedEnvKey(key) {
     // Case-insensitive: Windows env names are, and a lowercase
     // "path" is never a legitimate distinct variable to set here.
     const upper = key.toUpperCase();
     return (
-        ENV_DENYLIST.has(upper) || upper.startsWith("LD_") || upper.startsWith("DYLD_") || upper.startsWith("_DYLD_")
+        ENV_DENYLIST.has(upper) ||
+        upper.startsWith("LD_") ||
+        upper.startsWith("DYLD_") ||
+        upper.startsWith("_DYLD_") ||
+        // GIT_CONFIG_KEY_<n>/GIT_CONFIG_VALUE_<n> pairs inject
+        // arbitrary git config (incl. core.sshCommand).
+        upper.startsWith("GIT_CONFIG_KEY_") ||
+        upper.startsWith("GIT_CONFIG_VALUE_")
     );
 }
 
@@ -76,6 +101,8 @@ const SETTINGS_TYPES = {
     experimentalFeatures: "boolean",
     externalIpLookup: "boolean",
     geoIpLookup: "boolean",
+    maxmindAccountId: "maxmindAccountId",
+    maxmindLicenseKey: "maxmindLicenseKey",
 };
 
 const STRING_LIMITS = { shell: 512, cwd: 4096, username: 128, pingAddr: 253, iface: 64 };
@@ -249,6 +276,23 @@ function validateSettings(settings) {
                     (typeof value !== "string" || value.length > STRING_LIMITS.iface || /[\s\0]/.test(value))
                 ) {
                     throw new Error("settings.iface must be a string or false");
+                }
+                break;
+            case "maxmindAccountId":
+                // MaxMind account IDs are numeric; empty = unset.
+                if (typeof value !== "string" || (value !== "" && !/^[0-9]{1,20}$/.test(value))) {
+                    throw new Error("settings.maxmindAccountId must be empty or a numeric MaxMind account ID");
+                }
+                break;
+            case "maxmindLicenseKey":
+                // Secret: validate shape only, never echo the value.
+                if (
+                    typeof value !== "string" ||
+                    value.length > 128 ||
+                    /[\s\0]/.test(value) ||
+                    (value !== "" && value.length < 8)
+                ) {
+                    throw new Error("settings.maxmindLicenseKey must be empty or a MaxMind license key");
                 }
                 break;
             default:

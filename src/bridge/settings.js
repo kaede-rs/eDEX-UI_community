@@ -1,7 +1,9 @@
 // Settings namespace of the window.edex bridge: settings/shortcuts/
 // window-state reads and the validated, confirmation-gated save.
+const path = require("path");
 const { validateSettings } = require("../lib/validateSettings.js");
 const { settingsChangeConfirmation } = require("../lib/confirmPolicy.js");
+const { deleteGeoDb } = require("../lib/geoDbDownload.js");
 
 function registerSettings(ctx) {
     const {
@@ -17,6 +19,7 @@ function registerSettings(ctx) {
         lastWindowStateFile,
         writeFileAtomicSync,
         signale,
+        userDataDir,
     } = ctx;
     // settings
     // Strict validation (§2.2) lives in lib/validateSettings.js (pure,
@@ -48,6 +51,17 @@ function registerSettings(ctx) {
             reject("settings save cancelled by user");
         }
         writeFileAtomicSync(settingsFile, JSON.stringify(settings, null, 4));
+        // Removing the MaxMind credentials deletes the downloaded
+        // database with them (GeoLite EULA lifecycle, Phase 16):
+        // without the user's own license there is nothing to
+        // refresh it under. Best-effort; the save already landed.
+        const hadCredentials = onDisk && (onDisk.maxmindAccountId || onDisk.maxmindLicenseKey);
+        const hasCredentials = settings.maxmindAccountId && settings.maxmindLicenseKey;
+        if (hadCredentials && !hasCredentials) {
+            deleteGeoDb(path.join(userDataDir, "geoIPcache")).catch((err) =>
+                signale.warn(`Could not delete GeoIP database after credential removal: ${err.message}`)
+            );
+        }
         return true;
     });
     handle(ipc, "edex:settings:getShortcuts", () => {

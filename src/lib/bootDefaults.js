@@ -28,7 +28,12 @@ function defaultSettings(homeDir = os.homedir(), platform = process.platform) {
         experimentalGlobeFeatures: false,
         experimentalFeatures: false,
         externalIpLookup: true,
-        geoIpLookup: true,
+        // GeoIP is opt-in (Phase 16): the database is downloaded
+        // from MaxMind with the user's own account ID + license
+        // key; the fork does not redistribute it.
+        geoIpLookup: false,
+        maxmindAccountId: "",
+        maxmindLicenseKey: "",
     };
 }
 

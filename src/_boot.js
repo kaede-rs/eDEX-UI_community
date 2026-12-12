@@ -353,6 +353,7 @@ const fsCaps = new FsCapabilities({
  * @property {import("electron").GlobalShortcut} globalShortcut
  * @property {string} srcDir
  * @property {string} settingsFile
+ * @property {string} userDataDir
  * @property {string} shortcutsFile
  * @property {string} lastWindowStateFile
  * @property {string} themesDir
@@ -388,6 +389,7 @@ const ctx = {
     globalShortcut,
     srcDir: __dirname,
     settingsFile,
+    userDataDir: app.getPath("userData"),
     shortcutsFile,
     lastWindowStateFile,
     themesDir,

@@ -7,11 +7,23 @@ import zlib from "node:zlib";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { ensureGeoDb, extractFileFromTarGz, sha384Hex } = require("../../src/lib/geoDbDownload.js");
+const {
+    ensureGeoDb,
+    deleteGeoDb,
+    pruneExpiredGeoDb,
+    extractFileFromTarGz,
+    readBodyCapped,
+    sha256Hex,
+    MAX_DB_AGE_MS,
+    REFRESH_INTERVAL_MS,
+} = require("../../src/lib/geoDbDownload.js");
 
-// The geo DB download used to be geolite2-redist (got/tar/rimraf/glob);
-// the builtin replacement must keep the checksum contract: only a
-// sha384-verified database ever replaces the cached copy.
+// Phase 16: the database is downloaded from MaxMind with the
+// user's own credentials (the fork never redistributes it), the
+// tarball sha256 is verified before the atomic rename, downloads
+// are capped while streaming, and the EULA lifecycle applies:
+// refresh at most daily, delete copies older than 30 days that
+// cannot refresh, unknown-age copies count as expired.
 
 function tarEntry(name, data, type = "0") {
     const header = Buffer.alloc(512);
@@ -29,14 +41,36 @@ function tarGz(entries) {
 }
 
 const DB_BYTES = Buffer.from("fake-mmdb-contents".repeat(100));
+const CREDS = { accountId: "123456", licenseKey: "test-license-key" };
+const NOW = 1_800_000_000_000;
 
-function fakeFetch({ checksum, tarball, failChecksum = false }) {
+function tmpDir() {
+    return fs.mkdtempSync(path.join(os.tmpdir(), "edex-geo-"));
+}
+
+function seedDb(dir, downloadedAt) {
+    fs.writeFileSync(path.join(dir, "GeoLite2-City.mmdb"), DB_BYTES);
+    if (downloadedAt !== null) {
+        fs.writeFileSync(
+            path.join(dir, "GeoLite2-City.meta.json"),
+            JSON.stringify({ downloadedAt, lastCheckedAt: downloadedAt })
+        );
+    }
+}
+
+// Mocked MaxMind: checksum endpoint + tarball endpoint, both
+// requiring the exact basic-auth header. No live service is hit.
+function fakeFetch({ tarball, checksum, fail = false }) {
     const calls = [];
-    const fetchImpl = async (url) => {
-        calls.push(url);
-        if (url.endsWith(".sha384")) {
-            if (failChecksum) throw new Error("network down");
-            return { ok: true, status: 200, text: async () => checksum + "\n" };
+    const fetchImpl = async (url, opts = {}) => {
+        calls.push({ url, auth: opts.headers && opts.headers.Authorization });
+        if (fail) throw new Error("network down");
+        if (url.includes("suffix=tar.gz.sha256")) {
+            return {
+                ok: true,
+                status: 200,
+                arrayBuffer: async () => Buffer.from(`${checksum}  GeoLite2-City.tar.gz\n`),
+            };
         }
         return { ok: true, status: 200, arrayBuffer: async () => tarball };
     };
@@ -62,40 +96,115 @@ test("extractFileFromTarGz: pax path override and GNU long name", () => {
     assert.deepEqual(extractFileFromTarGz(gnu, "GeoLite2-City.mmdb"), DB_BYTES);
 });
 
-test("ensureGeoDb: downloads, verifies sha384, writes cache file", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edex-geo-"));
+test("ensureGeoDb: downloads from MaxMind with basic auth, verifies sha256, writes meta", async () => {
+    const dir = tmpDir();
     const tarball = tarGz([tarEntry("GeoLite2-City/GeoLite2-City.mmdb", DB_BYTES)]);
-    const { fetchImpl } = fakeFetch({ checksum: sha384Hex(DB_BYTES), tarball });
-    const dbPath = await ensureGeoDb(dir, { fetchImpl });
+    const { fetchImpl, calls } = fakeFetch({ tarball, checksum: sha256Hex(tarball) });
+    const dbPath = await ensureGeoDb(dir, { ...CREDS, fetchImpl, now: NOW });
     assert.equal(dbPath, path.join(dir, "GeoLite2-City.mmdb"));
     assert.deepEqual(fs.readFileSync(dbPath), DB_BYTES);
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, "GeoLite2-City.meta.json"), "utf8"));
+    assert.deepEqual(meta, { downloadedAt: NOW, lastCheckedAt: NOW });
+    assert.equal(calls.length, 2);
+    assert.ok(
+        calls.every((call) =>
+            call.url.startsWith("https://download.maxmind.com/geoip/databases/GeoLite2-City/download")
+        )
+    );
+    const expectedAuth = `Basic ${Buffer.from("123456:test-license-key").toString("base64")}`;
+    assert.ok(calls.every((call) => call.auth === expectedAuth));
 });
 
-test("ensureGeoDb: up-to-date cache skips the tarball download", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edex-geo-"));
-    fs.writeFileSync(path.join(dir, "GeoLite2-City.mmdb"), DB_BYTES);
-    const { fetchImpl, calls } = fakeFetch({ checksum: sha384Hex(DB_BYTES), tarball: Buffer.alloc(0) });
-    await ensureGeoDb(dir, { fetchImpl });
-    assert.equal(calls.length, 1);
-    assert.ok(calls[0].endsWith(".sha384"));
+test("ensureGeoDb: no credentials never downloads and explains itself", async () => {
+    const dir = tmpDir();
+    let called = false;
+    const fetchImpl = async () => {
+        called = true;
+        throw new Error("must not be called");
+    };
+    await assert.rejects(() => ensureGeoDb(dir, { fetchImpl, now: NOW }), /no MaxMind account ID/);
+    assert.equal(called, false);
+});
+
+test("ensureGeoDb: fresh copy skips the network entirely (daily refresh cap)", async () => {
+    const dir = tmpDir();
+    seedDb(dir, NOW - REFRESH_INTERVAL_MS + 1000);
+    let called = false;
+    const fetchImpl = async () => {
+        called = true;
+        throw new Error("must not be called");
+    };
+    const dbPath = await ensureGeoDb(dir, { ...CREDS, fetchImpl, now: NOW });
+    assert.deepEqual(fs.readFileSync(dbPath), DB_BYTES);
+    assert.equal(called, false);
 });
 
 test("ensureGeoDb: checksum mismatch never replaces the cached copy", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edex-geo-"));
-    fs.writeFileSync(path.join(dir, "GeoLite2-City.mmdb"), DB_BYTES);
-    const other = Buffer.from("different-db");
-    const tarball = tarGz([tarEntry("GeoLite2-City.mmdb", other)]);
-    // Mirror claims the new DB hashes to something it does not.
-    const { fetchImpl } = fakeFetch({ checksum: sha384Hex(Buffer.from("not-the-db")), tarball });
-    await assert.rejects(() => ensureGeoDb(dir, { fetchImpl }), /checksum mismatch/);
-    assert.deepEqual(fs.readFileSync(path.join(dir, "GeoLite2-City.mmdb")), DB_BYTES);
+    const dir = tmpDir();
+    seedDb(dir, NOW - 2 * REFRESH_INTERVAL_MS);
+    const other = tarGz([tarEntry("GeoLite2-City.mmdb", Buffer.from("different-db"))]);
+    const { fetchImpl } = fakeFetch({ tarball: other, checksum: sha256Hex(Buffer.from("not-the-tarball")) });
+    // Refresh fails but the copy is within 30 days: kept, no throw.
+    const dbPath = await ensureGeoDb(dir, { ...CREDS, fetchImpl, now: NOW });
+    assert.deepEqual(fs.readFileSync(dbPath), DB_BYTES);
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, "GeoLite2-City.meta.json"), "utf8"));
+    assert.equal(meta.lastCheckedAt, NOW); // no retry until tomorrow
 });
 
-test("ensureGeoDb: offline keeps cached DB, errors without one", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edex-geo-"));
-    const { fetchImpl } = fakeFetch({ checksum: "", tarball: Buffer.alloc(0), failChecksum: true });
-    await assert.rejects(() => ensureGeoDb(dir, { fetchImpl }), /network down/);
-    fs.writeFileSync(path.join(dir, "GeoLite2-City.mmdb"), DB_BYTES);
-    const dbPath = await ensureGeoDb(dir, { fetchImpl });
+test("ensureGeoDb: offline keeps a within-30-days copy, deletes an expired one", async () => {
+    const dir = tmpDir();
+    seedDb(dir, NOW - 10 * REFRESH_INTERVAL_MS);
+    const { fetchImpl } = fakeFetch({ tarball: Buffer.alloc(0), checksum: "", fail: true });
+    const dbPath = await ensureGeoDb(dir, { ...CREDS, fetchImpl, now: NOW });
     assert.deepEqual(fs.readFileSync(dbPath), DB_BYTES);
+
+    seedDb(dir, NOW - MAX_DB_AGE_MS - 1);
+    await assert.rejects(() => ensureGeoDb(dir, { ...CREDS, fetchImpl, now: NOW }), /network down/);
+    assert.equal(fs.existsSync(path.join(dir, "GeoLite2-City.mmdb")), false);
+    assert.equal(fs.existsSync(path.join(dir, "GeoLite2-City.meta.json")), false);
+});
+
+test("ensureGeoDb: unknown-age legacy copy is expired without credentials", async () => {
+    const dir = tmpDir();
+    seedDb(dir, null); // old mirror-path copy: no meta
+    await assert.rejects(() => ensureGeoDb(dir, { now: NOW }), /no MaxMind account ID/);
+    assert.equal(fs.existsSync(path.join(dir, "GeoLite2-City.mmdb")), false);
+});
+
+test("pruneExpiredGeoDb / deleteGeoDb: lifecycle cleanup", async () => {
+    const dir = tmpDir();
+    assert.equal(await pruneExpiredGeoDb(dir, NOW), false); // nothing cached
+    seedDb(dir, NOW - 1000);
+    assert.equal(await pruneExpiredGeoDb(dir, NOW), false); // fresh: kept
+    assert.equal(await pruneExpiredGeoDb(dir, NOW + MAX_DB_AGE_MS + 1), true); // expired: deleted
+    assert.equal(fs.existsSync(path.join(dir, "GeoLite2-City.mmdb")), false);
+
+    seedDb(dir, NOW);
+    await deleteGeoDb(dir);
+    assert.equal(fs.existsSync(path.join(dir, "GeoLite2-City.mmdb")), false);
+    assert.equal(fs.existsSync(path.join(dir, "GeoLite2-City.meta.json")), false);
+});
+
+test("readBodyCapped: cap aborts while streaming, not after buffering", async () => {
+    let cancelled = false;
+    const chunk = new Uint8Array(600);
+    const response = {
+        headers: { get: () => null },
+        body: {
+            getReader: () => {
+                let reads = 0;
+                return {
+                    read: async () => (++reads <= 5 ? { done: false, value: chunk } : { done: true }),
+                    cancel: async () => {
+                        cancelled = true;
+                    },
+                };
+            },
+        },
+    };
+    await assert.rejects(() => readBodyCapped(response, 1000), /larger than sanity cap/);
+    assert.equal(cancelled, true);
+
+    const declared = { headers: { get: () => "999999" }, arrayBuffer: async () => Buffer.alloc(0) };
+    await assert.rejects(() => readBodyCapped(declared, 1000), /larger than sanity cap/);
 });

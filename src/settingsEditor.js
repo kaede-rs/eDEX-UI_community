@@ -215,11 +215,21 @@ window.openSettings = async () => {
                     </tr>
                     <tr>
                         <td>geoIpLookup</td>
-                        <td>Download the GeoIP database and look up the external IP location</td>
+                        <td>Opt in to GeoIP: download the GeoLite2-City database from MaxMind with your own account (below) and look up the external IP location. Off by default; this product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com, under the GeoLite EULA (https://www.maxmind.com/en/geolite/eula)</td>
                         <td><select id="settingsEditor-geoIpLookup">
-                            <option>${window.settings.geoIpLookup !== false}</option>
-                            <option>${window.settings.geoIpLookup === false}</option>
+                            <option>${window.settings.geoIpLookup === true}</option>
+                            <option>${window.settings.geoIpLookup !== true}</option>
                         </select></td>
+                    </tr>
+                    <tr>
+                        <td>maxmindAccountId</td>
+                        <td>Your MaxMind account ID (required for GeoIP; free account at maxmind.com)</td>
+                        <td><input type="text" id="settingsEditor-maxmindAccountId" value="${window._escapeHtml(window.settings.maxmindAccountId || "")}"></td>
+                    </tr>
+                    <tr>
+                        <td>maxmindLicenseKey</td>
+                        <td>Your MaxMind license key. Secret: stored in settings.json, never logged; deleting it deletes the downloaded database</td>
+                        <td><input type="password" id="settingsEditor-maxmindLicenseKey" value="${window._escapeHtml(window.settings.maxmindLicenseKey || "")}"></td>
                     </tr>
                     <tr>
                         <td>experimentalFeatures</td>
@@ -313,6 +323,8 @@ window.writeSettingsFile = async () => {
         experimentalFeatures: fieldValue("settingsEditor-experimentalFeatures") === "true",
         externalIpLookup: fieldValue("settingsEditor-externalIpLookup") === "true",
         geoIpLookup: fieldValue("settingsEditor-geoIpLookup") === "true",
+        maxmindAccountId: fieldValue("settingsEditor-maxmindAccountId").trim(),
+        maxmindLicenseKey: fieldValue("settingsEditor-maxmindLicenseKey").trim(),
     };
 
     Object.keys(window.settings).forEach((key) => {

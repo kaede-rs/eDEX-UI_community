@@ -1,38 +1,47 @@
 "use strict";
 
-// GeoLite2-City database fetch, Node builtins only. This replaces the
-// geolite2-redist package (whose got/tar/rimraf/glob chain cost ~8.6MB
-// in the packaged ASAR to download one file) while keeping its exact
-// contract: same redistribution mirror, same cache file, and the
-// database is only trusted after its sha384 matches the mirror's
-// published checksum. Update policy is unchanged: checked once when
-// the reader first loads (launch), no background auto-updater; the
-// geoIpLookup setting opts out before this is ever called. A failed
-// checksum fetch with a usable local copy keeps the local copy
-// (offline launches still get geo lookup); with no local copy the
-// error propagates and lookup() rejects cleanly, as before.
+// GeoLite2-City database fetch from MaxMind directly, Node builtins
+// only (Phase 16). The fork does not redistribute the database:
+// redistributing GeoLite data requires a MaxMind Commercial
+// Redistribution License, so each user downloads it with their own
+// MaxMind account ID + license key after explicitly opting in
+// (geoIpLookup, default off). The former path — downloading from
+// the upstream author's node-geolite2-redist mirror with no EULA
+// flow — is removed.
 //
-// Trust limitation: the checksum and the tarball come from the
-// same origin (the same GitHub repo), so the sha384 only proves
-// the download matches what the mirror published — it detects
-// corruption and a stale/inconsistent mirror, not a compromised
-// mirror repo or account, which could publish a matching pair.
-// The real trust root is TLS to GitHub plus that repo. Pinning a
-// checksum in code would break database updates, so this is
-// accepted and documented rather than fixed here.
+// Lifecycle (GeoLite EULA): attribution is shown in README,
+// THIRD-PARTY-NOTICES.md and the settings editor; the database is
+// refreshed at most once a day (checked when the reader loads);
+// a copy older than 30 days that cannot be refreshed is deleted
+// and lookup disables itself rather than keeping stale data; a
+// cached copy with no recorded download date (e.g. left by the old
+// mirror path) is treated as expired. Deleting the license key in
+// settings deletes the database (bridge/settings.js).
+//
+// Integrity: the tarball's sha256 is fetched from MaxMind's
+// .sha256 endpoint (same origin, so this detects corruption, not
+// a compromised MaxMind) and verified before the atomic rename,
+// so a corrupt download never replaces a working copy. Downloads
+// are size-capped while streaming: the cap aborts the transfer
+// instead of buffering an unbounded body first.
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 const { writeFileAtomic } = require("./atomicWrite.js");
 
-const MIRROR_URL = "https://raw.githubusercontent.com/GitSquared/node-geolite2-redist/master/redist/";
 const DB_NAME = "GeoLite2-City";
+// MaxMind documented permalink; basic auth accountId:licenseKey.
+// suffix=tar.gz.sha256 returns "<sha256>  GeoLite2-City.tar.gz".
+const MAXMIND_DOWNLOAD_URL = `https://download.maxmind.com/geoip/databases/${DB_NAME}/download`;
 // The City tarball is ~30MB gzipped / ~70MB raw today; caps are far
-// above that so a compromised or broken mirror cannot exhaust memory.
+// above that so a broken or hostile endpoint cannot exhaust memory.
 const MAX_TARBALL_BYTES = 256 * 1024 * 1024;
 const MAX_DB_BYTES = 512 * 1024 * 1024;
+const MAX_CHECKSUM_BYTES = 4096;
 const FETCH_TIMEOUT_MS = 120000;
+const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const MAX_DB_AGE_MS = 30 * REFRESH_INTERVAL_MS;
 
 /**
  * Extract one regular file (matched by basename) from a .tar.gz
@@ -107,59 +116,213 @@ function tarEntryName(header) {
 
 /**
  * @param {Buffer} buffer
- * @returns {string} sha384 hex, the mirror's checksum format
+ * @returns {string} sha256 hex
  */
-function sha384Hex(buffer) {
-    return crypto.createHash("sha384").update(buffer).digest("hex");
+function sha256Hex(buffer) {
+    return crypto.createHash("sha256").update(buffer).digest("hex");
+}
+
+/** @param {string} cacheDir */
+function dbPathFor(cacheDir) {
+    return path.join(cacheDir, `${DB_NAME}.mmdb`);
+}
+
+/** @param {string} cacheDir */
+function metaPathFor(cacheDir) {
+    return path.join(cacheDir, `${DB_NAME}.meta.json`);
 }
 
 /**
- * Ensure `<cacheDir>/GeoLite2-City.mmdb` exists and matches the
- * mirror's sha384, downloading it if missing or stale. The new
- * database is checksum-verified in memory and renamed into place, so
- * a corrupt download never replaces a working copy.
+ * Download bookkeeping: when the DB was fetched and when a refresh
+ * was last checked. Missing/corrupt meta means "age unknown",
+ * which the EULA lifecycle treats as expired.
  * @param {string} cacheDir
- * @param {{ fetchImpl?: typeof fetch, mirrorUrl?: string }} [opts] injectable for tests
+ * @returns {Promise<{ downloadedAt: number, lastCheckedAt: number } | null>}
+ */
+async function readMeta(cacheDir) {
+    try {
+        const parsed = JSON.parse(await fs.promises.readFile(metaPathFor(cacheDir), "utf8"));
+        if (typeof parsed.downloadedAt !== "number" || !Number.isFinite(parsed.downloadedAt)) return null;
+        return {
+            downloadedAt: parsed.downloadedAt,
+            lastCheckedAt: typeof parsed.lastCheckedAt === "number" ? parsed.lastCheckedAt : parsed.downloadedAt,
+        };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * @param {string} cacheDir
+ * @param {{ downloadedAt: number, lastCheckedAt: number }} meta
+ */
+async function writeMeta(cacheDir, meta) {
+    await fs.promises.mkdir(cacheDir, { recursive: true });
+    await writeFileAtomic(metaPathFor(cacheDir), Buffer.from(JSON.stringify(meta)));
+}
+
+/**
+ * Delete the cached database and its metadata. Used when the
+ * license key is removed and when a stale copy cannot refresh.
+ * @param {string} cacheDir
+ */
+async function deleteGeoDb(cacheDir) {
+    await fs.promises.rm(dbPathFor(cacheDir), { force: true });
+    await fs.promises.rm(metaPathFor(cacheDir), { force: true });
+}
+
+/**
+ * Read a response body with a hard cap enforced while streaming:
+ * exceeding the cap cancels the transfer instead of buffering the
+ * whole body first. Falls back to arrayBuffer() for fetch
+ * implementations without a web-stream body (tests).
+ * @param {any} response
+ * @param {number} maxBytes
+ * @returns {Promise<Buffer>}
+ */
+async function readBodyCapped(response, maxBytes) {
+    const declared = Number(response.headers?.get?.("content-length"));
+    if (Number.isFinite(declared) && declared > maxBytes) {
+        throw new Error("geo DB download larger than sanity cap");
+    }
+    if (!response.body || typeof response.body.getReader !== "function") {
+        const buffer = Buffer.from(await response.arrayBuffer());
+        if (buffer.length > maxBytes) throw new Error("geo DB download larger than sanity cap");
+        return buffer;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.length;
+        if (total > maxBytes) {
+            await reader.cancel().catch(() => {});
+            throw new Error("geo DB download larger than sanity cap");
+        }
+        chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks, total);
+}
+
+/**
+ * @param {string} accountId
+ * @param {string} licenseKey
+ * @returns {string} Authorization header value; never log this.
+ */
+function basicAuth(accountId, licenseKey) {
+    return `Basic ${Buffer.from(`${accountId}:${licenseKey}`, "utf8").toString("base64")}`;
+}
+
+/**
+ * Ensure a fresh-enough GeoLite2-City database exists in cacheDir,
+ * downloading it from MaxMind with the user's own credentials when
+ * missing or due a refresh (at most once a day). Throws when no
+ * usable database can be provided: no credentials, download
+ * failure with no copy, or a copy older than 30 days whose refresh
+ * failed (that copy is deleted first, per the EULA lifecycle).
+ * @param {string} cacheDir
+ * @param {{ accountId?: string, licenseKey?: string, fetchImpl?: typeof fetch, downloadUrl?: string, now?: number }} [opts]
  * @returns {Promise<string>} path to the database file
  */
 async function ensureGeoDb(cacheDir, opts = {}) {
     const fetchImpl = opts.fetchImpl || fetch;
-    const mirrorUrl = opts.mirrorUrl || MIRROR_URL;
-    const dbPath = path.join(cacheDir, `${DB_NAME}.mmdb`);
-    const local = await fs.promises.readFile(dbPath).catch(() => null);
+    const downloadUrl = opts.downloadUrl || MAXMIND_DOWNLOAD_URL;
+    const now = opts.now ?? Date.now();
+    const dbPath = dbPathFor(cacheDir);
+    const hasDb = await fs.promises
+        .stat(dbPath)
+        .then((stat) => stat.isFile())
+        .catch(() => false);
+    const meta = hasDb ? await readMeta(cacheDir) : null;
+    const ageMs = meta ? now - meta.downloadedAt : Infinity;
 
-    let remoteChecksum;
+    if (!opts.accountId || !opts.licenseKey) {
+        // No credentials: never download, and never silently keep
+        // using a copy we cannot refresh (legacy mirror copies
+        // have no meta and count as expired).
+        if (hasDb && ageMs > MAX_DB_AGE_MS) await deleteGeoDb(cacheDir);
+        throw new Error(
+            "GeoIP is enabled but no MaxMind account ID / license key is configured; " +
+                "add them in Settings (geoIpLookup) or disable GeoIP"
+        );
+    }
+
+    if (hasDb && meta && now - meta.lastCheckedAt < REFRESH_INTERVAL_MS && ageMs <= MAX_DB_AGE_MS) {
+        return dbPath; // checked within a day and not expired
+    }
+
+    const headers = { Authorization: basicAuth(opts.accountId, opts.licenseKey) };
     try {
-        const response = await fetchImpl(`${mirrorUrl}${DB_NAME}.mmdb.sha384`, {
+        const checksumResponse = await fetchImpl(`${downloadUrl}?suffix=tar.gz.sha256`, {
+            headers,
             signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
-        if (!response.ok) throw new Error(`geo DB checksum fetch failed: HTTP ${response.status}`);
-        remoteChecksum = (await response.text()).trim().toLowerCase();
+        if (!checksumResponse.ok) {
+            throw new Error(`geo DB checksum fetch failed: HTTP ${checksumResponse.status}`);
+        }
+        const checksumText = (await readBodyCapped(checksumResponse, MAX_CHECKSUM_BYTES)).toString("utf8");
+        const remoteChecksum = (checksumText.trim().split(/\s+/)[0] || "").toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(remoteChecksum)) throw new Error("geo DB checksum from MaxMind is malformed");
+
+        const response = await fetchImpl(`${downloadUrl}?suffix=tar.gz`, {
+            headers,
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        if (!response.ok) throw new Error(`geo DB download failed: HTTP ${response.status}`);
+        const tarGz = await readBodyCapped(response, MAX_TARBALL_BYTES);
+        if (sha256Hex(tarGz) !== remoteChecksum) {
+            throw new Error("geo DB checksum mismatch after download; keeping previous copy");
+        }
+        const db = extractFileFromTarGz(tarGz, `${DB_NAME}.mmdb`);
+        await fs.promises.mkdir(cacheDir, { recursive: true });
+        // Temp + fdatasync + rename: a crash mid-write never leaves a
+        // truncated database where the reader expects a valid one.
+        await writeFileAtomic(dbPath, db);
+        await writeMeta(cacheDir, { downloadedAt: now, lastCheckedAt: now });
+        return dbPath;
     } catch (err) {
-        if (local) return dbPath; // offline with a cached DB: keep using it
+        if (hasDb && ageMs <= MAX_DB_AGE_MS) {
+            // Refresh failed but the copy is within its 30 days:
+            // keep using it, and do not retry until tomorrow.
+            if (meta) await writeMeta(cacheDir, { downloadedAt: meta.downloadedAt, lastCheckedAt: now });
+            return dbPath;
+        }
+        if (hasDb) await deleteGeoDb(cacheDir); // expired and unrefreshable
         throw err;
     }
-    if (!/^[0-9a-f]{96}$/.test(remoteChecksum)) {
-        if (local) return dbPath;
-        throw new Error("geo DB checksum from mirror is malformed");
-    }
-    if (local && sha384Hex(local) === remoteChecksum) return dbPath;
-
-    const response = await fetchImpl(`${mirrorUrl}${DB_NAME}.tar.gz`, {
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!response.ok) throw new Error(`geo DB download failed: HTTP ${response.status}`);
-    const tarGz = Buffer.from(await response.arrayBuffer());
-    if (tarGz.length > MAX_TARBALL_BYTES) throw new Error("geo DB tarball larger than sanity cap");
-    const db = extractFileFromTarGz(tarGz, `${DB_NAME}.mmdb`);
-    if (sha384Hex(db) !== remoteChecksum) {
-        throw new Error("geo DB checksum mismatch after download; keeping previous copy");
-    }
-    await fs.promises.mkdir(cacheDir, { recursive: true });
-    // Temp + fdatasync + rename: a crash mid-write never leaves a
-    // truncated database where the reader expects a valid one.
-    await writeFileAtomic(dbPath, db);
-    return dbPath;
 }
 
-module.exports = { ensureGeoDb, extractFileFromTarGz, sha384Hex, DB_NAME, MIRROR_URL };
+/**
+ * Delete a cached copy that is past the 30-day EULA window (or of
+ * unknown age, e.g. left by the old mirror path). Called when
+ * GeoIP cannot refresh: disabled, or enabled without credentials.
+ * @param {string} cacheDir
+ * @param {number} [now]
+ * @returns {Promise<boolean>} true when a copy was deleted
+ */
+async function pruneExpiredGeoDb(cacheDir, now = Date.now()) {
+    const hasDb = await fs.promises
+        .stat(dbPathFor(cacheDir))
+        .then((stat) => stat.isFile())
+        .catch(() => false);
+    if (!hasDb) return false;
+    const meta = await readMeta(cacheDir);
+    if (meta && now - meta.downloadedAt <= MAX_DB_AGE_MS) return false;
+    await deleteGeoDb(cacheDir);
+    return true;
+}
+
+module.exports = {
+    ensureGeoDb,
+    deleteGeoDb,
+    pruneExpiredGeoDb,
+    extractFileFromTarGz,
+    readBodyCapped,
+    sha256Hex,
+    DB_NAME,
+    MAXMIND_DOWNLOAD_URL,
+    MAX_DB_AGE_MS,
+    REFRESH_INTERVAL_MS,
+};

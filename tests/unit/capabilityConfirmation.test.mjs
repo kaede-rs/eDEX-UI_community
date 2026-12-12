@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { FsCapabilities } from "../../src/lib/fsCapabilities.js";
 import { validateSettings } from "../../src/lib/validateSettings.js";
-import { settingsChangeConfirmationReason, shellShortcutsNeedConfirmation } from "../../src/lib/confirmPolicy.js";
+import {
+    settingsChangeConfirmation,
+    settingsChangeConfirmationReason,
+    shellShortcutsNeedConfirmation,
+} from "../../src/lib/confirmPolicy.js";
 import { isAuthorizedTerminalClient, generateTerminalToken } from "../../src/lib/terminalAuth.js";
 
 // Regressions: chained-listing capability escape,
@@ -118,4 +122,23 @@ test("terminal token: URL query no longer authorizes, subprotocol does", () => {
         isAuthorizedTerminalClient({ remoteAddress: "127.0.0.1", protocols: `edex-terminal, ${token}` }, token),
         true
     );
+});
+
+test("confirmation: GeoIP opt-in and MaxMind credential changes prompt, values hidden", () => {
+    const base = { shell: "bash", geoIpLookup: false, maxmindAccountId: "", maxmindLicenseKey: "" };
+    assert.equal(settingsChangeConfirmation(base, { ...base }), null);
+    const optIn = settingsChangeConfirmation(base, { ...base, geoIpLookup: true });
+    assert.match(optIn.reason, /geoIpLookup/);
+    const withKey = settingsChangeConfirmation(base, {
+        ...base,
+        maxmindAccountId: "123456",
+        maxmindLicenseKey: "super-secret-key-value",
+    });
+    assert.match(withKey.reason, /maxmindLicenseKey/);
+    assert.ok(!withKey.detail.includes("super-secret-key-value"));
+    assert.ok(!withKey.detail.includes("123456"));
+    assert.match(withKey.detail, /value not shown/);
+    // No baseline: enabling GeoIP still prompts.
+    assert.ok(settingsChangeConfirmation(null, { geoIpLookup: true }));
+    assert.equal(settingsChangeConfirmation(null, { geoIpLookup: false }), null);
 });
