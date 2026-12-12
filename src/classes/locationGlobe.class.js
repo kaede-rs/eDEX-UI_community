@@ -202,6 +202,7 @@ class LocationGlobe {
     }
     async updateConOnlineConnection() {
         const newgeo = window.mods.netstat.ipinfo.geo;
+        if (!newgeo) throw new Error("No geo record for external IP");
         newgeo.latitude = Math.round(newgeo.latitude * 10000) / 10000;
         newgeo.longitude = Math.round(newgeo.longitude * 10000) / 10000;
 

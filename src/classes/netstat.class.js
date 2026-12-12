@@ -107,10 +107,10 @@ class Netstat {
                     try {
                         const ip = await window.edex.net.getExternalIp(net.ip4);
                         const geo = await this.geoLookup(ip);
-                        // The old code did lookup.get(ip).location and
-                        // threw (counting as a failed attempt) when the
-                        // lookup returned null; keep that.
-                        if (geo === null) throw new Error("Geo lookup returned null for " + ip);
+                        // A null geo (private/IPv6-without-record IP)
+                        // is not an error: show the IP anyway and back
+                        // off like a success, instead of throwing and
+                        // retrying (and logging) every poll (Phase 7).
                         this.ipinfo = { ip, geo };
 
                         document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML =

@@ -42,6 +42,7 @@ const mime = require("mime-types");
 const Color = require("color").default;
 const which = require("which");
 const geoLookup = require("./lib/geoLookup.js");
+const { isPublicIp } = require("./lib/ipAddress.js");
 const { compareUpdateStatus } = require("./lib/updateStatus.js");
 const { validateSettings, validateWindowState } = require("./lib/validateSettings.js");
 const matchIcon = require("./assets/misc/file-icons-match.js");
@@ -468,10 +469,13 @@ ipc.handle("edex:update:checkForUpdate", async () => {
 // lookup returns the record's location (or null), exactly what the
 // renderer consumed via `lookup.get(ip).location` (§2.12).
 ipc.handle("edex:geo:lookup", async (e, ip) => {
-    if (typeof ip !== "string" || !/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
-        reject("ip must be a dotted IPv4 string");
-    }
-    const record = await geoLookup.lookup(ip);
+    // IPv4 and IPv6 both occur (the external-IP service returns
+    // whichever family the connection used). Private/invalid input
+    // has no MaxMind record: return null quietly instead of rejecting
+    // — netstat polls this and a rejection spammed the log every
+    // cycle on a real machine (Phase 7).
+    if (!isPublicIp(ip)) return null;
+    const record = await geoLookup.lookup(ip).catch(() => null);
     return record && record.location ? record.location : null;
 });
 ipc.handle("edex:geo:ready", () => geoLookup.isReady());
