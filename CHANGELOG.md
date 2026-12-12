@@ -5,6 +5,22 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 10b — Quality + performance hardening
+
+- Sysinfo workers capped at 2 and forked lazily, with request
+  timeout/respawn and main-side polling cache/dedupe (62–63 si
+  executions/10s steady state). Panels, globe, and charts stop
+  polling/rendering while the window is hidden.
+- Packaged size cut: @napi-rs/canvas, pdfjs non-legacy builds, and
+  foreign node-pty prebuilds pruned — AppImage 167MB → 136MB.
+  Startup overlaps shell-env with window creation; boot IPC batched;
+  globe/icons/audio lazy-loaded; asset mirror diff-only.
+- checkJs type checking for src/lib, unused deps removed, build
+  tools to devDependencies, latest clean-css/terser/which/typescript.
+  Docs history moved to docs/history/, CI least-privilege
+  permissions, settings editor extracted from the renderer.
+  Details: docs/PHASE-10b.md.
+
 ### Phase 10a — Security + correctness hardening
 
 - Terminal websocket now binds loopback only and requires a

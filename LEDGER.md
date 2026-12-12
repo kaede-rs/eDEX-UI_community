@@ -256,4 +256,18 @@ from `~/workspace/edex-ui-ref/` (no git clone, `.git` excluded). Work copy:
 - [x] FS capabilities, sysinfo allowlist, shell quoting, http(s)-only open, IPC guard, ping restriction, settings semantics, startup fallback (broken settings live-verified), fs.watch error handler, terminal cleanup, execFile probes, latent bugs + substr sweep.
 - [x] CONTRIBUTING sync, win ia32 + publish removed, fork placeholders.
 - [x] Verification: lint 0 errors / 0 warnings, format:check, typecheck, test:unit 60 pass (15 new security tests) — real exit codes. Screenshots 21 (main UI), 22 (PDF).
-- [ ] Phase 10b: quality + performance findings.
+- [x] Phase 10b: quality + performance findings (see below).
+
+## Phase 10b rulings (quality + performance from independent grading)
+
+- Ruling: Sysinfo pool is max 2 workers, forked lazily on first call, least-busy dispatch, 15s timeout, exit rejects pending + respawns (ad0ed0e). Main-side cache/dedupe TTLs: processes 1.5s, battery 9s, cpu static forever (live speed via cpuCurrentSpeed), system/chassis 60s, blockDevices/networkInterfaces 30s, fsSize 10s. Measured 62-63 si executions/10s steady (EDEX_SI_STATS=1) vs ~66 theoretical before. Hidden window: all panel polls/globe/charts stop on document.hidden (0f5a6b0).
+- Ruling: Packaged pruning via prune-prebuild.js + builder files exclusions: @napi-rs/canvas, pdfjs non-legacy, foreign node-pty prebuilds removed; prebuild npm ci. AppImage 167MB -> 136MB, packaged launch + terminal verified, ASAR contents verified (e05008d).
+- Ruling: typecheck = groundwork tsc + checkJs on src/lib (strict, noImplicitAny off, documented). Deps: tail/root mime-types/node-abi removed, pretty-bytes to root devDeps, build tools to devDeps, clean-css 5.3.3/node-json-minify 3/terser 5.51.4/which 7/osx-temperature-sensor 1.0.8/typescript 7.0.2. formatBytes legacy format kept byte-identical (display differs from pretty-bytes). Docs history in docs/history/, CI permissions contents:read, settings editor extracted to src/settingsEditor.js; _boot IPC + initUI splits deferred to ESM/TS conversion (shared state / timed animation).
+
+## Phase 10b tasks (complete)
+
+- [x] Workers/polling/hidden/startup/minor perf; si/sec + boot timing measured; screenshots 23 (dev), 24 (packaged).
+- [x] Package pruning; AppImage 136MB builds + launches, terminal connects.
+- [x] checkJs lib, deps, dedupe, hygiene, leftovers, docs/CI, partial god-function split, comment trim.
+- [x] Verification: lint 0/0, format:check, typecheck, test:unit 61 pass — real exit codes.
+- [ ] Real Hyprland check; packaged PDF render; CI on GitHub; ESM/TypeScript conversion (follow-on).
