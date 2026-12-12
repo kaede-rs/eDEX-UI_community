@@ -52,6 +52,53 @@ the current honest state (README says so).
       upstream). Re-add only with the fork owner's own accounts,
       or leave absent.
 
+## Third-party licenses / assets (Phase 13a)
+
+- [x] License attributions inventoried in `THIRD-PARTY-NOTICES.md`
+      (linked from the README "Third-party" section): Fira fonts
+      OFL-1.1, ENCOM Globe + `grid.json` MIT, file-icons sets
+      MIT/ISC/CC BY 4.0, GeoLite2 attribution in README + notices.
+- [ ] **BLOCKER — United Sans:** `united_sans_light.woff2` /
+      `united_sans_medium.woff2` are commercial House Industries
+      fonts; the license embedded in the files forbids copying,
+      embedding, and giving away without a purchased embedding
+      license. Decide before publishing: buy that license, or
+      replace with an open font (candidates and usage map in
+      `THIRD-PARTY-NOTICES.md`; replacement changes the look and
+      needs screenshot QA). Not swapped in Phase 13a.
+- [ ] Sound effects (`src/assets/audio/*.wav`, credited to
+      IceWolf): no license grant found. Confirm permission or
+      replace before publishing.
+- [ ] DevOpicons icons: original Devicons is MIT, but the
+      DevOpicons repo has no license file for the optimisation
+      work. Accept that residual risk or regenerate those icons
+      from a licensed source.
+- [ ] SPDX: both manifests keep ambiguous `GPL-3.0` because
+      only-vs-or-later is indeterminate from the tree (see
+      `THIRD-PARTY-NOTICES.md`). Decide `GPL-3.0-only` vs
+      `GPL-3.0-or-later` with upstream intent; do not guess.
+- [ ] GeoIP mirror SPOF: the GeoLite2-City DB is downloaded at
+      runtime from the upstream author's
+      `GitSquared/node-geolite2-redist` mirror (same-origin
+      checksum; see `src/lib/geoDbDownload.js`). Decide: keep that
+      dependency, mirror it under the fork (with MaxMind EULA
+      duties: attribution, update/destroy-old obligations), or
+      bundle the DB in releases (same EULA duties, bigger
+      artifacts). Attribution text is already in README/notices.
+
+## Community files (Phase 13a)
+
+- [x] `.gitignore` covers `.env*`, `*.pem`, `*.key`, and anchored
+      `/settings.json` + `/shortcuts.json` local copies.
+- [x] `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1) added;
+      enforcement contact is a `TODO(fork owner)` placeholder.
+- [ ] Fill in the Code of Conduct enforcement contact (and
+      `SECURITY.md` above) with a real fork-owned address.
+- [x] Issue templates exist (bug/feature) with
+      `blank_issues_enabled: false`; no `contact_links` until the
+      fork URL/security contact exist (see the comment in
+      `.github/ISSUE_TEMPLATE/config.yml`).
+
 ## Releases / signing
 
 - [ ] Linux x64 AppImage is the only CI-verified target; builds are
@@ -72,13 +119,21 @@ the current honest state (README says so).
 - [ ] Verify the release workflow end to end on the real repo:
       audit gate, SHA-pinned actions, AppImage + SHA256SUMS
       upload, launch-smoke promotion criteria in the workflow.
+      Phase 13a: the launch-smoke steps pass locally (Xvfb, fresh
+      HOME, node-pty rebuilt for Electron ABI, frontend connects;
+      see the comment in `.github/workflows/ci.yml`), but the job
+      stays non-gating until 5 consecutive green + 1 deliberately
+      red run on real GitHub CI.
 
 ## Before flipping public
 
 - [ ] `npm run lint`, `format:check`, `typecheck`, `test:unit`
-      green on the published commit.
+      green on the published commit. (Green locally in Phase 13a;
+      re-verify on the exact commit being published.)
 - [ ] Fresh-profile launch smoke (intro + `--nointro`, terminal
       echo, extra tab) on the packaged artifact, not just `src/`.
+      (Local `src/` launch under Xvfb with a fresh HOME passes as
+      of Phase 13a; the packaged-artifact run is still open.)
 - [ ] Confirm no secrets/local paths in history being published
       (this tree was developed locally; check `git log` authorship
       and any machine-specific files before the first push).
