@@ -84,7 +84,7 @@ class LocationGlobe {
             }
             this._animate = () => {
                 if (document.hidden || !this._globeVisible) {
-                    // Phase 10b: don't tick the globe while hidden;
+                    // Don't tick the globe while hidden;
                     // re-check shortly so it resumes on visible.
                     setTimeout(() => requestAnimationFrame(window.mods.globe._animate), 500);
                     return;
@@ -101,7 +101,7 @@ class LocationGlobe {
                             console.warn(e);
                         }
                     }, 1000 / 30);
-                    // 30fps kept after evaluation (Phase 12b): 15fps
+                    // 30fps kept after evaluation: 15fps
                     // doubled the rotation step (dayLength 45s =
                     // 8deg/s, 0.27 -> 0.53deg/frame) for no measured
                     // CPU saving — Xvfb/swiftshader total was
@@ -169,7 +169,7 @@ class LocationGlobe {
         setTimeout(() => {
             this.updateLoc();
             // Location header only changes when the external IP
-            // does; 2s is plenty (Phase 12b, was 1s).
+            // does; 2s is plenty (was 1s).
             this.locUpdater = pollWhileVisible(() => {
                 this.updateLoc();
             }, 2000);
@@ -222,7 +222,7 @@ class LocationGlobe {
         if (window.mods.netstat.offline) {
             // Guard the DOM writes + pin/marker teardown so the
             // steady offline state does not redo them every poll
-            // (Phase 12b); appearance identical.
+            // appearance identical.
             if (!this._offlineShown) {
                 this._offlineShown = true;
                 /** @type {any} */ (document.querySelector("div#mod_globe")).setAttribute("class", "offline");

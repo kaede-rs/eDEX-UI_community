@@ -6,7 +6,7 @@
             http-equiv="Content-Security-Policy"
             content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; img-src file: data:; media-src file:; font-src file:; connect-src ws://127.0.0.1:* file:; worker-src file: blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
         />
-        <!-- Phase 10a CSP: no inline scripts/handlers remain, so
+        <!-- CSP: no inline scripts/handlers remain, so
              script-src has no 'unsafe-inline'. style-src keeps it:
              the UI uses inline style attributes throughout and the
              theme is applied via a generated <style> element.
@@ -20,7 +20,7 @@
 
         <!-- Load dependency css -->
         <!-- augmented-ui 2.0.0 renamed its bundle augmented.css ->
-             augmented-ui.css (Phase 6) -->
+             augmented-ui.css -->
         <link rel="stylesheet" href="node_modules/augmented-ui/augmented-ui.min.css" />
         <!-- Load main css -->
         <link rel="stylesheet" href="assets/css/main.css" />
@@ -35,7 +35,7 @@
         <link rel="stylesheet" href="assets/css/extra_ratios.css" />
 
         <!-- Load dependency js -->
-        <!-- pdf.js 6 is ESM-only (Phase 6): no classic <script> tag.
+        <!-- pdf.js 6 is ESM-only: no classic <script> tag.
              docReader.class.js lazy-imports
              pdfjs-dist/legacy/build/pdf.mjs when a PDF is opened. -->
         <!-- UMD browser builds: xterm + attach/fit addons load
@@ -47,7 +47,7 @@
              that the renderer can no longer require() them. xterm 6 ships
              as @xterm/* (the xterm / xterm-addon-* packages are deprecated).
              The ligatures addon ships ESM-only; terminal.class.js
-             dynamic-imports it (Phase 11a). -->
+             dynamic-imports it. -->
         <!-- Load shared libs (classic scripts: window.generateId, etc.) -->
         <script src="lib/generateId.js"></script>
         <script src="lib/formatBytes.js"></script>
@@ -63,7 +63,7 @@
              panel/keyboard/filesystem class plus settingsEditor
              (~186KB) loads lazily via loadPanelClasses() in
              _renderer.js, in parallel with the intro/fonts, so
-             first paint does not pay their parse cost (Phase 12b).
+             first paint does not pay their parse cost.
              The classes have no parse-time cross-dependencies
              (each file only declares its class), so parallel
              dynamic-script load order does not matter. -->

@@ -147,7 +147,7 @@ class FuzzyFinder {
                 window.shellQuote(filePath, window.edexAppInfo.platform, window.settings.shell)
             );
         } catch (err) {
-            // Control-char filename: refuse to type it (Phase 12a).
+            // Control-char filename: refuse to type it.
             console.warn(err);
         }
         this.disp.close();

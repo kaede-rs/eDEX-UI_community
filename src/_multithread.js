@@ -1,7 +1,7 @@
 // Main side of the systeminformation worker pool. Workers are
 // Electron utility processes (src/_siWorker.js): cluster.fork()
 // needs ELECTRON_RUN_AS_NODE, which the packaged RunAsNode fuse
-// disables (Phase 11a).
+// disables.
 {
     const { ipcMain: ipc, utilityProcess } = require("electron");
     const signale = require("signale");

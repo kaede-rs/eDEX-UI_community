@@ -25,7 +25,7 @@ class Toplist {
 
         this.currentlyUpdating = true;
         // excludeThreads merging happens in main now
-        // (processesAggTop, Phase 12b): the full process list no
+        // (processesAggTop): the full process list no
         // longer crosses IPC every 2s just to be merged here. The
         // process-list modal below still uses full processes().
         const method = window.settings.excludeThreadsFromToplist === true ? "processesAggTop" : "processesTop";

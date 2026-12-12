@@ -104,7 +104,7 @@ class FilesystemDisplay {
         // devices array in disk view) — the delegated click listener
         // below reads path/name from it by index.
         this._renderedList = [];
-        // Row element reuse (Phase 12b): key -> element / signature
+        // Row element reuse: key -> element / signature
         // of the last render, diffed via window.planRowDiff.
         this._rowEls = new Map();
         this._rowSigs = new Map();
@@ -189,7 +189,7 @@ class FilesystemDisplay {
                 await this._dispatchFsClick(entry, action, blockIndex);
             } catch (err) {
                 // e.g. shellQuote refusing a control-char filename:
-                // no-op instead of typing keystrokes (Phase 12a).
+                // no-op instead of typing keystrokes.
                 console.warn(err);
             }
         };
@@ -232,7 +232,7 @@ class FilesystemDisplay {
                     if (this._noTracking) {
                         // Detached mode has no terminal cwd grant:
                         // picking the mount in disk view asks main
-                        // to confirm the grant (Phase 12a); on
+                        // to confirm the grant; on
                         // cancel stay in disk view.
                         try {
                             await window.edex.fs.grantMount(entry.path);
@@ -453,7 +453,7 @@ class FilesystemDisplay {
             if (this.failed === true) return false;
 
             // Overlapping renders (watcher + cd) must not interleave
-            // their DOM reconciliation/animation (Phase 12b).
+            // their DOM reconciliation/animation.
             const token = ++this._renderToken;
             await this._ensureIcons();
             // One round-trip for all icon matches (main owns the
@@ -641,7 +641,7 @@ class FilesystemDisplay {
                 });
             });
 
-            // Row reuse/diff (Phase 12b, lib/fsRowDiff.js): identical
+            // Row reuse/diff (lib/fsRowDiff.js): identical
             // listing touches no DOM; a one-file change updates one
             // row instead of rebuilding + re-animating the whole
             // list. Unchanged rows keep their element (scroll and
@@ -690,7 +690,7 @@ class FilesystemDisplay {
             // the first 40 trickle at 30ms with folder sounds as
             // before; beyond that rows appear at once instead of a
             // large directory taking 30ms x N (500 files = ~15s)
-            // to finish rendering (Phase 12b).
+            // to finish rendering.
             let revealed = 0;
             for (const el of toReveal) {
                 if (token !== this._renderToken) return;
@@ -812,7 +812,7 @@ class FilesystemDisplay {
                         modalId: newModal.id,
                         path: block.path,
                     });
-                    // Phase 6: destroy the pdf.js loading task (and its
+                    // Destroy the pdf.js loading task (and its
                     // worker) when the modal closes; Modal.close() calls
                     // onclose synchronously at close start.
                     newModal.onclose = () => reader.destroy();
@@ -840,7 +840,7 @@ class FilesystemDisplay {
                                 // value property below, never interpolated
                                 // into HTML: a file containing
                                 // </textarea><img onerror> must stay text
-                                // (Phase 10a critical XSS).
+                                // (critical XSS).
                                 html: `<textarea id="fileEdit" rows="40" cols="150" spellcheck="false"></textarea><p id="fedit-status"></p>`,
                                 buttons: [{ label: "Save to Disk", action: () => window.writeFile(block.path) }],
                             },

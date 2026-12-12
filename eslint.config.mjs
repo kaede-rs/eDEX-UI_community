@@ -37,7 +37,7 @@ export default [
         },
     },
     {
-        // Renderer: browser-only after the Phase 5a bridge flip
+        // Renderer: browser-only after the bridge flip
         // (sandboxed, nodeIntegration off, contextBridge only). The
         // `module` global is declared because every class file guards
         // its module.exports with `typeof module !== "undefined"`.

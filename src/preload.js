@@ -1,5 +1,5 @@
 // Preload script — the ONLY bridge between the sandboxed renderer and
-// the main process (Approach C, Phase 5a). Thin by design: every method
+// the main process. Thin by design: every method
 // is a one-line ipcRenderer.invoke/send/on wrapper around a named
 // `edex:<namespace>:<method>` channel. No business logic, no imports of
 // app code, no Buffer / setImmediate / require("events"|"timers"|"url")
@@ -68,7 +68,7 @@ contextBridge.exposeInMainWorld("edex", {
     },
     sysinfo: {
         call: (type, ...args) => invoke("sysinfo", "call", type, ...args),
-        // Aggregated polling (Phase 12b): main pushes changed
+        // Aggregated polling: main pushes changed
         // values on edex:sysinfo:update while subscribed+visible.
         subscribe: () => send("sysinfo", "subscribe"),
         setActive: (active) => send("sysinfo", "setActive", active),

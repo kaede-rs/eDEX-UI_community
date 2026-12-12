@@ -1,5 +1,5 @@
 // Filesystem bridge capabilities: main grants access only to roots
-// and entries the user actually opened. Phase 11a narrowed this:
+// and entries the user actually opened. Narrowed so
 // seed roots are the terminal cwd + userData only (not the whole
 // home), mount roots grant nothing until the user picks that mount
 // in the disk view (grantMount), ancestor listings are display-only
@@ -8,7 +8,7 @@
 // even inside a granted root. The terminal itself is unaffected —
 // this only bounds what renderer script can reach via the bridge.
 //
-// Phase 12a hardening:
+// Hardening:
 // - grantMount requires a main-side confirmation (the handler shows
 //   the dialog; grantMount(dir) without `confirmed` refuses any
 //   mount not already covered by a root), so renderer script cannot
@@ -202,7 +202,7 @@ class FsCapabilities {
     }
 
     // Register a main-owned config file that the FS bridge must
-    // never read/write (Phase 12a). Call again once the file exists
+    // never read/write. Call again once the file exists
     // so its realpath is captured too (symlink-to-config denial).
     protectFile(file) {
         if (typeof file !== "string" || !this.path.isAbsolute(file)) return;
@@ -321,7 +321,7 @@ class FsCapabilities {
 
     // Watching requires a granted (not display-only) directory:
     // ancestor watch would leak change events for dirs the user
-    // never opened (Phase 12a).
+    // never opened.
     canWatch(dir) {
         return this.canList(dir).grant;
     }
@@ -329,7 +329,7 @@ class FsCapabilities {
     recordListing(dir, entries, grant) {
         // Display-only (ancestor) listings record nothing: their
         // entries must not become capabilities, or listing / would
-        // chain into listing/reading /etc/passwd (Phase 11a).
+        // chain into listing/reading /etc/passwd.
         if (!grant) return;
         // Defence in depth: only dirs inside the roots become
         // browsed roots (grantMount/grantRoot add roots explicitly).
@@ -456,7 +456,7 @@ class FsCapabilities {
 
 // Display-only (ancestor) listings return names and kinds only —
 // sizes/mtimes of directories the user never opened are not the
-// renderer's business (Phase 12a). The file browser renders "--"
+// renderer's business. The file browser renders "--"
 // for the missing fields, exactly as for lstat failures.
 function displayOnlyEntries(entries) {
     return entries.map((entry) => ({

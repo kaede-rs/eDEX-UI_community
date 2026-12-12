@@ -21,7 +21,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   United Sans is not redistributable per its embedded license and
   was not swapped — publication blocker, owner decision; see
   docs/FORK-PUBLICATION-CHECKLIST.md. Tests 115 → 142.
-  Details: docs/PHASE-13a.md.
+  Details: docs/history/PHASE-13a.md.
 
 ### Phase 12b chunk 3 — Packaging (third grading)
 
@@ -40,7 +40,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   ~65MB dev-disk saving; root `--omit=optional` breaks typecheck
   and packaging (TypeScript platform binary + postject are
   optional there). Details: LEDGER.md Phase 12b chunk 3 rulings
-  (docs/PHASE-12b.md).
+  (docs/history/PHASE-12b.md).
 
 ### Phase 12b chunk 2 — Quality (third grading)
 
@@ -77,7 +77,7 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
   innerHTML rebuilds, and large directories no longer trickle
   in at 30ms per entry without bound. Globe stays 30fps
   (15fps measured no CPU saving). Details: LEDGER.md Phase 12b
-  rulings (docs/PHASE-12b.md).
+  rulings (docs/history/PHASE-12b.md).
 
 ### Phase 12a — Security + correctness hardening (third grading)
 

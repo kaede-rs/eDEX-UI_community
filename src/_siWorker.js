@@ -1,5 +1,5 @@
 // systeminformation worker, run via Electron utilityProcess.fork
-// (Phase 11a). The old cluster.fork() workers relied on
+// The old cluster.fork() workers relied on
 // ELECTRON_RUN_AS_NODE, which the packaged RunAsNode fuse disables
 // — utilityProcess is the supported replacement and also lighter
 // than a full Electron process per worker.
