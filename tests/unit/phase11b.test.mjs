@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { computeTerminalColors } = require("../../src/lib/terminalColors.js");
+const { defaultSettings } = require("../../src/lib/bootDefaults.js");
+const Color = require("../../src/node_modules/color").default;
+
+test("computeTerminalColors returns 16 hex entries, fallback filter", () => {
+    const out = computeTerminalColors(Color, null, "rgb(170, 207, 209)");
+    assert.equal(Object.keys(out).length, 16);
+    for (const v of Object.values(out)) assert.match(v, /^#[0-9A-Fa-f]{6}$/);
+});
+
+test("computeTerminalColors rejects bad themeColor and NaN filter steps", () => {
+    assert.throws(() => computeTerminalColors(Color, null, "rgb(999, 0, 0)"));
+    assert.throws(() => computeTerminalColors(Color, null, "red"));
+    const out = computeTerminalColors(Color, ["lighten(NaN)"], "rgb(1, 2, 3)");
+    for (const v of Object.values(out)) assert.match(v, /^#[0-9A-Fa-f]{6}$/);
+    const custom = computeTerminalColors(Color, ["negate()", "mix(0.5)"], "rgb(1, 2, 3)");
+    assert.equal(Object.keys(custom).length, 16);
+});
+
+test("defaultSettings shape is stable", () => {
+    const d = defaultSettings("/home/tester", "linux");
+    assert.equal(d.shell, "bash");
+    assert.equal(d.cwd, "/home/tester");
+    assert.equal(d.port, 3000);
+    assert.equal(defaultSettings("C:\\Users\\t", "win32").shell, "powershell.exe");
+});
+
+test("preload channels all have main handlers (parity)", () => {
+    const preload = fs.readFileSync(new URL("../../src/preload.js", import.meta.url), "utf8");
+    const main =
+        fs.readFileSync(new URL("../../src/_boot.js", import.meta.url), "utf8") +
+        fs.readFileSync(new URL("../../src/_multithread.js", import.meta.url), "utf8");
+    const invoked = new Set();
+    for (const m of preload.matchAll(/(?:invoke|send)\("([a-z]+)",\s*"([A-Za-z]+)"/g)) {
+        invoked.add(`edex:${m[1]}:${m[2]}`);
+    }
+    assert.ok(invoked.size > 40, `expected many channels, got ${invoked.size}`);
+    for (const channel of invoked) {
+        assert.ok(main.includes(`"${channel}"`), `no main handler for ${channel}`);
+    }
+    // Subscriptions: window/shortcuts/fs events are sent from main.
+    for (const channel of [
+        "edex:window:resize",
+        "edex:window:leave-full-screen",
+        "edex:shortcuts:trigger",
+        "edex:fs:changed",
+    ]) {
+        assert.ok(preload.includes(channel) && main.includes(channel), channel);
+    }
+});

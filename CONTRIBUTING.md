@@ -31,14 +31,15 @@ CI runs on every push and PR to `master` (`.github/workflows/ci.yml`):
 
 1. `npm run lint` — ESLint 10, flat config (`eslint.config.mjs`). Zero errors **and zero warnings**.
 2. `npm run format:check` — Prettier 3. Run `npm run format` to fix.
-3. `npm run typecheck` — `tsc --noEmit` (groundwork config) plus `tsc -p tsconfig.lib.json`, which really checks `src/lib/*.js` with checkJs (strict, `noImplicitAny` off — annotate new lib code with JSDoc types). The rest of `src/` is unchecked JS until the ESM/TS conversion.
-4. `npm run test:unit` — Node's built-in test runner over `tests/unit/`.
+3. `npm run typecheck` — `tsc --noEmit` (groundwork config) plus `tsc -p tsconfig.lib.json`, which really checks `src/lib/*.js`, `src/preload.js`, and the smallest classes (clock, updateChecker, hardwareInspector, ramwatcher) with checkJs (strict, `noImplicitAny` off — annotate new checked code with JSDoc types; renderer globals live in `src/types/globals.d.ts`). The rest of `src/` is unchecked JS until the ESM/TS conversion; expand the include list as classes get cleaned up.
+4. `npm run test:unit` — Node's built-in test runner over `tests/unit/`. `npm run test:coverage` adds Node's built-in coverage report (no extra tooling); coverage is lib-heavy by design, so read it as a map of what is _not_ covered.
 5. Linux AppImage build (`electron-builder --linux --x64 --publish never`, unsigned).
 
 Run all of these locally before pushing. **Any PR that changes the UI must include before/after screenshots** (compare against `docs/history/baseline-screenshots/`).
 
 ## PR rules
 
+- **Comments state the reason, not the phase.** New code must not reference refactor phase numbers ("Phase 11b: ..."); write why the code is the way it is. History lives in `LEDGER.md` / `docs/history/`.
 - **One change per PR.** A dependency bump, a bug fix, and a refactor are three PRs.
 - **No drive-by reformatting.** Formatting-only changes go in their own commit, never mixed with logic.
 - **No behaviour change unless the PR says so.** If behaviour changes, say what changed and how you verified it.

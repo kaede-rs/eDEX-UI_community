@@ -54,10 +54,22 @@ function formatBytesLegacy(bytes, decimals) {
     return parseFloat((bytes / Math.pow(base, exponent)).toFixed(places)) + " " + units[exponent];
 }
 
+// Usage aliases: network totals use pretty-bytes (1000-based),
+// disk/file sizes keep the legacy 1024-based display. New code
+// should call the alias matching what it displays.
+const formatNetworkBytes = formatBytes;
+const formatDiskSize = formatBytesLegacy;
+
 if (typeof window !== "undefined") {
     /** @type {any} */ (window).formatBytes = formatBytes;
     /** @type {any} */ (window).formatBytesLegacy = formatBytesLegacy;
+    /** @type {any} */ (window).formatNetworkBytes = formatNetworkBytes;
+    /** @type {any} */ (window).formatDiskSize = formatDiskSize;
 }
 if (typeof module !== "undefined" && module.exports) {
-    module.exports = Object.assign(formatBytes, { legacy: formatBytesLegacy });
+    module.exports = Object.assign(formatBytes, {
+        legacy: formatBytesLegacy,
+        formatNetworkBytes,
+        formatDiskSize,
+    });
 }

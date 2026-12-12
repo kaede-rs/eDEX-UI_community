@@ -29,7 +29,7 @@ export default [
     },
     {
         // Flat-config files are ESM by extension.
-        files: ["*.mjs"],
+        files: ["*.mjs", "tests/**/*.mjs"],
         languageOptions: {
             ecmaVersion: "latest",
             sourceType: "module",
@@ -94,6 +94,8 @@ export default [
             "src/lib/terminalAuth.js",
             "src/lib/fsCapabilities.js",
             "src/lib/confirmPolicy.js",
+            "src/lib/terminalColors.js",
+            "src/lib/bootDefaults.js",
             "src/lib/ipcGuard.js",
             "src/lib/sysinfoPolicy.js",
             "src/classes/terminal.class.js",

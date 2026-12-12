@@ -4,6 +4,7 @@ class RAMwatcher {
 
         // Create DOM
         this.parent = document.getElementById(parentId);
+        if (!this.parent) throw new Error("Missing parent element");
         const modExtContainer = document.createElement("div");
         let ramwatcherDOM = `<div id="mod_ramwatcher_inner">
                 <h1>MEMORY<i id="mod_ramwatcher_info"></i></h1>
@@ -49,17 +50,17 @@ class RAMwatcher {
 
                 // Update grid
                 this.points.slice(0, active).forEach((domPoint) => {
-                    if (domPoint.attributes.class.value !== "mod_ramwatcher_point active") {
+                    if (domPoint.className !== "mod_ramwatcher_point active") {
                         domPoint.setAttribute("class", "mod_ramwatcher_point active");
                     }
                 });
                 this.points.slice(active, active + available).forEach((domPoint) => {
-                    if (domPoint.attributes.class.value !== "mod_ramwatcher_point available") {
+                    if (domPoint.className !== "mod_ramwatcher_point available") {
                         domPoint.setAttribute("class", "mod_ramwatcher_point available");
                     }
                 });
                 this.points.slice(active + available, this.points.length).forEach((domPoint) => {
-                    if (domPoint.attributes.class.value !== "mod_ramwatcher_point free") {
+                    if (domPoint.className !== "mod_ramwatcher_point free") {
                         domPoint.setAttribute("class", "mod_ramwatcher_point free");
                     }
                 });
@@ -67,14 +68,19 @@ class RAMwatcher {
                 // Update info text
                 const totalGiB = Math.round((data.total / 1073742000) * 10) / 10; // 1073742000 bytes = 1 Gibibyte (GiB), the *10 is to round to .1 decimal
                 const usedGiB = Math.round((data.active / 1073742000) * 10) / 10;
-                document.getElementById("mod_ramwatcher_info").innerText = `USING ${usedGiB} OUT OF ${totalGiB} GiB`;
+                const infoEl = document.getElementById("mod_ramwatcher_info");
+                if (infoEl) infoEl.innerText = `USING ${usedGiB} OUT OF ${totalGiB} GiB`;
 
                 // Update swap indicator
                 const usedSwap = Math.round((100 * data.swapused) / data.swaptotal);
-                document.getElementById("mod_ramwatcher_swapbar").value = usedSwap || 0;
+                const swapBar = /** @type {HTMLProgressElement | null} */ (
+                    document.getElementById("mod_ramwatcher_swapbar")
+                );
+                if (swapBar) swapBar.value = usedSwap || 0;
 
                 const usedSwapGiB = Math.round((data.swapused / 1073742000) * 10) / 10;
-                document.getElementById("mod_ramwatcher_swaptext").innerText = `${usedSwapGiB} GiB`;
+                const swapText = document.getElementById("mod_ramwatcher_swaptext");
+                if (swapText) swapText.innerText = `${usedSwapGiB} GiB`;
 
                 this.currentlyUpdating = false;
             })

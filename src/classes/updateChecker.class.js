@@ -31,7 +31,7 @@ class UpdateChecker {
                     title: "New version available",
                     messageHtml: `eDEX-UI <strong>${window._escapeHtml(result.tag)}</strong> is now available.<br/>Head over to <a href="#" data-update-url="${window._escapeHtml(result.url)}">github.com</a> to download the latest version.`,
                 });
-                document.querySelector(`#modal_${modal.id} a[data-update-url]`).addEventListener("click", (e) => {
+                document.querySelector(`#modal_${modal.id} a[data-update-url]`)?.addEventListener("click", (e) => {
                     e.preventDefault();
                     window.edex.shell.openExternal(result.url);
                 });

@@ -5,7 +5,7 @@ class FilesystemDisplay {
         this.cwd = [];
         this.cwd_path = null;
         this.iconcolor = `rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b})`;
-        this._formatBytes = window.formatBytesLegacy;
+        this._formatBytes = window.formatDiskSize;
         // File icons (file-icons.json) and the icon matcher live in main
         // now (edex.assets); loaded lazily and cached — render() is
         // async, so the first render awaits them deterministically.

@@ -4,6 +4,7 @@ class HardwareInspector {
 
         // Create DOM
         this.parent = document.getElementById(parentId);
+        if (!this.parent) throw new Error("Missing parent element");
         this._element = document.createElement("div");
         this._element.setAttribute("id", "mod_hardwareInspector");
         this._element.innerHTML = `<div id="mod_hardwareInspector_inner">
@@ -31,15 +32,13 @@ class HardwareInspector {
     updateInfo() {
         window.si.system().then((d) => {
             window.si.chassis().then((e) => {
-                document.getElementById("mod_hardwareInspector_manufacturer").innerText = this._trimDataString(
-                    d.manufacturer
-                );
-                document.getElementById("mod_hardwareInspector_model").innerText = this._trimDataString(
-                    d.model,
-                    d.manufacturer,
-                    e.type
-                );
-                document.getElementById("mod_hardwareInspector_chassis").innerText = e.type;
+                const setText = (id, text) => {
+                    const el = document.getElementById(id);
+                    if (el) el.innerText = text;
+                };
+                setText("mod_hardwareInspector_manufacturer", this._trimDataString(d.manufacturer));
+                setText("mod_hardwareInspector_model", this._trimDataString(d.model, d.manufacturer, e.type));
+                setText("mod_hardwareInspector_chassis", e.type);
             });
         });
     }

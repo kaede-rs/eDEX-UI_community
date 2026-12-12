@@ -18,7 +18,7 @@
     },
     "scripts": {
         "start": "electron src",
-        "lint": "eslint .",
+        "lint": "eslint . --max-warnings 0",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "typecheck": "tsc --noEmit && tsc -p tsconfig.lib.json",
@@ -36,7 +36,8 @@
         "test:unit": "node --test \"tests/unit/*.test.mjs\"",
         "test": "npm run test:unit",
         "audit:snyk": "rsync -a --info=progress2 src/ prebuild-src --exclude node_modules && node prebuild-minify.js && cd prebuild-src && npm install && snyk test && cd .. && rm -R prebuild-src",
-        "checksum": "node tools/checksum-artifacts.js"
+        "checksum": "node tools/checksum-artifacts.js",
+        "test:coverage": "node --experimental-test-coverage --test \"tests/unit/*.test.mjs\""
     },
     "repository": {
         "type": "git",
@@ -53,7 +54,7 @@
         "productName": "eDEX-UI",
         "asar": true,
         "compression": "maximum",
-        "copyright": "Copyright \u00a9 2017-2021 Gabriel 'Squared' SAILLARD <gabriel@saillard.dev> (https://gaby.dev)",
+        "copyright": "Copyright © 2017-2021 Gabriel 'Squared' SAILLARD <gabriel@saillard.dev> (https://gaby.dev)",
         "directories": {
             "output": "dist",
             "app": "prebuild-src"

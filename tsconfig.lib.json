@@ -1,5 +1,5 @@
 {
-    // Phase 10b: real type checking for the pure-logic lib modules.
+    // Real type checking: lib modules + preload + smallest classes.
     // The rest of src/ is unchecked JS until the ESM/TS conversion;
     // tsconfig.json stays as groundwork for that.
     "compilerOptions": {
@@ -14,5 +14,13 @@
         "skipLibCheck": true,
         "forceConsistentCasingInFileNames": true
     },
-    "include": ["src/lib/*.js"]
+    "include": [
+        "src/lib/*.js",
+        "src/types/globals.d.ts",
+        "src/preload.js",
+        "src/classes/clock.class.js",
+        "src/classes/updateChecker.class.js",
+        "src/classes/hardwareInspector.class.js",
+        "src/classes/ramwatcher.class.js"
+    ]
 }

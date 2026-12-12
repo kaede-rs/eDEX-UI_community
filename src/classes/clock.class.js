@@ -7,6 +7,7 @@ class Clock {
 
         // Create DOM
         this.parent = document.getElementById(parentId);
+        if (!this.parent) throw new Error("Missing parent element");
         this.parent.innerHTML += `<div id="mod_clock" class="${this.twelveHours ? "mod_clock_twelve" : ""}">
             <h1 id="mod_clock_text"><span>?</span><span>?</span><span>:</span><span>?</span><span>?</span><span>:</span><span>?</span><span>?</span></h1>
         </div>`;
@@ -20,7 +21,7 @@ class Clock {
     }
     updateClock() {
         const time = new Date();
-        let array = [time.getHours(), time.getMinutes(), time.getSeconds()];
+        const array = [time.getHours(), time.getMinutes(), time.getSeconds()];
 
         // 12-hour mode translation
         if (this.twelveHours) {
@@ -29,22 +30,19 @@ class Clock {
             if (array[0] === 0) array[0] = 12;
         }
 
-        array.forEach((e, i) => {
-            if (e.toString().length !== 2) {
-                array[i] = "0" + e;
-            }
-        });
-        let clockString = `${array[0]}:${array[1]}:${array[2]}`;
-        array = clockString.match(/.{1}/g);
+        const parts = array.map((e) => String(e).padStart(2, "0"));
+        let clockString = `${parts[0]}:${parts[1]}:${parts[2]}`;
+        const chars = clockString.split("");
         clockString = "";
-        array.forEach((e) => {
+        chars.forEach((e) => {
             if (e === ":") clockString += "<em>" + e + "</em>";
             else clockString += "<span>" + e + "</span>";
         });
 
         if (this.twelveHours) clockString += `<span>${this.ampm}</span>`;
 
-        document.getElementById("mod_clock_text").innerHTML = clockString;
+        const el = document.getElementById("mod_clock_text");
+        if (el) el.innerHTML = clockString;
         this.lastTime = time;
     }
 }
