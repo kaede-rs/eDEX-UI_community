@@ -5,6 +5,30 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 12b chunk 1 — Performance (third grading)
+
+- Honest boot timing: origin is process start; the log now
+  separates "terminal usable" (socket connect while invisible)
+  from "terminal visible + focused" (+5.9s `--nointro`, +12.2s
+  intro, measured Xvfb) and reports real first-contentful-paint.
+- Systeminformation polling moved main-side: aggregated schedule
+  with diff push while visible, renderer answers panel polls from
+  pushed values (invoke fallback when stale/on-demand). Steady
+  state ~6 invokes/s → boot-only, executions 44–47 → 34–38/10s,
+  one push message/s. Battery/cpu-speed/RAM/cpu-temp/globe-
+  location intervals lengthened; chart data and clock stay 1s.
+- Sysinfo worker idle-stop 30s → 10s, and idle-stop no longer
+  counts as a crash (the pool previously fork/kill-looped while
+  hidden into the main-process fallback).
+- Asset mirror (themes/keyboards/fonts) runs async after window
+  creation instead of blocking first paint; panel/keyboard/
+  filesystem classes (~186KB) load lazily in parallel with the
+  intro. Filesystem rows are diffed/reused instead of full
+  innerHTML rebuilds, and large directories no longer trickle
+  in at 30ms per entry without bound. Globe stays 30fps
+  (15fps measured no CPU saving). Details: LEDGER.md Phase 12b
+  rulings (phase report pending).
+
 ### Phase 12a — Security + correctness hardening (third grading)
 
 - Mount grants outside existing roots require main confirmation

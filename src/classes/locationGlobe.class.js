@@ -91,6 +91,12 @@ class LocationGlobe {
                             console.warn(e);
                         }
                     }, 1000 / 30);
+                    // 30fps kept after evaluation (Phase 12b): 15fps
+                    // doubled the rotation step (dayLength 45s =
+                    // 8deg/s, 0.27 -> 0.53deg/frame) for no measured
+                    // CPU saving — Xvfb/swiftshader total was
+                    // 141.5% vs 143.5% of one core (compositor-bound;
+                    // globe canvas is only ~321x294 on a real GPU).
                 }
             };
             this.globe.init(window.theme.colors.light_black, () => {

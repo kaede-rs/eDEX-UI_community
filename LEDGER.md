@@ -13,14 +13,14 @@ and move detail to history when it grows.
   electron-builder; do not merge.
 - Independent grades: 44/58/68/72 → (Phases 10a/10b) → re-graded
   72/68/75/82 → Phases 11a/11b → re-graded 76/76/78/86
-  (average 79.0) → Phase 12a (security/correctness) done,
-  12b (performance/quality) next.
+  (average 79.0) → Phase 12a (security/correctness) done →
+  Phase 12b chunk 1 (performance) done; quality chunk remains.
 - Security invariants: terminal WS loopback + per-launch token in
   Sec-WebSocket-Protocol; FS access is capability-based with
   sensitive-dir denial; IPC sender/payload guard on every handler;
   sysinfo allowlist; shell/env/shortcut persistence prompts in
   main; packaged Fuses (RunAsNode off → sysinfo workers are
-  utilityProcess, idle-stopped after 30s).
+  utilityProcess, idle-stopped after 10s).
 - Update checker disabled until fork owner sets UPDATE_REPOSITORY;
   repository/bugs/homepage are example.invalid placeholders.
   Version stays 2.2.8 until the owner chooses. Linux x64 AppImage
@@ -68,3 +68,42 @@ and move detail to history when it grows.
   si worker respawn backs off, then main-process fallback.
 - Fork publication blockers live in
   docs/FORK-PUBLICATION-CHECKLIST.md; owner decisions only.
+
+## Phase 12b rulings, chunk 1 (performance, third grading)
+
+- Boot timing origin is process start (process.uptime); the log
+  distinguishes terminal usable (socket connect, invisible,
+  ~+0.9-1.1s) from terminal visible + focused (renderer-reported,
+  +5.9s nointro / +12.2s intro Xvfb) and real first-contentful-
+  paint. did-finish-load no longer claims to be first paint.
+- Sysinfo polling is main-side aggregated (lib/siPollSchedule.js)
+  with diff push (30s heartbeat for static data) while visible;
+  the renderer proxy answers from pushed values and falls back to
+  invoke when missing/stale/on-demand. Steady state measured:
+  invokes ~6/s → boot-only, si exec 44-47 → 34-38/10s, one push
+  message/s. processesAggTop moves the toplist thread-merge to
+  main. Lengthened: battery 15s, cpu speed 2s, RAM 2s, cpu temp
+  5s, globe location 2s; chart data and clock stay 1s. cpu cache
+  TTL bounded at 1h both sides (documented, not Infinity).
+- Worker idle-stop is 10s (respawn first response measured
+  523-855ms). Bugfix: the idle interval used to clear the worker
+  map before the exit event read intentionalStop, so idle-stop
+  counted as a crash and the pool fork/kill-looped while hidden
+  into the 60s fallback; entries now stay until exit and dispatch
+  skips stopping workers.
+- Asset mirror runs async after window creation; theme/keyboard
+  bridge handlers await it (fresh install cannot race it, fonts
+  included). Settings/shortcuts/window-state creation stays
+  synchronous pre-window (loadSettings + protected-file capture
+  need the files). Panel/keyboard/filesystem classes +
+  settingsEditor (~186KB) load lazily in parallel from boot(),
+  awaited in initUI; first-paint delta was within VM noise.
+- Filesystem rows are keyed and diffed (lib/fsRowDiff.js);
+  unchanged rows keep their element, reveal trickle caps at 40
+  rows (500-file dir ~15s → ~1.2s to finish appearing).
+- Globe stays 30fps: 15fps doubled the rotation step for no
+  measured CPU saving (Xvfb/swiftshader total 141.5% vs 143.5%
+  of one core, compositor-bound). Hidden CPU measured via CDP
+  lifecycle freeze (0.3% of one core) and app-level hidden
+  emulation (20.5%, swiftshader still composites); real-machine
+  GPU idle remains unverified.
