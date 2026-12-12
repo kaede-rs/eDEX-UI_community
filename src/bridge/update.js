@@ -9,7 +9,8 @@ function registerUpdate(ctx) {
     // update: the fork has no release repository yet. Checking upstream
     // GitSquared/edex-ui would offer upstream binaries as "updates" to
     // this fork, so the check is disabled until the fork owner sets
-    // UPDATE_REPOSITORY (Phase 10a; see docs/PHASE-10a.md). When set, the
+    // UPDATE_REPOSITORY (see docs/FORK-PUBLICATION-CHECKLIST.md).
+    // When set, the
     // fetch is pinned to api.github.com/repos/<repo>, with status,
     // timeout and size validation, and the release URL must stay on
     // github.com/<repo>.

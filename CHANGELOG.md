@@ -5,6 +5,19 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 12b chunk 2 — Quality (third grading)
+
+- Bridge IPC handlers split out of `_boot.js` (1638 → ~760 lines)
+  into `src/bridge/<namespace>.js`, behavior identical; Xvfb
+  verified (UI, terminal echo, capability denials).
+- checkJs coverage 2,494 → 4,502 of 11,010 own-code lines (bridge
+    - mid-size classes). Lint: unused vars are errors, new
+      `window.*` globals warn (new state goes on `window.edexState`).
+- Keyboard diacritic switches converted to Map tables under an
+  exhaustive parity test; test files renamed to subject names.
+  Details: LEDGER.md Phase 12b chunk 2 rulings (phase report
+  pending).
+
 ### Phase 12b chunk 1 — Performance (third grading)
 
 - Honest boot timing: origin is process start; the log now

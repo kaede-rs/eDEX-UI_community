@@ -72,7 +72,7 @@ window._delay = (ms) => {
     });
 };
 
-// Boot timing honesty (Phase 12b): report the real first contentful
+// Boot timing honesty: report the real first contentful
 // paint; main's did-finish-load stamp is "frontend loaded", which is
 // neither first paint nor terminal-visible. Main stamps arrival on
 // its process.uptime origin; performance.now() rides along.
@@ -97,7 +97,7 @@ window.onerror = (msg, path, line, col, error) => {
     bootScreen.append(document.createTextNode(`==> at ${path}  ${line}:${col}`));
 };
 
-// Bridge bootstrap (Phase 5a): config, paths and app info come from main
+// Bridge bootstrap: config, paths and app info come from main
 // via window.edex (preload); nothing in this file requires Node anymore.
 // window.settings / window.shortcuts / window.lastWindowState are plain
 // in-memory copies, loaded here and persisted via the bridge.
@@ -105,7 +105,7 @@ let edexPaths = null;
 let edexAppInfo = null;
 
 async function boot() {
-    // Phase 10b: batch the independent boot IPC calls.
+    // Batch the independent boot IPC calls.
     const [appInfo, paths, settings, shortcuts, lastWindowState, themeOverride, kbOverride] = await Promise.all([
         window.edex.app.getAppInfo(),
         window.edex.app.getPaths(),
@@ -147,7 +147,7 @@ async function boot() {
         await window._loadTheme(await window.edex.assets.getTheme(window.settings.theme));
     } catch (err) {
         // Missing/corrupt theme file must not hang on the boot
-        // screen (Phase 11a): fall back to the bundled default.
+        // screen: fall back to the bundled default.
         console.warn(`Theme "${window.settings.theme}" failed to load (${err.message}); using "tron".`);
         window.settings.theme = "tron";
         await window._loadTheme(await window.edex.assets.getTheme("tron"));
@@ -175,7 +175,7 @@ async function boot() {
     prepareEarlyTerminal();
 
     // Panel classes parse in parallel with the intro/fonts;
-    // initUI awaits them before first use (Phase 12b).
+    // initUI awaits them before first use.
     loadPanelClasses();
 
     if (window.settings.nointro || window.settings.nointroOverride) {
@@ -192,7 +192,7 @@ async function boot() {
 }
 
 // Renderer startup failures must be visible, not a silent hang on
-// the boot screen (Phase 11a). window.onerror does not catch
+// the boot screen. window.onerror does not catch
 // promise rejections, so boot()/initUI() get explicit catches.
 function reportBootFailure(err) {
     console.error(err);
@@ -219,7 +219,7 @@ window._loadTheme = async (theme) => {
 
     // Theme files live in userData and are user-installed, but every
     // value interpolated into CSS/DOM is schema-validated anyway
-    // (Phase 10a): rgb components are integers 0-255, font names and
+    // Rgb components are integers 0-255, font names and
     // colors match strict patterns, and injectCSS cannot break out
     // of the style element or load remote resources (_purifyCSS).
     theme.colors = theme.colors || {};
@@ -350,7 +350,7 @@ function initGraphicalErrorHandling() {
 // for frontend connection..." and zero console output — observed in
 // ~half of VM launches (bootprobe 2026-12-12: appInfo/paths/settings/
 // audio all set, boot_screen removed, main_shell never created).
-// Upstream bug, not a Phase 6 regression; the fix is a one-liner
+// Upstream bug, not a regression; the fix is a one-liner
 // because FontFaceSet.ready already is the promise this wanted.
 function waitForFonts() {
     return document.fonts.ready;
@@ -388,7 +388,7 @@ const SI_PROXY_TTL_MS = {
 };
 function initSystemInformationProxy() {
     const proxyCache = new Map();
-    // Aggregated polling (Phase 12b): main pushes changed values
+    // Aggregated polling: main pushes changed values
     // on a schedule while visible; panel polls answer from here
     // with no IPC invoke. A pushed value expires after
     // max(3x its interval, 45s) — main heartbeats unchanged values
@@ -420,7 +420,7 @@ function initSystemInformationProxy() {
                 throw new Error("Cannot set a property on the sysinfo proxy");
             },
             get: (target, prop) => {
-                // Not thenable, no symbol traps (Phase 12a): awaiting
+                // Not thenable, no symbol traps: awaiting
                 // window.si or inspecting it must not invoke a fake
                 // sysinfo method named "then"/Symbol.*.
                 if (prop === "then" || typeof prop === "symbol") return undefined;
@@ -430,7 +430,7 @@ function initSystemInformationProxy() {
                     // it runs with the result after the invoke resolves.
                     const callback = typeof args[args.length - 1] === "function" ? args[args.length - 1] : null;
                     const callArgs = callback ? args.slice(0, -1) : args;
-                    // Pushed value first (Phase 12b): no invoke.
+                    // Pushed value first: no invoke.
                     // networkStats is keyed by interface; a new
                     // iface is reported to main and this call falls
                     // through to invoke while the poller catches up.
@@ -462,11 +462,10 @@ function initSystemInformationProxy() {
                             return res;
                         })
                         .catch((err) => {
-                            // Worker timeout/exit rejects (Phase 10b
-                            // added those paths): panels must keep
+                            // Worker timeout/exit rejects: panels must keep
                             // polling with a shape-safe fallback
                             // instead of freezing on an unhandled
-                            // rejection (Phase 11a).
+                            // rejection.
                             console.warn(`sysinfo ${String(prop)} failed:`, err.message);
                             const fallback = SI_FALLBACKS[prop];
                             return typeof fallback === "function" ? fallback() : {};
@@ -617,7 +616,7 @@ async function getDisplayName() {
 }
 
 // Panel/keyboard/filesystem classes + settings editor load lazily
-// (Phase 12b): ~186KB of classic scripts used to block first paint
+// ~186KB of classic scripts used to block first paint
 // in ui.html, but nothing needs them until initUI (keyboard, then
 // panels). boot() starts the parallel load so it overlaps the
 // intro/boot log/fonts; initUI awaits it before Keyboard.create.
@@ -764,7 +763,7 @@ async function initUI() {
     <section id="keyboard" style="opacity:0;">
     </section>`
     );
-    // First use of the lazily loaded classes (Phase 12b); the load
+    // First use of the lazily loaded classes; the load
     // started in boot(), so this normally resolves immediately. A
     // load failure throws into reportBootFailure via initUI's
     // caller instead of hanging on the boot screen.
@@ -868,7 +867,7 @@ async function initUI() {
     // creating it here, without the serial wait).
     window.term[0].fit();
     window.term[0].term.focus();
-    // The honest user-facing milestone (Phase 12b): "terminal
+    // The honest user-facing milestone: "terminal
     // usable" in the main log is the socket connect while the shell
     // was still invisible, seconds before this reveal + focus.
     window.edex.app.bootTiming("terminal visible + focused", performance.now());

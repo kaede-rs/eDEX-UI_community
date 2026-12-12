@@ -39,7 +39,7 @@ if (!gotLock) {
 }
 
 // Second launch: focus/restore the existing window instead of the
-// new process dying silently behind it (Phase 12a).
+// new process dying silently behind it.
 app.on("second-instance", () => {
     if (!win || win.isDestroyed()) return;
     if (win.isMinimized()) win.restore();
@@ -76,8 +76,8 @@ const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 const { defaultSettings } = require("./lib/bootDefaults.js");
 const { writeFileAtomicSync, writeFileAtomic } = require("./lib/atomicWrite.js");
 const { findFreePort } = require("./lib/portProbe.js");
-// Actual main-terminal port after the availability probe/fallback
-// (Phase 12a); null until initApp chooses it, before createWindow,
+// Actual main-terminal port after the availability probe/fallback;
+// null until initApp chooses it, before createWindow,
 // so the renderer's getAppInfo always carries the real port.
 let actualTerminalPort = null;
 // file-icons.json is 3.1MB: load lazily on first use, not at boot.
@@ -93,7 +93,7 @@ function loadFileIcons() {
 // Boot timing origin is process start (process.uptime), not this
 // script's first lines: Electron init + the requires above are part
 // of the blank interval the user sees, and the old Date.now() origin
-// hid them (Phase 12b). "terminal usable" is the socket connect
+// hid them. "terminal usable" is the socket connect
 // while the shell is still invisible; the renderer reports
 // "terminal visible + focused" separately when initUI reveals and
 // focuses it seconds later.
@@ -116,7 +116,7 @@ const fontsDir = path.join(app.getPath("userData"), "fonts");
 const innerFontsDir = path.join(__dirname, "assets/fonts");
 
 // Asset mirror (themes/keyboards/fonts into userData) runs async
-// after window creation (Phase 12b): it used to hash/copy
+// after window creation: it used to hash/copy
 // synchronously before app.whenReady, blocking first paint ~98ms
 // on a fresh install. The theme/keyboard bridge handlers await
 // this promise, so a fresh install still gets its theme, layout
@@ -140,12 +140,12 @@ function startAssetMirror() {
         .finally(() => resolveMirrorReady());
 }
 
-// --- eDEX bridge (Phase 5a): main side of the `window.edex` preload API ---
-// The renderer talks to main only through contextBridge; these handlers are
-// that API's main side. Keep them thin and validating: every argument
-// crossing IPC is untrusted renderer input. Stateless handlers register
-// here; handlers needing window/settings/shell state live in app.whenReady()
-// below (ttyspawn, theme/kb overrides).
+// --- eDEX bridge: main side of the `window.edex` preload API ---
+// The renderer talks to main only through contextBridge. Handlers live
+// in src/bridge/<namespace>.js and register against the shared ctx
+// below; keep them thin and validating: every argument crossing IPC
+// is untrusted renderer input. Spawn/override handlers register from
+// initApp once terminal/settings state exists.
 
 function readJsonFile(filePath) {
     return JSON.parse(fs.readFileSync(filePath, { encoding: "utf-8" }));
@@ -162,8 +162,8 @@ function reject(message) {
     throw new Error(message);
 }
 
-// Main-side confirmation for persistence-affecting bridge writes
-// (Phase 11a): renderer script is shell-equivalent, so changing
+// Main-side confirmation for persistence-affecting bridge writes:
+// renderer script is shell-equivalent, so changing
 // shell/env, adding shell shortcuts, or writing dotfiles prompts
 // here, where renderer content cannot fake the answer. Default is
 // Cancel. Ordinary settings saves never reach this.
@@ -195,7 +195,7 @@ function requireName(value, label) {
     return value;
 }
 
-// Semantic settings checks that need the filesystem (Phase 10a):
+// Semantic settings checks that need the filesystem:
 // shell must resolve to an existing executable, cwd must be an
 // existing directory. Pure shape/range checks live in
 // lib/validateSettings.js.
@@ -223,7 +223,7 @@ async function validateSettingsSemantics(settings) {
     }
 }
 
-// Load settings.json without ever hanging startup (Phase 10a): a
+// Load settings.json without ever hanging startup: a
 // missing/broken/non-object file falls back to defaults with a
 // warning (the broken file is left untouched for the user to fix),
 // unknown/invalid values fall back per-field, and env/shellArgs are
@@ -270,16 +270,16 @@ function getWin() {
     return win;
 }
 
-// Filesystem capabilities (Phase 10a, lib/fsCapabilities.js): main
+// Filesystem capabilities (lib/fsCapabilities.js): main
 // tracks seed roots (home, userData, configured/terminal cwd), browsed
 // dirs, listed entries and read files. Renderer-chosen roots no
 // longer grant anything by themselves.
 // Seed roots are userData + the terminal cwd (granted in initApp
 // and on every cwd change) — NOT the whole home directory, and
-// mounts grant nothing until picked in the disk view (Phase 11a).
+// mounts grant nothing until picked in the disk view.
 const fsCaps = new FsCapabilities({
     seedRoots: [app.getPath("userData")],
-    // Phase 12a: main-owned config is never readable/writable via
+    // Main-owned config is never readable/writable via
     // the FS bridge (any platform); getSettings/saveSettings are
     // the only path, and shell/env changes there prompt with a diff.
     protectedFiles: [settingsFile, shortcutsFile],
@@ -427,7 +427,7 @@ fsCaps.protectFile(settingsFile);
 fsCaps.protectFile(shortcutsFile);
 
 // Version history logging, deferred until after window creation
-// with the asset mirror (Phase 12b): nothing reads it during boot,
+// with the asset mirror: nothing reads it during boot,
 // so neither its read nor its write belongs on the pre-window path.
 function recordVersionHistory() {
     const versionHistoryPath = path.join(app.getPath("userData"), "versions_log.json");
@@ -459,9 +459,9 @@ function createWindow(settings) {
     } else {
         display = screen.getPrimaryDisplay();
     }
-    // Phase 8: do not derive the fullscreen size from reported
+    // Do not derive the fullscreen size from reported
     // display geometry at all. bounds+1 (upstream) and workArea
-    // (Phase 7) both overflowed the maintainer's Hyprland output — the
+    // both overflowed the maintainer's Hyprland output — the
     // reported geometry there does not match the logical size the
     // compositor gives the window. For forced fullscreen, pass no
     // explicit geometry and let the compositor size the window; the
@@ -485,10 +485,10 @@ function createWindow(settings) {
         frame: settings.allowWindowed || false,
         backgroundColor: "#000000",
         webPreferences: {
-            // DevTools only in source/dev runs, never packaged (Phase 11a).
+            // DevTools only in source/dev runs, never packaged.
             devTools: !app.isPackaged,
             preload: path.join(__dirname, "preload.js"),
-            // FLIP (Phase 5a): the renderer is sandboxed and talks to
+            // FLIP: the renderer is sandboxed and talks to
             // main only through the preload bridge (window.edex).
             // nodeIntegration and @electron/remote are gone.
             nodeIntegration: false,
@@ -522,7 +522,7 @@ function createWindow(settings) {
         win.setFullScreen(false);
     }
 
-    // Phase 8: give the compositor a moment to configure the
+    // Give the compositor a moment to configure the
     // fullscreen window before locking resizability — setResizable(false)
     // pins min/max size hints, which can freeze a not-yet-configured
     // window at the wrong size. Then log the actual geometry (hard
@@ -579,7 +579,7 @@ async function initApp() {
     session.defaultSession.setPermissionCheckHandler(() => false);
     signale.pending(`Loading settings file...`);
     const settings = loadSettings();
-    // Phase 8: one-time migration of the old config-dir cwd default
+    // One-time migration of the old config-dir cwd default
     // to the home directory. Runs before settings.shell is resolved
     // to an absolute path, so the write-back keeps the user's shell
     // name. A deliberately set cwd is never touched.
@@ -604,12 +604,12 @@ async function initApp() {
     // cwd grants: the terminal directory is a user-action trail
     // (typed `cd`), so each cwd becomes an FS seed root. grantRoot
     // refuses the filesystem root and sensitive dirs; roots are
-    // never revoked within a run (multiple tabs, Phase 12a).
+    // never revoked within a run (multiple tabs).
     fsCaps.grantRoot(settings.cwd);
 
     // See #366. shell-env 4 is ESM-only with named exports only
     // (no default export): `shellEnv`, not the 3.x default call.
-    // Phase 10b: start it now, create the window while it runs, and
+    // Start it now, create the window while it runs, and
     // only await it when the terminal actually needs the env.
     const cleanEnvPromise = import("shell-env")
         .then(({ shellEnv }) => shellEnv(settings.shell))
@@ -623,7 +623,7 @@ async function initApp() {
     signale.pending("Starting multithreaded calls controller...");
     require("./_multithread.js");
 
-    // settings.port may be taken by another process (Phase 12a):
+    // settings.port may be taken by another process:
     // probe before the window exists so getAppInfo carries the
     // actual port, and fall back to the next free one instead of a
     // silently dead terminal. settings.json keeps the user's port.
@@ -644,7 +644,7 @@ async function initApp() {
 
     createWindow(settings);
 
-    // Deferred pre-window work (Phase 12b): asset mirror + version
+    // Deferred pre-window work: asset mirror + version
     // history run async now that the window exists; the renderer's
     // theme fetch awaits the mirror via the bridge handlers.
     startAssetMirror();
@@ -713,7 +713,7 @@ async function initApp() {
     registerSettingsOverrides(ctx);
 }
 
-// Startup must never hang silently (Phase 10a): any init failure is
+// Startup must never hang silently: any init failure is
 // fatal, shown to the user, and exits instead of leaving a black
 // window with an unhandled rejection.
 app.whenReady()

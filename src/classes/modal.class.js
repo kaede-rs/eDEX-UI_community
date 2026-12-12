@@ -57,7 +57,7 @@ class Modal {
                 break;
         }
 
-        // Phase 6: augmented-ui 2 matches only [data-augmented-ui]
+        // augmented-ui 2 matches only [data-augmented-ui]
         // (v1 matched bare [augmented-ui]); the v1 "exe" token no longer
         // exists in v2 — the core applies clip-path to the attribute
         // itself. The "both" token is v2's replacement for what "exe"
@@ -65,7 +65,7 @@ class Modal {
         // --aug-border-all and inlay distance to --aug-inlay-all in
         // modal.css — in v2 --aug-border/--aug-inlay are just toggles.)
         //
-        // Phase 10a: the modal is built with DOM APIs. Title and
+        // the modal is built with DOM APIs. Title and
         // message are untrusted strings (filenames, errors, process
         // names) and go through textContent, never innerHTML. Only
         // options.html / options.messageHtml — app-generated templates

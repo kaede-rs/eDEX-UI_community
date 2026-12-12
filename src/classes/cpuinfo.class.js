@@ -118,7 +118,7 @@ class Cpuinfo {
                     this.updateCPUtemp();
                 }, 5000);
             }
-            // Speed label at 2s (Phase 12b); the load chart above
+            // Speed label at 2s; the load chart above
             // stays 1s. Matches the main poll schedule.
             this.speedUpdater = pollWhileVisible(() => {
                 this.updateCPUspeed();

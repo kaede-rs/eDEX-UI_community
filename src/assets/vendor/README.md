@@ -29,3 +29,20 @@ root (they are not submodules in this fork). Do not hand-edit.
 
 Current copy sha256:
 `9512529b6c7378e213ea4f3bfac51df0fa9ab22c41685e54029375358b13d917`
+
+## Vendor update checklist
+
+For any vendored/generated file replacement:
+
+1. Record provenance: upstream repo, version/commit, build command,
+   and license; never hand-edit a bundle or generated file.
+2. Replace the file wholesale, update its sha256 above in the same
+   commit, and note the change in `CHANGELOG.md`.
+3. Verify the consumers, not just the file: globe panel (pins,
+   markers, constellation, `window.ENCOM.Globe` shape) for
+   encom-globe.js; filesystem icons (files, folders, symlinks,
+   unknown extensions) for file-icons-match.js.
+4. Run lint/format/typecheck/unit tests and an Xvfb launch with a
+   screenshot compared against `docs/history/baseline-screenshots/`.
+5. Check bundle size delta; a large jump needs a stated reason
+   (new upstream feature vs accidental debug build).

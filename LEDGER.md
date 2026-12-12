@@ -14,7 +14,7 @@ and move detail to history when it grows.
 - Independent grades: 44/58/68/72 → (Phases 10a/10b) → re-graded
   72/68/75/82 → Phases 11a/11b → re-graded 76/76/78/86
   (average 79.0) → Phase 12a (security/correctness) done →
-  Phase 12b chunk 1 (performance) done; quality chunk remains.
+  Phase 12b chunk 1 (performance) + chunk 2 (quality) done.
 - Security invariants: terminal WS loopback + per-launch token in
   Sec-WebSocket-Protocol; FS access is capability-based with
   sensitive-dir denial; IPC sender/payload guard on every handler;
@@ -26,9 +26,9 @@ and move detail to history when it grows.
   Version stays 2.2.8 until the owner chooses. Linux x64 AppImage
   is the only verified packaging target; builds are unsigned with
   SHA256SUMS.
-- Deferred by decision: ESM/TypeScript conversion (window globals,
-  constructor-closure classes, _boot.js/initUI splits, keyboard
-  diacritic table), ligatures via dynamic import (works), asset
+- Deferred by decision: ESM/TypeScript conversion (window globals
+  migration, remaining constructor-closure classes, initUI split),
+  ligatures via dynamic import (works), asset
   mirror same-size-corrupt theme (indistinguishable from user edit).
 
 ## Phase 11b rulings (performance + quality from re-grading)
@@ -107,3 +107,37 @@ and move detail to history when it grows.
   lifecycle freeze (0.3% of one core) and app-level hidden
   emulation (20.5%, swiftshader still composites); real-machine
   GPU idle remains unverified.
+
+## Phase 12b rulings, chunk 2 (quality, third grading)
+
+- Bridge handlers live in `src/bridge/<namespace>.js` (app, assets,
+  clipboard, fs, geo, log, net, settings, shell, shortcuts,
+  terminal, update, window); `_boot.js` 1638 → ~760 lines keeps the
+  boot sequence, window creation, initApp and shared helpers, and
+  registers each namespace against one ctx object (getters for
+  win/matchIcon/actualTerminalPort). Handler bodies moved
+  mechanically; sender/payload guard, capability checks and
+  confirmation dialogs unchanged. Spawn + theme/kb overrides
+  register from initApp as before. Parity test scans src/bridge/.
+  Xvfb-verified: UI intact (screenshot 28), terminal echo,
+  settings.json read denied, home listing, watchDir / denied.
+- checkJs now covers lib + bridge + preload + 10 small/mid classes:
+  4,502 / 11,010 own-code src lines (was ~2,494). Fixes are JSDoc
+  casts plus behavior-identical String()/null-replacer corrections.
+  Remaining unchecked: _boot/_renderer/_multithread/settingsEditor
+  and the large classes (docReader, fuzzyFinder, locationGlobe,
+  mediaPlayer, modal, terminal, filesystem, keyboard).
+- Lint: no-unused-vars is an error; new `window.*` assignments warn
+  (no-restricted-syntax) and fail --max-warnings 0. The 59 existing
+  sites are grandfathered per-site with reasons. New shared
+  renderer state goes on `window.edexState` (already the interim
+  home via pollWhileVisible); existing globals are not migrated
+  until the ESM conversion. initUI further split deferred: ~178
+  lines with intro-delay/DOM-order coupling, risk over benefit now.
+- Keyboard diacritics: parity fixture captured first (exhaustive
+  BMP, 319 mappings, 13 methods), then switches converted to Map
+  tables; keyboard.class.js 1350 → 1033 lines, parity test green.
+- Netstat.geoLookup is the prototype-method proof conversion.
+  Phase-numbered test files renamed to subject names; CodeQL
+  actions verified SHA-pinned. Phase comments stripped from every
+  file this chunk touched; untouched files keep theirs (gradual).

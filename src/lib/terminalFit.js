@@ -1,6 +1,6 @@
 // Terminal fit correction (upstream #302): certain resolutions need
 // a cols/rows nudge on top of FitAddon's proposal. Keyed on the
-// window's own size (Phase 12a), not screen.width/height: on
+// window's own size, not screen.width/height: on
 // multi-monitor/windowed setups the screen the window sits on is not
 // the size the terminal actually has. Fullscreen is unchanged
 // (inner size == display size there).

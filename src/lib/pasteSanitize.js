@@ -1,5 +1,5 @@
 // Strip terminal escape/control sequences from clipboard text
-// before it is typed into the shell (Phase 12a). A pasted
+// before it is typed into the shell. A pasted
 // ESC[201~ would end bracketed paste early and let the rest of the
 // clipboard execute as keystrokes; other C0 controls (\x03, \x15,
 // ESC, ...) are keystrokes too. Newlines and tabs are kept —

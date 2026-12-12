@@ -1,5 +1,5 @@
-// Settings editor + file-editor save (extracted from _renderer.js,
-// Phase 10b). Loaded lazily with the panel classes (Phase 12b);
+// Settings editor + file-editor save (extracted from _renderer.js).
+// Loaded lazily with the panel classes;
 // everything it needs is on window (settings, edex bridge, Modal).
 // Defining window.openSettings here replaces the boot stub.
 

@@ -2,7 +2,7 @@
 
 > **Fork status: the upstream project ([GitSquared/edex-ui](https://github.com/GitSquared/edex-ui)) was archived on Oct 18th, 2021 and is no longer maintained.** This fork continues it: dependency upgrades, deprecated-API fixes, and fork/PR tooling, with the look kept unchanged. **Pull requests target this fork's `master` branch, not upstream.**
 >
-> TODO(fork owner): set the real fork URL here and in `package.json` / `src/package.json` (`repository`, `bugs`, `homepage` are `example.invalid` placeholders), and set `UPDATE_REPOSITORY` in `src/_boot.js` to re-enable the update checker against the fork.
+> TODO(fork owner): set the real fork URL here and in `package.json` / `src/package.json` (`repository`, `bugs`, `homepage` are `example.invalid` placeholders), and set `UPDATE_REPOSITORY` in `src/bridge/update.js` to re-enable the update checker against the fork.
 
 ## Quick setup (Linux-first)
 
@@ -29,9 +29,9 @@ Notes:
 
 CI runs on every push and PR to `master` (`.github/workflows/ci.yml`):
 
-1. `npm run lint` — ESLint 10, flat config (`eslint.config.mjs`). Zero errors **and zero warnings**.
+1. `npm run lint` — ESLint 10, flat config (`eslint.config.mjs`). Zero errors **and zero warnings**. `no-unused-vars` is an error. New `window.*` globals warn (`no-restricted-syntax`): put new shared renderer state on `window.edexState` instead; pre-existing assignment sites carry per-site disables with reasons and must not be copied.
 2. `npm run format:check` — Prettier 3. Run `npm run format` to fix.
-3. `npm run typecheck` — `tsc --noEmit` (groundwork config) plus `tsc -p tsconfig.lib.json`, which really checks `src/lib/*.js`, `src/preload.js`, and the smallest classes (clock, updateChecker, hardwareInspector, ramwatcher) with checkJs (strict, `noImplicitAny` off — annotate new checked code with JSDoc types; renderer globals live in `src/types/globals.d.ts`). The rest of `src/` is unchecked JS until the ESM/TS conversion; expand the include list as classes get cleaned up.
+3. `npm run typecheck` — `tsc --noEmit` (groundwork config) plus `tsc -p tsconfig.lib.json`, which really checks `src/lib/*.js`, `src/bridge/*.js`, `src/preload.js`, and the small/mid classes (clock, updateChecker, hardwareInspector, ramwatcher, audiofx, conninfo, cpuinfo, netstat, sysinfo, toplist) with checkJs (strict, `noImplicitAny` off — annotate new checked code with JSDoc types; renderer globals live in `src/types/globals.d.ts`). Checked coverage is 4,502 of 11,010 own-code `src/` lines (excluding vendor/generated/node_modules; recount with `wc -l` over the tsconfig.lib.json include list vs all own-code `src/**/*.js` when you expand it, and update this count in the same PR). The rest of `src/` is unchecked JS until the ESM/TS conversion; expand the include list as classes get cleaned up.
 4. `npm run test:unit` — Node's built-in test runner over `tests/unit/`. `npm run test:coverage` adds Node's built-in coverage report (no extra tooling); coverage is lib-heavy by design, so read it as a map of what is _not_ covered.
 5. Linux AppImage build (`electron-builder --linux --x64 --publish never`, unsigned).
 
@@ -45,14 +45,16 @@ Run all of these locally before pushing. **Any PR that changes the UI must inclu
 - **No behaviour change unless the PR says so.** If behaviour changes, say what changed and how you verified it.
 - **Keep the look.** Themes, CSS, and layout changes need a screenshot diff against the baseline in `docs/history/baseline-screenshots/`.
 - **No new dependencies for a few lines of code.** Use the standard library or an installed dependency first.
-- **Renderer code gets no Node access.** The renderer is sandboxed (`nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`); everything privileged goes through the `window.edex` bridge in `src/preload.js` and a validating handler in `src/_boot.js`. New bridge methods need sender/payload validation (see `src/lib/ipcGuard.js`) and, for filesystem access, a capability grant (see `src/lib/fsCapabilities.js`). Untrusted strings (file names, process names, file contents) must reach the DOM via `textContent`/escaped interpolation only.
+- **Renderer code gets no Node access.** The renderer is sandboxed (`nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`); everything privileged goes through the `window.edex` bridge in `src/preload.js` and a validating handler in `src/bridge/<namespace>.js` (registered from `src/_boot.js` against a shared context; the preload↔main channel parity test in `tests/unit/bridgeParity.test.mjs` must stay green). New bridge methods need sender/payload validation (see `src/lib/ipcGuard.js`) and, for filesystem access, a capability grant (see `src/lib/fsCapabilities.js`). Untrusted strings (file names, process names, file contents) must reach the DOM via `textContent`/escaped interpolation only.
 
 ## Project history
 
 Phase reports and baseline screenshots from the refactor live in
-`docs/history/`; the latest reports stay in `docs/` and the running
-decision log is `LEDGER.md`. New contributors do not need to read
-the history to make a change.
+`docs/history/`; the running decision log is `LEDGER.md`. When a
+phase completes, its report moves from `docs/` to `docs/history/`
+in the same change that lands the final phase commit, so `docs/`
+only ever holds the in-flight phase and standing checklists. New
+contributors do not need to read the history to make a change.
 
 ## Issues
 

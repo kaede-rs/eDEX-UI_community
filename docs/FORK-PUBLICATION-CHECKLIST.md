@@ -12,7 +12,7 @@ the current honest state (README says so).
       the `example.invalid/TODO-edex-ui-fork` placeholders in
       `repository`, `bugs`, and `homepage` in **both** `package.json`
       and `src/package.json`.
-- [ ] Set `UPDATE_REPOSITORY` in `src/_boot.js` (currently `null`,
+- [ ] Set `UPDATE_REPOSITORY` in `src/bridge/update.js` (currently `null`,
       update checker disabled) to `"owner/repo"` of the fork.
       Never point it at upstream GitSquared/edex-ui: that would
       offer upstream binaries as "updates" to fork users.
