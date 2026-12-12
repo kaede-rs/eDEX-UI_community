@@ -78,11 +78,21 @@ class Terminal {
             const fitAddon = new FitAddon();
             this.term.loadAddon(fitAddon);
             this.term.open(document.getElementById(opts.parentId));
-            this.term.loadAddon(new WebglAddon());
+            // Ligatures first, so the WebGL glyph atlas picks up the
+            // font-feature settings (upstream guidance); WebGL layered
+            // on top with a DOM-renderer fallback — a failed context
+            // must not throw at terminal construction.
             if (typeof LigaturesAddon === "function") {
                 this.term.loadAddon(new LigaturesAddon());
             } else {
                 console.warn("LigaturesAddon unavailable in the sandboxed renderer; ligatures disabled.");
+            }
+            try {
+                const webglAddon = new WebglAddon();
+                webglAddon.onContextLoss(() => webglAddon.dispose());
+                this.term.loadAddon(webglAddon);
+            } catch (e) {
+                console.warn("WebGL renderer unavailable, using the DOM renderer.", e);
             }
             this.term.attachCustomKeyEventHandler((e) => {
                 window.keyboard.keydownHandler(e);

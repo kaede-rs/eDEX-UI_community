@@ -40,15 +40,17 @@
         <script src="node_modules/pdfjs-dist/build/pdf.js"></script>
         <!-- UMD browser builds (Phase 5a): xterm + addons, smoothie, howler
              and the vendored globe set window globals the classes use now
-             that the renderer can no longer require() them. The ligatures
-             addon is deliberately NOT loaded: its UMD wrapper references
-             bare `global` and its bundle requires fs/font-finder, so it
-             cannot run sandboxed (terminal.class.js skips it with a
-             warning when window.LigaturesAddon is undefined). -->
-        <script src="node_modules/xterm/lib/xterm.js"></script>
-        <script src="node_modules/xterm-addon-attach/lib/xterm-addon-attach.js"></script>
-        <script src="node_modules/xterm-addon-fit/lib/xterm-addon-fit.js"></script>
-        <script src="node_modules/xterm-addon-webgl/lib/xterm-addon-webgl.js"></script>
+             that the renderer can no longer require() them. xterm 6 ships
+             as @xterm/* (the xterm / xterm-addon-* packages are deprecated).
+             The ligatures addon is deliberately NOT loaded: 0.10.0 ships
+             ESM-only (lib/addon-ligatures.mjs, no UMD build), and the
+             renderer has no module loader yet — loading it is ESM/TS
+             conversion work, not this phase. terminal.class.js skips it
+             with a warning when window.LigaturesAddon is undefined. -->
+        <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
+        <script src="node_modules/@xterm/addon-attach/lib/addon-attach.js"></script>
+        <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+        <script src="node_modules/@xterm/addon-webgl/lib/addon-webgl.js"></script>
         <script src="node_modules/smoothie/smoothie.js"></script>
         <script src="node_modules/howler/dist/howler.js"></script>
         <script src="assets/vendor/encom-globe.js"></script>
