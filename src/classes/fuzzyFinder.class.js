@@ -1,7 +1,7 @@
 class FuzzyFinder {
     constructor() {
         if (document.getElementById("fuzzyFinder") || document.getElementById("settingsEditor")) {
-            return false;
+            return;
         }
 
         window.keyboard.detach();
@@ -27,14 +27,14 @@ class FuzzyFinder {
             }
         );
 
-        this.input = document.getElementById("fuzzyFinder");
-        this.results = document.getElementById("fuzzyFinder-results");
+        this.input = /** @type {any} */ (document.getElementById("fuzzyFinder"));
+        this.results = /** @type {any} */ (document.getElementById("fuzzyFinder-results"));
 
         // One delegated click listener for the result items (replaces
         // the inline onclick on each <li>); it survives search()
         // re-rendering the list.
         this.results.addEventListener("click", (e) => {
-            const li = e.target.closest("li[id^='fuzzyFinderMatch-']");
+            const li = /** @type {any} */ (e.target).closest("li[id^='fuzzyFinderMatch-']");
             if (!li) return;
             document.querySelector("li.fuzzyFinderMatchSelected")?.removeAttribute("class");
             li.setAttribute("class", "fuzzyFinderMatchSelected");
@@ -61,19 +61,19 @@ class FuzzyFinder {
                     e.preventDefault();
                     break;
                 case "ArrowDown":
-                    selectedEl = document.querySelector("li.fuzzyFinderMatchSelected");
+                    selectedEl = /** @type {any} */ (document.querySelector("li.fuzzyFinderMatchSelected"));
                     selected = Number(selectedEl.id.slice(17));
                     next = document.getElementById(`fuzzyFinderMatch-${selected + 1}`) ? selected + 1 : 0;
-                    nextEl = document.getElementById(`fuzzyFinderMatch-${next}`);
+                    nextEl = /** @type {any} */ (document.getElementById(`fuzzyFinderMatch-${next}`));
                     selectedEl.removeAttribute("class");
                     nextEl.setAttribute("class", "fuzzyFinderMatchSelected");
                     e.preventDefault();
                     break;
                 case "ArrowUp":
-                    selectedEl = document.querySelector("li.fuzzyFinderMatchSelected");
+                    selectedEl = /** @type {any} */ (document.querySelector("li.fuzzyFinderMatchSelected"));
                     selected = Number(selectedEl.id.slice(17));
                     next = document.getElementById(`fuzzyFinderMatch-${selected - 1}`) ? selected - 1 : 0;
-                    nextEl = document.getElementById(`fuzzyFinderMatch-${next}`);
+                    nextEl = /** @type {any} */ (document.getElementById(`fuzzyFinderMatch-${next}`));
                     selectedEl.removeAttribute("class");
                     nextEl.setAttribute("class", "fuzzyFinderMatchSelected");
                     e.preventDefault();
@@ -92,7 +92,7 @@ class FuzzyFinder {
         let i = 0;
         const results = files.filter((file) => {
             if (i >= 5 || file.type === "showDisks" || file.type === "up") {
-                return false;
+                return;
             } else if (file.name.toLowerCase().includes(text.toLowerCase())) {
                 i++;
                 return true;
@@ -134,7 +134,7 @@ class FuzzyFinder {
         }
     }
     async submit() {
-        const file = document.querySelector("li.fuzzyFinderMatchSelected").innerText;
+        const file = /** @type {any} */ (document.querySelector("li.fuzzyFinderMatchSelected")).innerText;
         if (file === "No results" || file.length <= 0) {
             this.disp.close();
             return;

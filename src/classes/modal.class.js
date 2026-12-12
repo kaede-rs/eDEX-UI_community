@@ -78,6 +78,7 @@ class Modal {
 
         const titleElement = document.createElement("h1");
         if (typeof options.titleHtml === "string") {
+            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
             titleElement.innerHTML = options.titleHtml;
         } else {
             titleElement.textContent = String(this.title);
@@ -86,6 +87,7 @@ class Modal {
 
         if (this.type === "custom") {
             const content = document.createElement("div");
+            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
             content.innerHTML = options.html || "";
             // The buttons container must stay the modal's last child
             // (modal.css targets div:last-child), so unwrap the
@@ -94,6 +96,7 @@ class Modal {
         } else {
             const messageElement = document.createElement("h5");
             if (typeof options.messageHtml === "string") {
+                // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                 messageElement.innerHTML = options.messageHtml;
             } else {
                 messageElement.textContent = String(this.message);
@@ -110,34 +113,6 @@ class Modal {
             buttonsContainer.appendChild(button);
         });
         element.appendChild(buttonsContainer);
-
-        this.close = () => {
-            const modalElement = document.getElementById("modal_" + this.id);
-            modalElement.setAttribute("class", "modal_popup " + this.type + " blink");
-            window.audioManager.denied.play();
-            setTimeout(() => {
-                modalElement.remove();
-                delete window.modals[this.id];
-            }, 100);
-
-            if (typeof this.onclose === "function") {
-                this.onclose();
-            }
-        };
-
-        this.focus = () => {
-            const modalElement = document.getElementById("modal_" + this.id);
-            modalElement.setAttribute("class", this.classes + " focus");
-            Object.keys(window.modals).forEach((id) => {
-                if (id === this.id) return;
-                window.modals[id].unfocus();
-            });
-        };
-
-        this.unfocus = () => {
-            const modalElement = document.getElementById("modal_" + this.id);
-            modalElement.setAttribute("class", this.classes);
-        };
 
         element.addEventListener("mousedown", () => {
             this.focus();
@@ -165,7 +140,7 @@ class Modal {
         // comment). Async actions are fire-and-forget; a rejection is
         // logged, not swallowed silently.
         element.addEventListener("click", (e) => {
-            const button = e.target.closest("button[data-modal-button]");
+            const button = /** @type {any} */ (e.target).closest("button[data-modal-button]");
             if (!button) return;
             const fn = buttons[Number(button.dataset.modalButton)].action;
             if (typeof fn === "function") {
@@ -177,8 +152,8 @@ class Modal {
         });
 
         // Allow dragging the modal around
-        const draggedModal = document.getElementById(`modal_${this.id}`);
-        const dragTarget = document.querySelector(`div#modal_${this.id} > h1:first-child`);
+        const draggedModal = /** @type {any} */ (document.getElementById(`modal_${this.id}`));
+        const dragTarget = /** @type {any} */ (document.querySelector(`div#modal_${this.id} > h1:first-child`));
 
         draggedModal.zindex = draggedModal.getAttribute("style");
 
@@ -258,8 +233,34 @@ class Modal {
             window.removeEventListener("touchend", modalTouchendHandler);
         }
         dragTarget.addEventListener("touchstart", modalTouchstartHandler);
+    }
 
-        return this.id;
+    close() {
+        const modalElement = /** @type {any} */ (document.getElementById("modal_" + this.id));
+        modalElement.setAttribute("class", "modal_popup " + this.type + " blink");
+        window.audioManager.denied.play();
+        setTimeout(() => {
+            modalElement.remove();
+            delete window.modals[this.id];
+        }, 100);
+
+        if (typeof this.onclose === "function") {
+            this.onclose();
+        }
+    }
+
+    focus() {
+        const modalElement = /** @type {any} */ (document.getElementById("modal_" + this.id));
+        modalElement.setAttribute("class", this.classes + " focus");
+        Object.keys(window.modals).forEach((id) => {
+            if (id === this.id) return;
+            window.modals[id].unfocus();
+        });
+    }
+
+    unfocus() {
+        const modalElement = /** @type {any} */ (document.getElementById("modal_" + this.id));
+        modalElement.setAttribute("class", this.classes);
     }
 }
 

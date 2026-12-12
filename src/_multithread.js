@@ -62,10 +62,10 @@
     // so utilityProcess stays.
     const WORKER_IDLE_MS = 10000;
 
-    const workers = new Map(); // id -> { worker, pending:Set<requestId> }
-    const queue = new Map(); // requestId -> { resolve, reject, timer, workerId }
-    const cache = new Map(); // key -> { expires, value }
-    const inflight = new Map(); // key -> Promise
+    const workers = /** @type {Map<any, any>} */ (new Map()); // id -> { worker, pending:Set<requestId> }
+    const queue = /** @type {Map<any, any>} */ (new Map()); // requestId -> { resolve, reject, timer, workerId }
+    const cache = /** @type {Map<any, any>} */ (new Map()); // key -> { expires, value }
+    const inflight = /** @type {Map<any, any>} */ (new Map()); // key -> Promise
     let requestID = 0;
     let siExecutions = 0;
     let siInvokes = 0;
@@ -76,6 +76,7 @@
     // pool stops forking for a cooldown and dispatch runs si in the
     // main process. Intentional (idle) stops are per-worker flags.
     const backoff = createWorkerBackoff();
+    /** @type {any} */
     let respawnTimer = null;
 
     if (process.env.EDEX_SI_STATS) {
@@ -91,9 +92,11 @@
 
     let workerSeq = 0;
     function forkWorker() {
-        const worker = utilityProcess.fork(path.join(__dirname, "_siWorker.js"), [], {
-            serviceName: "edex-sysinfo",
-        });
+        const worker = /** @type {any} */ (
+            utilityProcess.fork(path.join(__dirname, "_siWorker.js"), [], {
+                serviceName: "edex-sysinfo",
+            })
+        );
         worker.id = ++workerSeq;
         backoff.noteFork(Date.now());
         workers.set(worker.id, {
@@ -219,6 +222,7 @@
     }, 5000).unref();
 
     function leastBusyWorker() {
+        /** @type {any} */
         let best = null;
         for (const entry of liveWorkers()) {
             if (!best || entry.pending.size < best.pending.size) best = entry;
@@ -329,7 +333,7 @@
         try {
             normalizedArgs = validateSysinfoCall(type, args);
         } catch (err) {
-            signale.warn(`Illegal request for systeminformation: ${err.message}`);
+            signale.warn(`Illegal request for systeminformation: ${err instanceof Error ? err.message : String(err)}`);
             throw err;
         }
         return callSysinfo(type, normalizedArgs);
@@ -344,7 +348,7 @@
     // invoke path above stays for on-demand calls (fsSize,
     // blockDevices, process modal) and as fallback whenever a
     // pushed value is missing or stale.
-    const poller = {
+    const poller = /** @type {any} */ ({
         subscribed: false,
         active: false,
         iface: null,
@@ -353,7 +357,7 @@
         lastPushedValue: new Map(),
         lastPushedAt: new Map(),
         ticking: false,
-    };
+    });
     async function pollTick() {
         if (!poller.subscribed || !poller.active || poller.ticking) return;
         const due = duePollEntries(SI_POLL_SCHEDULE, poller.lastRunAt, Date.now(), Boolean(poller.iface));
@@ -391,7 +395,9 @@
                         // A failed poll keeps the previous pushed
                         // value; its renderer-side expiry eventually
                         // falls back to invoke. Never kill the tick.
-                        signale.warn(`sysinfo poll ${entry.type} failed: ${err.message}`);
+                        signale.warn(
+                            `sysinfo poll ${entry.type} failed: ${err instanceof Error ? err.message : String(err)}`
+                        );
                     }
                 })
             );
@@ -457,7 +463,7 @@
                 pollTick();
             }
         } catch (err) {
-            signale.warn(`Illegal sysinfo iface: ${err.message}`);
+            signale.warn(`Illegal sysinfo iface: ${err instanceof Error ? err.message : String(err)}`);
         }
     });
 

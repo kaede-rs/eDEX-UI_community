@@ -8,6 +8,7 @@ class Clock {
         // Create DOM
         this.parent = document.getElementById(parentId);
         if (!this.parent) throw new Error("Missing parent element");
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         this.parent.innerHTML += `<div id="mod_clock" class="${this.twelveHours ? "mod_clock_twelve" : ""}">
             <h1 id="mod_clock_text"><span>?</span><span>?</span><span>:</span><span>?</span><span>?</span><span>:</span><span>?</span><span>?</span></h1>
         </div>`;
@@ -42,6 +43,7 @@ class Clock {
         if (this.twelveHours) clockString += `<span>${this.ampm}</span>`;
 
         const el = document.getElementById("mod_clock_text");
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         if (el) el.innerHTML = clockString;
         this.lastTime = time;
     }

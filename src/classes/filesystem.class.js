@@ -79,6 +79,7 @@ class FilesystemDisplay {
         };
 
         const container = document.getElementById(opts.parentId);
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         container.innerHTML = `
             <h3 class="title"><p>FILESYSTEM</p><p id="fs_disp_title_dir"></p></h3>
             <div id="fs_disp_container">
@@ -141,6 +142,7 @@ class FilesystemDisplay {
 
         this.setFailedState = () => {
             this.failed = true;
+            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
             container.innerHTML = `
             <h3 class="title"><p>FILESYSTEM</p><p id="fs_disp_title_dir">EXECUTION FAILED</p></h3>
             <h2 id="fs_disp_error">CANNOT ACCESS CURRENT WORKING DIRECTORY</h2>`;
@@ -669,6 +671,7 @@ class FilesystemDisplay {
                 }
                 if (animateKeys.has(row.key) || el.classList.contains("animationWait")) {
                     el.className = `${row.className} animationWait`;
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     el.innerHTML = row.innerHTML;
                     toReveal.push(el);
                 }
@@ -702,12 +705,14 @@ class FilesystemDisplay {
 
         this.reCalculateDiskUsage = async (path) => {
             this.fsBlock = null;
+            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
             this.space_bar.text.innerHTML = "Calculating available space...";
             this.space_bar.bar.removeAttribute("value");
 
             window.si
                 .fsSize()
                 .catch(() => {
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     this.space_bar.text.innerHTML = "Could not calculate mountpoint usage.";
                     this.space_bar.bar.value = 100;
                 })
@@ -730,14 +735,17 @@ class FilesystemDisplay {
 
             // See #226
             if (!isNaN(fsBlock.use)) {
+                // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                 this.space_bar.text.innerHTML = `Mount <strong>${window._escapeHtml(displayMount)}</strong> used <strong>${Math.round(fsBlock.use)}%</strong>`;
                 this.space_bar.bar.value = Math.round(fsBlock.use);
             } else if (!isNaN((fsBlock.size / fsBlock.used) * 100)) {
                 const usage = Math.round((fsBlock.size / fsBlock.used) * 100);
 
+                // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                 this.space_bar.text.innerHTML = `Mount <strong>${window._escapeHtml(displayMount)}</strong> used <strong>${usage}%</strong>`;
                 this.space_bar.bar.value = usage;
             } else {
+                // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                 this.space_bar.text.innerHTML = "Could not calculate mountpoint usage.";
                 this.space_bar.bar.value = 100;
             }

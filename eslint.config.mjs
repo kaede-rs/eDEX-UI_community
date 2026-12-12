@@ -151,6 +151,13 @@ export default [
                     selector: "AssignmentExpression[left.object.name='window']",
                     message: "Do not add new window.* globals; put new shared renderer state on window.edexState.",
                 },
+                {
+                    // String-HTML assembly is the XSS-prone pattern
+                    // in this codebase; new sites must justify via
+                    // a per-site disable (escaped/static content).
+                    selector: "AssignmentExpression[left.property.name='innerHTML']",
+                    message: "Avoid innerHTML assignment; use textContent/DOM APIs or justify with an eslint-disable.",
+                },
             ],
         },
     },

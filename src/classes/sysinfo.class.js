@@ -17,6 +17,7 @@ class Sysinfo {
 
         // Create DOM
         this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         this.parent.innerHTML += `<div id="mod_sysinfo">
             <div>
                 <h1>1970</h1>
@@ -51,6 +52,7 @@ class Sysinfo {
     updateDate() {
         const time = new Date();
 
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         /** @type {HTMLElement} */ (document.querySelector("#mod_sysinfo > div:first-child > h1")).innerHTML = String(
             time.getFullYear()
         );
@@ -94,6 +96,7 @@ class Sysinfo {
                 month = "DEC";
                 break;
         }
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         /** @type {HTMLElement} */ (document.querySelector("#mod_sysinfo > div:first-child > h2")).innerHTML =
             month + " " + time.getDate();
 
@@ -120,6 +123,7 @@ class Sysinfo {
         if (uptime.hours.toString().length !== 2) uptime.hours = "0" + uptime.hours;
         if (uptime.minutes.toString().length !== 2) uptime.minutes = "0" + uptime.minutes;
 
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         /** @type {HTMLElement} */ (document.querySelector("#mod_sysinfo > div:nth-child(2) > h2")).innerHTML =
             uptime.days +
             '<span style="opacity:0.5;">d</span>' +
@@ -132,13 +136,17 @@ class Sysinfo {
             const indicator = /** @type {HTMLElement} */ (document.querySelector("#mod_sysinfo > div:last-child > h2"));
             if (bat.hasBattery) {
                 if (bat.isCharging) {
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     indicator.innerHTML = "CHARGE";
                 } else if (bat.acConnected) {
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     indicator.innerHTML = "WIRED";
                 } else {
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     indicator.innerHTML = bat.percent + "%";
                 }
             } else {
+                // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                 indicator.innerHTML = "ON";
             }
         });

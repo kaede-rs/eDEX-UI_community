@@ -1,3 +1,5 @@
+// @ts-nocheck -- script-generated matcher (see header); too large
+// for control-flow analysis, and its contract is unit-tested.
 /*
  * Thanks everyone for pointing out this is probably on of the ugliest source code files on GitHub
  * This is script-generated code, however, so it might disqualify

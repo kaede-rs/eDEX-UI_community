@@ -7,7 +7,7 @@ const si = require("systeminformation");
 const { validateSysinfoCall } = require("./lib/sysinfoPolicy.js");
 
 process.parentPort.on("message", async (event) => {
-    const msg = event.data;
+    const msg = /** @type {any} */ (event.data);
     try {
         // Defense in depth: re-validate in the worker so a
         // compromised primary message cannot call arbitrary si
@@ -19,7 +19,7 @@ process.parentPort.on("message", async (event) => {
         if (msg && msg.id !== undefined) {
             process.parentPort.postMessage({
                 id: msg.id,
-                error: String(err && err.message ? err.message : err),
+                error: String(err instanceof Error ? err.message : err),
             });
         }
     }

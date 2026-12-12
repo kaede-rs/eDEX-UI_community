@@ -13,15 +13,15 @@ class DocReader {
         this.modalElementId = "modal_" + opts.modalId;
         this.path = opts.path;
         this.scale = 1;
-        this.pdfDoc = null;
-        this.loadingTask = null;
+        this.pdfDoc = /** @type {any} */ (null);
+        this.loadingTask = /** @type {any} */ (null);
         this.pageNum = 1;
         this.pageRendering = false;
-        this.pageNumPending = null;
+        this.pageNumPending = /** @type {any} */ (null);
         this.zoom = 100;
         this.destroyed = false;
 
-        const modalElement = document.getElementById(this.modalElementId);
+        const modalElement = /** @type {any} */ (document.getElementById(this.modalElementId));
         this.canvas = modalElement.querySelector(".pdf_canvas");
         this.context = this.canvas.getContext("2d");
 
@@ -64,7 +64,8 @@ class DocReader {
         });
         this.pdfDoc = await this.loadingTask.promise;
         if (this.destroyed) return;
-        document.getElementById(this.modalElementId).querySelector(".page_count").textContent = this.pdfDoc.numPages;
+        /** @type {any} */ (document.getElementById(this.modalElementId)).querySelector(".page_count").textContent =
+            this.pdfDoc.numPages;
         this.renderPage(this.pageNum);
     }
 
@@ -100,10 +101,10 @@ class DocReader {
             this.pageRendering = false;
         }
         const numEl = document.getElementById(this.modalElementId);
-        if (numEl) numEl.querySelector(".page_num").textContent = num;
+        if (numEl) /** @type {any} */ (numEl).querySelector(".page_num").textContent = num;
         if (this.pageNumPending !== null) {
             const pending = this.pageNumPending;
-            this.pageNumPending = null;
+            this.pageNumPending = /** @type {any} */ (null);
             this.renderPage(pending);
         }
     };

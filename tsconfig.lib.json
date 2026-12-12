@@ -1,5 +1,8 @@
 {
-    // Real type checking: lib + bridge + preload + small/mid classes.
+    // Real type checking: lib + bridge + preload + boot/multithread
+    // + renderer split files + all classes except the three large
+    // constructor-closure ones (filesystem/keyboard; terminal is
+    // pulled in via _boot.js and checked too).
     // The rest of src/ is unchecked JS until the ESM/TS conversion;
     // tsconfig.json stays as groundwork for that. Coverage counts
     // live in CONTRIBUTING.md; expand this list as classes clean up.
@@ -29,6 +32,17 @@
         "src/classes/cpuinfo.class.js",
         "src/classes/netstat.class.js",
         "src/classes/sysinfo.class.js",
-        "src/classes/toplist.class.js"
+        "src/classes/toplist.class.js",
+        "src/classes/docReader.class.js",
+        "src/classes/fuzzyFinder.class.js",
+        "src/classes/locationGlobe.class.js",
+        "src/classes/mediaPlayer.class.js",
+        "src/classes/modal.class.js",
+        "src/_boot.js",
+        "src/_multithread.js",
+        "src/_siWorker.js",
+        "src/settingsEditor.js",
+        "src/renderer/bootLog.js",
+        "src/renderer/siProxy.js"
     ]
 }

@@ -9,19 +9,20 @@
 let i = 0;
 
 // Startup boot log
+/** @type {string[] | null} */
 let bootLogLines = null;
 async function displayLine() {
-    const bootScreen = document.getElementById("boot_screen");
+    const bootScreen = /** @type {any} */ (document.getElementById("boot_screen"));
     if (window.edexState && window.edexState.skipAnimation) {
         // Skipped: no log replay, straight to the title screen
         // (whose delays also resolve immediately when skipping).
         if (bootLogLines === null) bootLogLines = await window.edex.assets.getBootLog();
-        i = bootLogLines.length;
+        i = /** @type {any} */ (bootLogLines).length;
         return displayTitleScreen();
     }
     // Fetched once (the old code re-read the file on every line).
     if (bootLogLines === null) bootLogLines = await window.edex.assets.getBootLog();
-    const log = bootLogLines;
+    const log = /** @type {string[]} */ (bootLogLines);
 
     function isArchUser() {
         return edexAppInfo.isArch;
@@ -78,13 +79,14 @@ async function displayLine() {
 
 // Show "logo" and background grid
 async function displayTitleScreen() {
-    let bootScreen = document.getElementById("boot_screen");
+    let bootScreen = /** @type {any} */ (document.getElementById("boot_screen"));
     if (bootScreen === null) {
         bootScreen = document.createElement("section");
         bootScreen.setAttribute("id", "boot_screen");
         bootScreen.setAttribute("style", "z-index: 9999999");
         document.body.appendChild(bootScreen);
     }
+    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
     bootScreen.innerHTML = "";
     window.audioManager.theme.play();
 
@@ -92,8 +94,9 @@ async function displayTitleScreen() {
 
     document.body.setAttribute("class", "");
     bootScreen.setAttribute("class", "center");
+    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
     bootScreen.innerHTML = "<h1>eDEX-UI</h1>";
-    const title = document.querySelector("section > h1");
+    const title = /** @type {any} */ (document.querySelector("section > h1"));
 
     await _delay(200);
 

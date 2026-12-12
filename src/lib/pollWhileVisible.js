@@ -38,7 +38,7 @@
         if (!loadedCss.has(href)) {
             loadedCss.set(
                 href,
-                new Promise((resolve) => {
+                new Promise((/** @type {(value?: void) => void} */ resolve) => {
                     const link = document.createElement("link");
                     link.rel = "stylesheet";
                     link.href = href;

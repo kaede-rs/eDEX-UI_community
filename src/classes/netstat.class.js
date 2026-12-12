@@ -4,6 +4,7 @@ class Netstat {
 
         // Create DOM
         this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         this.parent.innerHTML += `<div id="mod_netstat">
             <div id="mod_netstat_inner">
                 <h1>NETWORK STATUS<i id="mod_netstat_iname"></i></h1>
@@ -87,12 +88,15 @@ class Netstat {
                             "Interface: (offline)";
 
                         this.offline = true;
+                        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                         /** @type {HTMLElement} */ (
                             document.querySelector("#mod_netstat_innercontainer > div:first-child > h2")
                         ).innerHTML = "OFFLINE";
+                        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                         /** @type {HTMLElement} */ (
                             document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2")
                         ).innerHTML = "--.--.--.--";
+                        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                         /** @type {HTMLElement} */ (
                             document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2")
                         ).innerHTML = "--ms";
@@ -158,19 +162,24 @@ class Netstat {
 
                 this.offline = offline;
                 if (offline) {
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     /** @type {HTMLElement} */ (
                         document.querySelector("#mod_netstat_innercontainer > div:first-child > h2")
                     ).innerHTML = "OFFLINE";
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     /** @type {HTMLElement} */ (
                         document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2")
                     ).innerHTML = "--.--.--.--";
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     /** @type {HTMLElement} */ (
                         document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2")
                     ).innerHTML = "--ms";
                 } else {
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     /** @type {HTMLElement} */ (
                         document.querySelector("#mod_netstat_innercontainer > div:first-child > h2")
                     ).innerHTML = "ONLINE";
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     /** @type {HTMLElement} */ (
                         document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2")
                     ).innerHTML = Math.round(p) + "ms";

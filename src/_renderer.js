@@ -788,6 +788,7 @@ window.themeChanger = async (theme) => {
 
 // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.remakeKeyboard = async (layout) => {
+    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
     document.getElementById("keyboard").innerHTML = "";
     // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.keyboard = await Keyboard.create({
@@ -823,6 +824,7 @@ window.focusShellTab = async (number) => {
     } else if (number > 0 && number <= 4 && window.term[number] !== null && typeof window.term[number] !== "object") {
         window.term[number] = null;
 
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         document.getElementById("shell_tab" + number).innerHTML = "<p>LOADING...</p>";
         let res;
         try {
@@ -832,6 +834,7 @@ window.focusShellTab = async (number) => {
         }
         if (!res.ok) {
             console.warn(`Extra terminal spawn failed: ${res.error || "unknown error"}`);
+            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
             document.getElementById("shell_tab" + number).innerHTML = "<p>ERROR</p>";
             delete window.term[number]; // allow retry on next click
         } else {
@@ -850,7 +853,9 @@ window.focusShellTab = async (number) => {
                 if (window.term[number] !== extraTerm) return;
                 delete window.term[number];
                 delete extraTerm.onprocesschange;
+                // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                 document.getElementById("shell_tab" + number).innerHTML = "<p>EMPTY</p>";
+                // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                 document.getElementById("terminal" + number).innerHTML = "";
                 extraTerm.term.dispose();
                 // Only a visible tab's disconnect moves focus; a
@@ -865,6 +870,7 @@ window.focusShellTab = async (number) => {
                 document.getElementById("shell_tab" + number).replaceChildren(label);
             };
 
+            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
             document.getElementById("shell_tab" + number).innerHTML = `<p>::${port}</p>`;
             setTimeout(() => {
                 window.focusShellTab(number);

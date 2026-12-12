@@ -7,6 +7,7 @@ class Conninfo {
 
         // Create DOM
         this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         this.parent.innerHTML += `<div id="mod_conninfo">
             <div id="mod_conninfo_innercontainer">
                 <h1>NETWORK TRAFFIC<i>UP / DOWN, MB/S</i></h1>

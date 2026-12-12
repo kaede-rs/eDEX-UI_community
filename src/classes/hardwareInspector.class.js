@@ -7,6 +7,7 @@ class HardwareInspector {
         if (!this.parent) throw new Error("Missing parent element");
         this._element = document.createElement("div");
         this._element.setAttribute("id", "mod_hardwareInspector");
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         this._element.innerHTML = `<div id="mod_hardwareInspector_inner">
             <div>
                 <h1>MANUFACTURER</h1>

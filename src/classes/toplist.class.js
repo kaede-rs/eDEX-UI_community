@@ -6,6 +6,7 @@ class Toplist {
         this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
         this._element = document.createElement("div");
         this._element.setAttribute("id", "mod_toplist");
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         this._element.innerHTML = `<h1>TOP PROCESSES<i>PID | NAME | CPU | MEM</i></h1><br>
         <table id="mod_toplist_table"></table>`;
         this._element.onclick = this.processList;
@@ -41,6 +42,7 @@ class Toplist {
                 const table = /** @type {HTMLTableElement} */ (document.getElementById("mod_toplist_table"));
                 while (table.rows.length < list.length) {
                     const el = document.createElement("tr");
+                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                     el.innerHTML = "<td></td><td><strong></strong></td><td></td><td></td>";
                     table.append(el);
                 }
@@ -179,6 +181,7 @@ class Toplist {
 
                         list.forEach((proc) => {
                             const el = document.createElement("tr");
+                            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                             el.innerHTML = `<td class="pid">${proc.pid}</td>
                             <td class="name">${window._escapeHtml(proc.name)}</td>
                             <td class="user">${window._escapeHtml(proc.user)}</td>

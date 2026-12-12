@@ -10,7 +10,9 @@ const {
     session,
     ipcMain: ipc,
 } = require("electron");
-let win, tty, extraTtys;
+/** @type {any} */ let win;
+/** @type {any} */ let tty;
+/** @type {any} */ let extraTtys;
 
 // Dialog + teardown + exit exactly once: a second exception
 // during teardown (or a placeholder extra-tty slot with no close)
@@ -95,13 +97,16 @@ const { findFreePort, attemptPorts } = require("./lib/portProbe.js");
 // Actual main-terminal port after the availability probe/fallback;
 // null until initApp chooses it, before createWindow,
 // so the renderer's getAppInfo always carries the real port.
+/** @type {number | null} */
 let actualTerminalPort = null;
 // file-icons.json is 3.1MB: load lazily on first use, not at boot.
+/** @type {any} */
 let matchIcon = null;
+/** @type {any} */
 let fileIcons = null;
 function loadFileIcons() {
     if (!fileIcons) {
-        matchIcon = require("./assets/misc/file-icons-match.js");
+        matchIcon = /** @type {any} */ (require("./assets/misc/file-icons-match.js"));
         fileIcons = require("./assets/icons/file-icons.json");
     }
     return fileIcons;
@@ -120,7 +125,7 @@ function bootTiming(label, atMs) {
     signale.info(`Boot timing: ${label} at +${Math.round(ms)}ms`);
 }
 bootTiming("main script loaded");
-const Terminal = require("./classes/terminal.class.js").Terminal;
+const Terminal = /** @type {any} */ (require("./classes/terminal.class.js").Terminal);
 
 // Path constants up front: handlers below reference them, and
 // reading order should not require hunting hundreds of lines down.
@@ -144,6 +149,7 @@ const innerFontsDir = path.join(__dirname, "assets/fonts");
 // Settings/shortcuts/window-state creation stays synchronous and
 // pre-window: loadSettings and the FS protected-file capture need
 // those files to exist before initApp runs.
+/** @type {(value?: void) => void} */
 let resolveMirrorReady;
 const mirrorReady = new Promise((resolve) => {
     resolveMirrorReady = resolve;
@@ -156,7 +162,7 @@ function startAssetMirror() {
         mirrorAssetsAsync(innerFontsDir, fontsDir),
     ])
         .then(() => bootTiming("asset mirror done"))
-        .catch((err) => signale.warn(`Asset mirror failed: ${err.message}`))
+        .catch((err) => signale.warn(`Asset mirror failed: ${err instanceof Error ? err.message : String(err)}`))
         .finally(() => resolveMirrorReady());
 }
 
@@ -177,6 +183,7 @@ function readSettingsSync() {
 
 // Bridge rule (§1.2 rule 4): validation failures are rejected with a plain
 // error and logged via signale.warn — never silently coerced.
+/** @returns {never} */
 function reject(message) {
     signale.warn(`Bridge validation: ${message}`);
     throw new Error(message);
@@ -260,32 +267,34 @@ function loadSettings() {
     try {
         parsed = readJsonFile(settingsFile);
     } catch (err) {
-        signale.warn(`Could not read settings file (${err.message}); using default settings.`);
+        signale.warn(
+            `Could not read settings file (${err instanceof Error ? err.message : String(err)}); using default settings.`
+        );
         return defaults;
     }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
         signale.warn("Settings file is not a JSON object; using default settings.");
         return defaults;
     }
-    const settings = { ...defaults };
+    const settings = /** @type {any} */ ({ ...defaults });
     for (const [key, value] of Object.entries(parsed)) {
         try {
             validateSettings({ [key]: value });
             settings[key] = value;
         } catch (err) {
-            signale.warn(`Ignoring invalid setting ${key}: ${err.message}`);
+            signale.warn(`Ignoring invalid setting ${key}: ${err instanceof Error ? err.message : String(err)}`);
         }
     }
     try {
         settings.env = normalizeEnv(settings.env);
     } catch (err) {
-        signale.warn(`Ignoring invalid settings.env: ${err.message}`);
+        signale.warn(`Ignoring invalid settings.env: ${err instanceof Error ? err.message : String(err)}`);
         settings.env = {};
     }
     try {
         settings.shellArgs = normalizeShellArgs(settings.shellArgs);
     } catch (err) {
-        signale.warn(`Ignoring invalid settings.shellArgs: ${err.message}`);
+        signale.warn(`Ignoring invalid settings.shellArgs: ${err instanceof Error ? err.message : String(err)}`);
         settings.shellArgs = [];
     }
     return settings;
@@ -327,7 +336,45 @@ const fsCaps = new FsCapabilities({
 // over. Stateless dependencies (node builtins, lib/ modules) are
 // required directly by each bridge module. win/matchIcon/
 // actualTerminalPort are getters because they are assigned after
-// the handlers register.
+// the handlers register. The typedef is the contract: bridge
+// modules destructure only what they use, and checkJs verifies
+// the shape at this construction site.
+/**
+ * @typedef {Object} BridgeContext
+ * @property {import("electron").IpcMain} ipc
+ * @property {Function} handle sender/payload-guarded ipcMain.handle
+ * @property {Function} on sender/payload-guarded ipcMain.on
+ * @property {any} signale logger
+ * @property {import("electron").App} app
+ * @property {import("electron").Screen} screen
+ * @property {import("electron").Shell} shell
+ * @property {import("electron").Clipboard} clipboard
+ * @property {import("electron").GlobalShortcut} globalShortcut
+ * @property {string} srcDir
+ * @property {string} settingsFile
+ * @property {string} shortcutsFile
+ * @property {string} lastWindowStateFile
+ * @property {string} themesDir
+ * @property {string} kblayoutsDir
+ * @property {string} fontsDir
+ * @property {Promise<void>} mirrorReady asset mirror completion
+ * @property {() => any} loadFileIcons lazy file-icons.json loader
+ * @property {any} matchIcon icon matcher (getter, lazy)
+ * @property {import("electron").BrowserWindow | null} win (getter)
+ * @property {number | null} actualTerminalPort (getter)
+ * @property {(label: string, atMs?: number) => void} bootTiming
+ * @property {(file: string) => any} readJsonFile
+ * @property {() => any} readSettingsSync
+ * @property {(message: string) => never} reject
+ * @property {(title: string, detail: string) => Promise<boolean>} confirmInMain
+ * @property {(value: unknown, name: string) => string} requireAbsolutePath
+ * @property {(value: unknown, name: string) => string} requireName
+ * @property {(settings: any) => any} validateSettingsSemantics
+ * @property {(file: string, data: string) => void} writeFileAtomicSync
+ * @property {() => import("electron").BrowserWindow} getWin
+ * @property {any} fsCaps FsCapabilities instance
+ */
+/** @type {BridgeContext} */
 const ctx = {
     ipc,
     handle,
@@ -438,7 +485,7 @@ if (!fs.existsSync(shortcutsFile)) {
                 { type: "app", trigger: "Ctrl+Shift+F5", action: "DEV_RELOAD", enabled: true },
                 { type: "shell", trigger: "Ctrl+Shift+Alt+Space", action: "neofetch", linebreak: true, enabled: false },
             ],
-            "",
+            null,
             4
         )
     );
@@ -452,7 +499,7 @@ if (!fs.existsSync(lastWindowStateFile)) {
             {
                 useFullscreen: true,
             },
-            "",
+            null,
             4
         )
     );
@@ -483,7 +530,7 @@ function recordVersionHistory() {
             } else {
                 versionHistory[version].lastSeen = Date.now();
             }
-            return writeFileAtomic(versionHistoryPath, JSON.stringify(versionHistory, 0, 2));
+            return writeFileAtomic(versionHistoryPath, JSON.stringify(versionHistory, null, 2));
         })
         .catch(() => {});
 }
@@ -653,7 +700,9 @@ async function initApp() {
     const cleanEnvPromise = import("shell-env")
         .then(({ shellEnv }) => shellEnv(settings.shell))
         .catch((err) => {
-            signale.warn(`Could not read shell environment (${err.message}); using process environment.`);
+            signale.warn(
+                `Could not read shell environment (${err instanceof Error ? err.message : String(err)}); using process environment.`
+            );
             return { ...process.env };
         });
 
@@ -709,36 +758,39 @@ async function initApp() {
     // the actual bind and retry the next ports (bounded) on
     // EADDRINUSE; the renderer re-reads getAppInfo on each connect
     // attempt, so it learns the port that finally bound.
-    const candidatePorts = Array.from({ length: 10 }, (_, i) => actualTerminalPort + i).filter((port) => port <= 65535);
-    const bound = await attemptPorts(candidatePorts, async (port) => {
-        signale.pending(`Creating new terminal process on port ${port}`);
-        const candidate = new Terminal({
-            role: "server",
-            shell: settings.shell,
-            params: settings.shellArgs,
-            cwd: settings.cwd,
-            env: cleanEnv,
-            port,
-            onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
-        });
-        // A superseded candidate (bind conflict, being torn down
-        // for the retry) must not quit the app when its shell dies.
-        let superseded = false;
-        candidate.onclosed = (code, signal) => {
-            if (superseded) return;
-            candidate.ondisconnected = () => {};
-            signale.complete("Terminal exited", code, signal);
-            app.quit();
-        };
-        try {
-            await candidate.whenListening;
-        } catch (err) {
-            superseded = true;
-            candidate.close();
-            throw err;
-        }
-        return candidate;
-    });
+    const mainPort = actualTerminalPort;
+    const candidatePorts = Array.from({ length: 10 }, (_, i) => mainPort + i).filter((port) => port <= 65535);
+    const bound = /** @type {any} */ (
+        await attemptPorts(candidatePorts, async (port) => {
+            signale.pending(`Creating new terminal process on port ${port}`);
+            const candidate = new Terminal({
+                role: "server",
+                shell: settings.shell,
+                params: settings.shellArgs,
+                cwd: settings.cwd,
+                env: cleanEnv,
+                port,
+                onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
+            });
+            // A superseded candidate (bind conflict, being torn down
+            // for the retry) must not quit the app when its shell dies.
+            let superseded = false;
+            candidate.onclosed = (code, signal) => {
+                if (superseded) return;
+                candidate.ondisconnected = () => {};
+                signale.complete("Terminal exited", code, signal);
+                app.quit();
+            };
+            try {
+                await candidate.whenListening;
+            } catch (err) {
+                superseded = true;
+                candidate.close();
+                throw err;
+            }
+            return candidate;
+        })
+    );
     if (!bound.value) {
         throw new Error(
             `No free terminal port in ${candidatePorts[0]}-${candidatePorts[candidatePorts.length - 1]} ` +
@@ -772,7 +824,7 @@ async function initApp() {
 
     // Support for more terminals, used for creating tabs (currently limited to 4 extra terms)
     extraTtys = {};
-    const basePort = actualTerminalPort + 2;
+    const basePort = Number(actualTerminalPort) + 2;
 
     for (let i = 0; i < 4; i++) {
         extraTtys[basePort + i] = null;
@@ -796,7 +848,10 @@ app.whenReady()
     .then(initApp)
     .catch((err) => {
         signale.fatal(err);
-        dialog.showErrorBox("eDEX-UI failed to start", err.message || String(err));
+        dialog.showErrorBox(
+            "eDEX-UI failed to start",
+            (err instanceof Error ? err.message : String(err)) || String(err)
+        );
         app.exit(1);
     });
 

@@ -264,51 +264,55 @@ window.openSettings = async () => {
 // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.writeFile = async (path) => {
     try {
-        await window.edex.fs.writeFile(path, document.getElementById("fileEdit").value);
-        const status = document.getElementById("fedit-status");
+        await window.edex.fs.writeFile(
+            path,
+            /** @type {HTMLInputElement} */ (document.getElementById("fileEdit")).value
+        );
+        const status = /** @type {any} */ (document.getElementById("fedit-status"));
         const saved = document.createElement("i");
         saved.textContent = "File saved.";
         status.replaceChildren(saved);
     } catch (err) {
-        const status = document.getElementById("fedit-status");
+        const status = /** @type {any} */ (document.getElementById("fedit-status"));
         const failed = document.createElement("i");
-        failed.textContent = `Save failed: ${err.message}`;
+        failed.textContent = `Save failed: ${err instanceof Error ? err.message : String(err)}`;
         status.replaceChildren(failed);
     }
 };
 
 // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.writeSettingsFile = async () => {
+    const fieldValue = (id) => /** @type {HTMLInputElement} */ (document.getElementById(id)).value;
     // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.settings = {
-        shell: document.getElementById("settingsEditor-shell").value,
-        shellArgs: document.getElementById("settingsEditor-shellArgs").value,
-        cwd: document.getElementById("settingsEditor-cwd").value,
-        env: document.getElementById("settingsEditor-env").value,
-        username: document.getElementById("settingsEditor-username").value,
-        keyboard: document.getElementById("settingsEditor-keyboard").value,
-        theme: document.getElementById("settingsEditor-theme").value,
-        termFontSize: Number(document.getElementById("settingsEditor-termFontSize").value),
-        audio: document.getElementById("settingsEditor-audio").value === "true",
-        audioVolume: Number(document.getElementById("settingsEditor-audioVolume").value),
-        disableFeedbackAudio: document.getElementById("settingsEditor-disableFeedbackAudio").value === "true",
-        pingAddr: document.getElementById("settingsEditor-pingAddr").value,
-        clockHours: Number(document.getElementById("settingsEditor-clockHours").value),
-        port: Number(document.getElementById("settingsEditor-port").value),
-        monitor: Number(document.getElementById("settingsEditor-monitor").value),
-        nointro: document.getElementById("settingsEditor-nointro").value === "true",
-        nocursor: document.getElementById("settingsEditor-nocursor").value === "true",
-        iface: document.getElementById("settingsEditor-iface").value || false,
-        allowWindowed: document.getElementById("settingsEditor-allowWindowed").value === "true",
+        shell: fieldValue("settingsEditor-shell"),
+        shellArgs: fieldValue("settingsEditor-shellArgs"),
+        cwd: fieldValue("settingsEditor-cwd"),
+        env: fieldValue("settingsEditor-env"),
+        username: fieldValue("settingsEditor-username"),
+        keyboard: fieldValue("settingsEditor-keyboard"),
+        theme: fieldValue("settingsEditor-theme"),
+        termFontSize: Number(fieldValue("settingsEditor-termFontSize")),
+        audio: fieldValue("settingsEditor-audio") === "true",
+        audioVolume: Number(fieldValue("settingsEditor-audioVolume")),
+        disableFeedbackAudio: fieldValue("settingsEditor-disableFeedbackAudio") === "true",
+        pingAddr: fieldValue("settingsEditor-pingAddr"),
+        clockHours: Number(fieldValue("settingsEditor-clockHours")),
+        port: Number(fieldValue("settingsEditor-port")),
+        monitor: Number(fieldValue("settingsEditor-monitor")),
+        nointro: fieldValue("settingsEditor-nointro") === "true",
+        nocursor: fieldValue("settingsEditor-nocursor") === "true",
+        iface: fieldValue("settingsEditor-iface") || false,
+        allowWindowed: fieldValue("settingsEditor-allowWindowed") === "true",
         forceFullscreen: window.settings.forceFullscreen,
-        keepGeometry: document.getElementById("settingsEditor-keepGeometry").value === "true",
-        excludeThreadsFromToplist: document.getElementById("settingsEditor-excludeThreadsFromToplist").value === "true",
-        hideDotfiles: document.getElementById("settingsEditor-hideDotfiles").value === "true",
-        fsListView: document.getElementById("settingsEditor-fsListView").value === "true",
-        experimentalGlobeFeatures: document.getElementById("settingsEditor-experimentalGlobeFeatures").value === "true",
-        experimentalFeatures: document.getElementById("settingsEditor-experimentalFeatures").value === "true",
-        externalIpLookup: document.getElementById("settingsEditor-externalIpLookup").value === "true",
-        geoIpLookup: document.getElementById("settingsEditor-geoIpLookup").value === "true",
+        keepGeometry: fieldValue("settingsEditor-keepGeometry") === "true",
+        excludeThreadsFromToplist: fieldValue("settingsEditor-excludeThreadsFromToplist") === "true",
+        hideDotfiles: fieldValue("settingsEditor-hideDotfiles") === "true",
+        fsListView: fieldValue("settingsEditor-fsListView") === "true",
+        experimentalGlobeFeatures: fieldValue("settingsEditor-experimentalGlobeFeatures") === "true",
+        experimentalFeatures: fieldValue("settingsEditor-experimentalFeatures") === "true",
+        externalIpLookup: fieldValue("settingsEditor-externalIpLookup") === "true",
+        geoIpLookup: fieldValue("settingsEditor-geoIpLookup") === "true",
     };
 
     Object.keys(window.settings).forEach((key) => {
@@ -319,9 +323,10 @@ window.writeSettingsFile = async () => {
 
     try {
         await window.edex.settings.saveSettings(window.settings);
-        document.getElementById("settingsEditorStatus").innerText =
+        /** @type {any} */ (document.getElementById("settingsEditorStatus")).innerText =
             "New values written to settings.json file at " + new Date().toTimeString();
     } catch (err) {
-        document.getElementById("settingsEditorStatus").innerText = `Save failed: ${err.message}`;
+        /** @type {any} */ (document.getElementById("settingsEditorStatus")).innerText =
+            `Save failed: ${err instanceof Error ? err.message : String(err)}`;
     }
 };

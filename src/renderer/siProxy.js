@@ -41,6 +41,7 @@ function initSystemInformationProxy() {
     // every 30s, so expiry means the poller is actually gone and
     // the invoke fallback below takes over.
     const pushedValues = new Map();
+    /** @type {string | null} */
     let pushedIface = null;
     window.edex.sysinfo.onUpdate((updates) => {
         for (const [key, update] of Object.entries(updates)) {

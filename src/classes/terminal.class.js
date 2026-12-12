@@ -3,6 +3,7 @@
 // instance registers its probe callback; the timer stops when
 // the last one unregisters.
 const _terminalTickers = new Set();
+/** @type {any} */
 let _terminalTickTimer = null;
 function _registerTerminalTicker(fn) {
     _terminalTickers.add(fn);
@@ -22,6 +23,64 @@ function _registerTerminalTicker(fn) {
 }
 
 class Terminal {
+    /** @type {any} */ oncwdchange;
+    /** @type {any} */ _socketQueue;
+    /** @type {any} */ _socketQueueBytes;
+    /** @type {any} */ _lastTouchY;
+    /** @type {any} */ Ipc;
+    /** @type {any} */ Pty;
+    /** @type {any} */ Websocket;
+    /** @type {any} */ _closeNotified;
+    /** @type {any} */ _configuredFontSize;
+    /** @type {any} */ _disableCWDtracking;
+    /** @type {any} */ _lastCwdProbe;
+    /** @type {any} */ _lastProcessProbe;
+    /** @type {any} */ _nextTickUpdateProcess;
+    /** @type {any} */ _nextTickUpdateTtyCWD;
+    /** @type {any} */ _processProbeWanted;
+    /** @type {any} */ _tornDown;
+    /** @type {any} */ _ttyExited;
+    /** @type {any} */ cwd;
+    /** @type {any} */ lastSoundFX;
+    /** @type {any} */ port;
+    /** @type {any} */ xTerm;
+    /** @type {any} */ onclose;
+    /** @type {any} */ onprocesschange;
+    /** @type {any} */ onclosed;
+    /** @type {any} */ onopened;
+    /** @type {any} */ onresize;
+    /** @type {any} */ onresized;
+    /** @type {any} */ ondisconnected;
+    /** @type {any} */ fit;
+    /** @type {any} */ resize;
+    /** @type {any} */ write;
+    /** @type {any} */ writelr;
+    /** @type {any} */ close;
+    /** @type {any} */ resendCWD;
+    /** @type {any} */ clipboard;
+    /** @type {any} */ term;
+    /** @type {any} */ tty;
+    /** @type {any} */ wss;
+    /** @type {any} */ socket;
+    /** @type {any} */ renderer;
+    /** @type {any} */ token;
+    /** @type {any} */ whenListening;
+    /** @type {any} */ lastRefit;
+    /** @type {any} */ _dataDisposable;
+    /** @type {any} */ _ipcHandler;
+    /** @type {any} */ _unregisterTick;
+    /** @type {any} */ _resolveListening;
+    /** @type {any} */ _rejectListening;
+    /** @type {any} */ _unsubscribeMessages;
+    /** @type {any} */ _announceToServer;
+    /** @type {any} */ _connectOnce;
+    /** @type {any} */ _connectSocket;
+    /** @type {any} */ _notifyClose;
+    /** @type {any} */ _onSocketMessage;
+    /** @type {any} */ _sendSizeToServer;
+    /** @type {any} */ _getTtyCWD;
+    /** @type {any} */ _getTtyProcess;
+
     constructor(opts) {
         if (opts.role === "client") {
             if (!opts.parentId) throw new Error("Missing options");
@@ -110,8 +169,10 @@ class Terminal {
             // no-op, not a warning on every terminal creation.
             (async () => {
                 try {
-                    const { LigaturesAddon } =
-                        await import("./node_modules/@xterm/addon-ligatures/lib/addon-ligatures.mjs");
+                    const { LigaturesAddon } = await import(
+                        // @ts-ignore -- ESM-only addon, no types; path is relative to ui.html at runtime
+                        "./node_modules/@xterm/addon-ligatures/lib/addon-ligatures.mjs"
+                    );
                     this.term.loadAddon(new LigaturesAddon());
                 } catch {
                     // Ligatures unavailable; terminal works without.
@@ -136,7 +197,7 @@ class Terminal {
             // document-wide query hit every tab's textarea on each
             // construction, and the F11 handler below only ever bound
             // to the first tab's.
-            const parent = document.getElementById(opts.parentId);
+            const parent = /** @type {any} */ (document.getElementById(opts.parentId));
             parent
                 .querySelectorAll(".xterm-helper-textarea")
                 .forEach((textarea) => textarea.setAttribute("readonly", "readonly"));
@@ -197,7 +258,7 @@ class Terminal {
                 const socket = new WebSocket(`ws://127.0.0.1:${connection.port}/`, ["edex-terminal", connection.token]);
                 this.socket = socket;
                 socket.addEventListener("message", this._onSocketMessage);
-                await new Promise((resolve, reject) => {
+                await new Promise((/** @type {(value?: void) => void} */ resolve, reject) => {
                     let opened = false;
                     socket.onopen = () => {
                         opened = true;
@@ -230,6 +291,7 @@ class Terminal {
             // enough there and failure tears the tab down promptly.
             this._connectSocket = async () => {
                 const attempts = opts.retryConnect ? 40 : 1;
+                /** @type {any} */
                 let lastError = null;
                 for (let attempt = 0; attempt < attempts; attempt++) {
                     if (opts.retryConnect) {
@@ -250,7 +312,7 @@ class Terminal {
                         lastError = err;
                     }
                     if (attempt + 1 < attempts) {
-                        await new Promise((resolve) => setTimeout(resolve, 250));
+                        await new Promise((/** @type {(value?: void) => void} */ resolve) => setTimeout(resolve, 250));
                     }
                 }
                 throw lastError || new Error("terminal connect failed");

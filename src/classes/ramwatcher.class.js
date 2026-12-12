@@ -22,6 +22,7 @@ class RAMwatcher {
                 </div>
         </div>`;
 
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         modExtContainer.innerHTML = ramwatcherDOM;
         modExtContainer.setAttribute("id", "mod_ramwatcher");
         this.parent.append(modExtContainer);

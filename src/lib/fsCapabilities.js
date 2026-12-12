@@ -107,6 +107,11 @@ function isSensitiveBasename(base) {
 }
 
 class FsCapabilities {
+    /**
+     * @param {{fsImpl?: any, pathImpl?: any, seedRoots?: string[],
+     * mountRoots?: string[], protectedFiles?: string[],
+     * sealedFiles?: string[], protectedDirs?: string[]}} [options]
+     */
     constructor({
         fsImpl = nodeFs,
         pathImpl = nodePath,

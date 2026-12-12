@@ -4,6 +4,7 @@ class Cpuinfo {
 
         // Create initial DOM
         this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         this.parent.innerHTML += `<div id="mod_cpuinfo">
         </div>`;
         this.container = /** @type {HTMLElement} */ (document.getElementById("mod_cpuinfo"));
@@ -25,6 +26,7 @@ class Cpuinfo {
 
             const innercontainer = document.createElement("div");
             innercontainer.setAttribute("id", "mod_cpuinfo_innercontainer");
+            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
             innercontainer.innerHTML = `<h1>CPU USAGE<i>${window._escapeHtml(cpuName)}</i></h1>
                 <div>
                     <h1># <em>1</em> - <em>${divide}</em><br>

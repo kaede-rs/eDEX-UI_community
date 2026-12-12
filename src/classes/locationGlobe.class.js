@@ -8,7 +8,7 @@ class LocationGlobe {
         this.ENCOM = window.ENCOM;
         this._encomReady = this.ENCOM
             ? Promise.resolve()
-            : new Promise((resolve, reject) => {
+            : new Promise((/** @type {(value?: void) => void} */ resolve, reject) => {
                   const script = document.createElement("script");
                   script.src = "assets/vendor/encom-globe.js";
                   script.onload = () => {
@@ -20,7 +20,8 @@ class LocationGlobe {
               });
 
         // Create DOM and include lib
-        this.parent = document.getElementById(parentId);
+        this.parent = /** @type {any} */ (document.getElementById(parentId));
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
         this.parent.innerHTML += `<div id="mod_globe">
             <div id="mod_globe_innercontainer">
                 <h1>WORLD VIEW<i>GLOBAL NETWORK MAP</i></h1>
@@ -30,8 +31,8 @@ class LocationGlobe {
             </div>
         </div>`;
 
-        this.lastgeo = {};
-        this.conns = [];
+        this.lastgeo = /** @type {any} */ ({});
+        this.conns = /** @type {any[]} */ ([]);
 
         setTimeout(async () => {
             // grid.json comes from main via the bridge (no fs in the
@@ -44,8 +45,8 @@ class LocationGlobe {
                 console.warn("LocationGlobe: failed to load grid.json", e);
                 return;
             }
-            const container = document.getElementById("mod_globe_innercontainer");
-            const placeholder = document.getElementById("mod_globe_canvas_placeholder");
+            const container = /** @type {any} */ (document.getElementById("mod_globe_innercontainer"));
+            const placeholder = /** @type {any} */ (document.getElementById("mod_globe_canvas_placeholder"));
 
             // Create Globe
             this.globe = new this.ENCOM.Globe(placeholder.offsetWidth, placeholder.offsetHeight, {
@@ -115,7 +116,7 @@ class LocationGlobe {
 
             // resize handler
             this.resizeHandler = () => {
-                const canvas = document.querySelector("div#mod_globe canvas");
+                const canvas = /** @type {any} */ (document.querySelector("div#mod_globe canvas"));
                 window.mods.globe.globe.camera.aspect = canvas.offsetWidth / canvas.offsetHeight;
                 window.mods.globe.globe.camera.updateProjectionMatrix();
                 window.mods.globe.globe.renderer.setSize(canvas.offsetWidth, canvas.offsetHeight);
@@ -123,8 +124,9 @@ class LocationGlobe {
             window.addEventListener("resize", this.resizeHandler);
 
             // Connections
-            this.conns = [];
+            this.conns = /** @type {any[]} */ ([]);
             this.addConn = async (ip) => {
+                /** @type {any} */
                 let geo = null;
                 try {
                     // geoLookup now returns the location object (or
@@ -223,11 +225,11 @@ class LocationGlobe {
             // (Phase 12b); appearance identical.
             if (!this._offlineShown) {
                 this._offlineShown = true;
-                document.querySelector("div#mod_globe").setAttribute("class", "offline");
-                document.querySelector("i.mod_globe_headerInfo").innerText = "(OFFLINE)";
+                /** @type {any} */ (document.querySelector("div#mod_globe")).setAttribute("class", "offline");
+                /** @type {any} */ (document.querySelector("i.mod_globe_headerInfo")).innerText = "(OFFLINE)";
                 this.removePins();
                 this.removeMarkers();
-                this.conns = [];
+                this.conns = /** @type {any[]} */ ([]);
                 this.lastgeo = {
                     latitude: 0,
                     longitude: 0,
@@ -237,11 +239,11 @@ class LocationGlobe {
             this._offlineShown = false;
             this.updateConOnlineConnection()
                 .then(() => {
-                    const el = document.querySelector("div#mod_globe");
+                    const el = /** @type {any} */ (document.querySelector("div#mod_globe"));
                     if (el.getAttribute("class") !== "") el.setAttribute("class", "");
                 })
                 .catch(() => {
-                    document.querySelector("i.mod_globe_headerInfo").innerText = "UNKNOWN";
+                    /** @type {any} */ (document.querySelector("i.mod_globe_headerInfo")).innerText = "UNKNOWN";
                 });
         }
     }
@@ -252,18 +254,19 @@ class LocationGlobe {
         newgeo.longitude = Math.round(newgeo.longitude * 10000) / 10000;
 
         if (newgeo.latitude !== this.lastgeo.latitude || newgeo.longitude !== this.lastgeo.longitude) {
-            document.querySelector("i.mod_globe_headerInfo").innerText = `${newgeo.latitude}, ${newgeo.longitude}`;
+            /** @type {any} */ (document.querySelector("i.mod_globe_headerInfo")).innerText =
+                `${newgeo.latitude}, ${newgeo.longitude}`;
             this.removePins();
             this.removeMarkers();
             //this.addRandomConnectedPoints();
-            this.conns = [];
+            this.conns = /** @type {any[]} */ ([]);
 
             this._locPin = this.globe.addPin(newgeo.latitude, newgeo.longitude, "", 1.2);
             this._locMarker = this.globe.addMarker(newgeo.latitude, newgeo.longitude, "", false, 1.2);
         }
 
         this.lastgeo = newgeo;
-        const el = document.querySelector("div#mod_globe");
+        const el = /** @type {any} */ (document.querySelector("div#mod_globe"));
         if (el.getAttribute("class") !== "") el.setAttribute("class", "");
     }
     updateConns() {
