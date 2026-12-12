@@ -1,0 +1,186 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { quoteShellArg } from "../../src/lib/shellQuote.js";
+import { generateTerminalToken, isAuthorizedTerminalClient, isLoopbackAddress } from "../../src/lib/terminalAuth.js";
+import { FsCapabilities } from "../../src/lib/fsCapabilities.js";
+import { assertPayload } from "../../src/lib/ipcGuard.js";
+import { validateSysinfoCall } from "../../src/lib/sysinfoPolicy.js";
+import { normalizeEnv, normalizeShellArgs, validateSettings } from "../../src/lib/validateSettings.js";
+
+// Phase 10a security regression tests: terminal socket auth, shell
+// quoting, filesystem capabilities, IPC payload caps, sysinfo
+// allowlist, settings normalization.
+
+test("terminal token is high-entropy hex and unique", () => {
+    const a = generateTerminalToken();
+    const b = generateTerminalToken();
+    assert.match(a, /^[0-9a-f]{64}$/);
+    assert.notEqual(a, b);
+});
+
+test("terminal client without/with wrong token is rejected, with token accepted", () => {
+    const token = generateTerminalToken();
+    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "127.0.0.1", url: "/" }, token), false);
+    assert.equal(
+        isAuthorizedTerminalClient({ remoteAddress: "127.0.0.1", url: `/?token=${"0".repeat(64)}` }, token),
+        false
+    );
+    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "127.0.0.1", url: `/?token=${token}` }, token), true);
+    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "::1", url: `/?token=${token}` }, token), true);
+});
+
+test("terminal client from a non-loopback address is rejected even with the token", () => {
+    const token = generateTerminalToken();
+    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "192.168.1.10", url: `/?token=${token}` }, token), false);
+    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "203.0.113.7", url: `/?token=${token}` }, token), false);
+    assert.equal(isLoopbackAddress("127.0.0.53"), true);
+    assert.equal(isLoopbackAddress("10.0.0.1"), false);
+});
+
+test("shell quoting neutralizes command substitution and quotes (POSIX)", () => {
+    assert.equal(quoteShellArg("$(touch /tmp/pwned)", "linux"), "'$(touch /tmp/pwned)'");
+    assert.equal(quoteShellArg("a'; rm -rf ~; echo '", "linux"), "'a'\\''; rm -rf ~; echo '\\'''");
+    assert.equal(quoteShellArg('dir "quoted" name', "linux"), "'dir \"quoted\" name'");
+    assert.equal(quoteShellArg("back`tick`", "linux"), "'back`tick`'");
+});
+
+test("shell quoting doubles single quotes for PowerShell", () => {
+    assert.equal(quoteShellArg("a'; Remove-Item x; '", "win32"), "'a''; Remove-Item x; '''");
+    assert.equal(quoteShellArg("$(evil)", "win32"), "'$(evil)'");
+});
+
+function makeTree() {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "edex-caps-"));
+    const home = path.join(base, "home");
+    const outside = path.join(base, "outside");
+    fs.mkdirSync(path.join(home, "sub"), { recursive: true });
+    fs.mkdirSync(outside, { recursive: true });
+    fs.writeFileSync(path.join(home, "note.txt"), "hello");
+    fs.writeFileSync(path.join(home, "sub", "inner.txt"), "inner");
+    fs.writeFileSync(path.join(outside, "secret.txt"), "secret");
+    fs.symlinkSync(path.join(outside, "secret.txt"), path.join(home, "link.txt"));
+    fs.symlinkSync(outside, path.join(home, "linkdir"));
+    return { base, home, outside };
+}
+
+test("fs capabilities: listing a seed root grants its entries for read", () => {
+    const { home } = makeTree();
+    const caps = new FsCapabilities({ seedRoots: [home] });
+    assert.equal(caps.canList(home).ok, true);
+    caps.recordListing(
+        home,
+        [
+            { path: path.join(home, "note.txt"), isFile: true },
+            { path: path.join(home, "sub"), isDirectory: true },
+        ],
+        true
+    );
+    assert.equal(caps.canRead(path.join(home, "note.txt")), true);
+    assert.equal(caps.canList(path.join(home, "sub")).ok, true);
+});
+
+test("fs capabilities: arbitrary paths outside granted roots are denied", () => {
+    const { home, outside } = makeTree();
+    const caps = new FsCapabilities({ seedRoots: [home] });
+    assert.equal(caps.canList(outside).ok, false);
+    assert.equal(caps.canRead(path.join(outside, "secret.txt")), false);
+    assert.equal(caps.canRead("/etc/passwd"), false);
+    assert.equal(caps.canWrite(path.join(home, "note.txt")), false);
+});
+
+test("fs capabilities: symlink entry reads only the exact displayed target", () => {
+    const { home, outside } = makeTree();
+    const caps = new FsCapabilities({ seedRoots: [home] });
+    caps.recordListing(home, [{ path: path.join(home, "link.txt"), isFile: true }], true);
+    // The user saw link.txt in the listing; reading it is allowed even
+    // though it resolves outside. The target path itself was never
+    // displayed, so naming it directly is denied.
+    assert.equal(caps.canRead(path.join(home, "link.txt")), true);
+    assert.equal(caps.canRead(path.join(outside, "secret.txt")), false);
+    // Swap the symlink target after listing: now it is a different
+    // file than displayed and must be denied.
+    fs.unlinkSync(path.join(home, "link.txt"));
+    fs.writeFileSync(path.join(outside, "other.txt"), "other");
+    fs.symlinkSync(path.join(outside, "other.txt"), path.join(home, "link.txt"));
+    assert.equal(caps.canRead(path.join(home, "link.txt")), false);
+});
+
+test("fs capabilities: write only to a file previously read as text", () => {
+    const { home } = makeTree();
+    const caps = new FsCapabilities({ seedRoots: [home] });
+    const note = path.join(home, "note.txt");
+    caps.recordListing(home, [{ path: note, isFile: true }], true);
+    assert.equal(caps.canWrite(note), false);
+    caps.recordRead(note);
+    assert.equal(caps.canWrite(note), true);
+    assert.equal(caps.canWrite(path.join(home, "sub", "inner.txt")), false);
+    assert.equal(caps.canWrite(path.join(home, "..", "outside", "secret.txt")), false);
+});
+
+test("fs capabilities: ancestors may be listed but are not granted as roots", () => {
+    const { base, home, outside } = makeTree();
+    const caps = new FsCapabilities({ seedRoots: [home] });
+    const verdict = caps.canList(base);
+    assert.equal(verdict.ok, true);
+    assert.equal(verdict.grant, false);
+    caps.recordListing(base, [{ path: outside, isDirectory: true }], verdict.grant);
+    // The sibling dir was displayed in the ancestor listing, so opening
+    // it is a user-visible navigation; its contents were not displayed
+    // before that listing, so direct reads stay denied until listed.
+    assert.equal(caps.canRead(path.join(outside, "secret.txt")), false);
+});
+
+test("ipc payload caps reject oversized strings, arrays and nesting", () => {
+    assert.throws(() => assertPayload(["x".repeat(11 * 1024 * 1024)]), /too large/);
+    assert.throws(() => assertPayload([new Array(10001).fill(0)]), /array too large/);
+    let deep = {};
+    let cursor = deep;
+    for (let i = 0; i < 12; i++) {
+        cursor.next = {};
+        cursor = cursor.next;
+    }
+    assert.throws(() => assertPayload([deep]), /too deeply nested/);
+    assertPayload(["ok", 42, { nested: [1, 2, 3] }]);
+});
+
+test("sysinfo allowlist accepts UI methods and rejects inherited/unknown names", () => {
+    assert.deepEqual(validateSysinfoCall("cpu", []), []);
+    assert.deepEqual(validateSysinfoCall("networkStats", ["eth0"]), ["eth0"]);
+    assert.deepEqual(validateSysinfoCall("networkStats", []), []);
+    assert.throws(() => validateSysinfoCall("constructor", []), /not allowed/);
+    assert.throws(() => validateSysinfoCall("__proto__", []), /not allowed/);
+    assert.throws(() => validateSysinfoCall("getStaticData", []), /not allowed/);
+    assert.throws(() => validateSysinfoCall("cpu", ["x"]), /takes no arguments/);
+    assert.throws(() => validateSysinfoCall("networkStats", ["eth0; rm -rf /"]), /interface name/);
+});
+
+test("normalizeShellArgs handles string, quoted and array forms", () => {
+    assert.deepEqual(normalizeShellArgs(""), []);
+    assert.deepEqual(normalizeShellArgs("--login"), ["--login"]);
+    assert.deepEqual(normalizeShellArgs('-c "echo hi"'), ["-c", "echo hi"]);
+    assert.deepEqual(normalizeShellArgs(["--login", "-i"]), ["--login", "-i"]);
+    assert.throws(() => normalizeShellArgs('"unterminated'), /unterminated quote/);
+    assert.throws(() => normalizeShellArgs(42), /must be a string or an array/);
+});
+
+test("normalizeEnv handles object, JSON string and empty forms; rejects bad keys", () => {
+    assert.deepEqual(normalizeEnv(undefined), {});
+    assert.deepEqual(normalizeEnv(""), {});
+    assert.deepEqual(normalizeEnv({ FOO: "bar" }), { FOO: "bar" });
+    assert.deepEqual(normalizeEnv('{"FOO":"bar"}'), { FOO: "bar" });
+    assert.throws(() => normalizeEnv("[object Object]"), /JSON object/);
+    assert.throws(() => normalizeEnv({ "BAD-KEY": "x" }), /not a valid environment variable name/);
+    assert.throws(() => normalizeEnv({ "1FOO": "x" }), /not a valid environment variable name/);
+});
+
+test("validateSettings enforces semantic ranges", () => {
+    assert.throws(() => validateSettings({ termFontSize: 200 }), /termFontSize must be a number 6-72/);
+    assert.throws(() => validateSettings({ clockHours: 13 }), /clockHours must be 12 or 24/);
+    assert.throws(() => validateSettings({ monitor: -1 }), /monitor must be an integer 0-15/);
+    assert.throws(() => validateSettings({ theme: "../etc/passwd" }), /theme must match/);
+    assert.throws(() => validateSettings({ pingAddr: "1.1.1.1; rm" }), /pingAddr must be/);
+    validateSettings({ termFontSize: 15, clockHours: 12, monitor: 0, theme: "tron", pingAddr: "one.one.one.one" });
+});
