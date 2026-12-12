@@ -202,3 +202,20 @@ from `~/workspace/edex-ui-ref/` (no git clone, `.git` excluded). Work copy:
 - [x] prebuild-minify.js verification under Electron 45 / builder 26 (no change needed); packaged AppImage built + extracted + launched, terminal + PDF-in-ASAR verified (c550d50).
 - [x] Docs + delivery: README clean-clone build verified (7c6a74a), CHANGELOG for all 6 phases + CI launch-smoke job, non-gating (169a895), desktopName fix (c550d50).
 - [x] ESM/TS conversion status recorded in docs/PHASE-6.md (NOT converted — follow-on work); final verification + PHASE-6.md + delivery archive.
+
+## Phase 7 rulings (real-machine fixes)
+
+- Ruling: The Phase 6 "wash is VM-only" ruling is WRONG, superseded. the maintainer's real-GPU screenshot (2026-12-12 10:56 JST) has the identical wash, centre (87,108,112). Root cause is the group-opacity compositing path on augmented-ui 2's full-size clipped ::after; fix is half-alpha --aug-border-bg with no --aug-border-opacity (9c8537b). VM centre pixel after fix: (5,8,13).
+- Ruling: Window geometry from display.workArea (DIP), not bounds+1 (599184d). Fractional-scaling Wayland can report bounds in physical pixels; a bounds-sized frameless window overflows the logical screen (cropped right/bottom + oversized vh text, one root cause). No-geometry fullscreen was tried and reverted (800x600 default without a WM). Startup now logs bounds/workArea/scaleFactor for real-machine evidence. Verified scale 1 and 1.25 in VM; Hyprland unverified.
+- Ruling: npm start no longer passes --nointro (0a964cc) — upstream's start script suppressed the boot log the maintainer expects; --nointro remains available as a flag/setting. desktopName is now com.edex.ui.desktop in both manifests (portal GlobalShortcuts identity must be reverse-DNS matching the .desktop file); source runs have no installed .desktop, so portal binds on Hyprland remain unverified.
+- Ruling: edex:geo:lookup accepts public IPv4+IPv6 and returns null quietly for private/invalid (e2253dd, src/lib/ipAddress.js + 6 unit tests). The IPv4-only validation rejected every poll when the external IP was IPv6. Netstat displays the IP with null geo and backs off; globe guards null geo.
+
+## Phase 7 tasks (complete)
+
+- [x] Wash/colors fixed (9c8537b), pixel-verified, 14-main-ui-fixed.png.
+- [x] Window sizing from workArea (599184d); scale 1 + 1.25 VM screenshots, 15-main-ui-scale125.png.
+- [x] Boot screen on default start (0a964cc), 13-boot-intro.png.
+- [x] desktopName reverse-DNS for portal identity (0a964cc); Hyprland unverified.
+- [x] Geo IPv6 + quiet null (e2253dd); test:unit 29 pass.
+- [x] README start instructions explicit (both installs + electron-rebuild).
+- [x] Verification: lint 0/30, format:check, typecheck, test:unit 29 — real exit codes.

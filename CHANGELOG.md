@@ -5,6 +5,22 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 7 — Real-machine fixes (Omarchy/Hyprland report)
+
+- Terminal color wash fixed: augmented-ui border layer uses a
+  half-alpha background instead of group opacity (the Phase 6
+  "VM-only artifact" conclusion was wrong; reproduced on a real GPU).
+- Window sized from the display work area (DIP) instead of
+  `bounds + 1`, which overflowed the logical screen under Wayland
+  fractional scaling (cropped right/bottom, oversized text).
+- `npm start` shows the intro boot log again (`--nointro` removed
+  from the start script; still available as a flag/setting).
+- `desktopName` is now the reverse-DNS `com.edex.ui.desktop` so the
+  Wayland GlobalShortcuts portal identity resolves.
+- Geo lookup accepts public IPv6 and returns null quietly for
+  private/invalid addresses instead of rejecting (and logging) on
+  every netstat poll.
+
 ### Phase 1 — Tooling baseline (Approach C, Electron)
 
 - Node 24 pinned (`.nvmrc`, `engines >=24 <25`, `.npmrc` `engine-strict`).
