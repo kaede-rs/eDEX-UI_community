@@ -3,8 +3,71 @@
 
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const mime = require("mime-types");
 const { displayOnlyEntries } = require("../lib/fsCapabilities.js");
+
+// Editor save helpers. The normal save is temp-file + fdatasync +
+// rename in the same directory, so a crash mid-save leaves the old
+// file or the new one, never a truncated mix. Rename replaces the
+// inode, though, which would break hardlink aliases, replace a
+// symlink with a regular file, and change the owner of a file owned
+// by someone else; those cases (and a directory that is not
+// writable while the file is) keep the identity-pinned handle
+// write + fdatasync, accepting that a crash during that write can
+// leave partial content. ACLs/xattrs are not carried across the
+// rename; the mode bits are.
+
+/**
+ * Write content to a fresh temp file beside targetPath.
+ * @param {string} targetPath
+ * @param {string} content
+ * @param {number} [mode] permission bits to apply before rename
+ * @returns {Promise<string>} temp path
+ */
+async function writeSaveTemp(targetPath, content, mode) {
+    const dir = path.dirname(targetPath);
+    const tmp = path.join(
+        dir,
+        `.${path.basename(targetPath)}.edex-tmp-${process.pid}-${crypto.randomBytes(6).toString("hex")}`
+    );
+    const handle = await fs.promises.open(tmp, "wx");
+    try {
+        await handle.writeFile(content, "utf-8");
+        if (mode !== undefined) await handle.chmod(mode);
+        await handle.datasync();
+    } catch (err) {
+        await handle.close().catch(() => {});
+        await fs.promises.unlink(tmp).catch(() => {});
+        throw err;
+    }
+    await handle.close();
+    return tmp;
+}
+
+/** @param {string} filePath @returns {Promise<void>} */
+async function fsyncParentDir(filePath) {
+    let handle;
+    try {
+        handle = await fs.promises.open(path.dirname(filePath), "r");
+        await handle.sync();
+    } catch {
+        // Best effort (unsupported on Windows); rename already done.
+    } finally {
+        if (handle) await handle.close().catch(() => {});
+    }
+}
+
+/**
+ * @param {import("fs").promises.FileHandle} handle
+ * @param {string} content
+ * @returns {Promise<void>}
+ */
+async function writeThroughHandle(handle, content) {
+    await handle.truncate(0);
+    await handle.writeFile(content, "utf-8");
+    await handle.datasync();
+}
 
 function registerFs(ctx) {
     const { ipc, handle, fsCaps, requireAbsolutePath, reject, confirmInMain, signale } = ctx;
@@ -213,35 +276,103 @@ function registerFs(ctx) {
         if (!fsCaps.canWrite(resolved)) {
             reject("writeFile denied: file changed since it was opened in the editor");
         }
-        // Write through an opened handle pinned to the recorded
-        // inode: a path swap after open cannot redirect the
-        // write, and a swap before open fails the identity check.
-        let handle;
-        let recreated = false;
-        try {
-            handle = await fs.promises.open(resolved, "r+");
-        } catch (err) {
-            if (/** @type {NodeJS.ErrnoException} */ (err).code !== "ENOENT") throw err;
-            // Editor save-after-delete: recreate exclusively, and
-            // only while canWrite still allows it (parent inside a
-            // granted root). "wx" fails if something reappeared.
+        // The opened handle pins the recorded inode: a path swap
+        // after open cannot redirect a handle write, and a swap
+        // before open fails the identity check. The atomic-rename
+        // path re-checks identity immediately before renaming, so
+        // only a swap inside that final check->rename window could
+        // be clobbered (unavoidable without renameat2); the handle
+        // path is kept wherever rename would change semantics.
+        const lstat = await fs.promises.lstat(resolved).catch((err) => {
+            if (/** @type {NodeJS.ErrnoException} */ (err).code === "ENOENT") return null;
+            throw err;
+        });
+        if (lstat === null) {
+            // Editor save-after-delete: recreate only while
+            // canWrite still allows it (parent inside a granted
+            // root). Temp + link() appears atomically and fails
+            // with EEXIST if something reappeared, where rename
+            // would clobber it; filesystems without hardlinks fall
+            // back to an exclusive create.
             if (!fsCaps.canWrite(resolved)) {
                 reject("writeFile denied: file changed since it was opened in the editor");
             }
-            handle = await fs.promises.open(resolved, "wx");
-            recreated = true;
-        }
-        try {
-            if (!recreated && !fsCaps.matchesRecordedIdentity(resolved, await handle.stat())) {
-                reject("writeFile denied: file changed since it was opened in the editor");
+            let tmp = null;
+            try {
+                tmp = await writeSaveTemp(resolved, content);
+                await fs.promises.link(tmp, resolved);
+                await fsyncParentDir(resolved);
+            } catch (err) {
+                const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+                if (code === "EEXIST") {
+                    reject("writeFile denied: file changed since it was opened in the editor");
+                }
+                if (code !== "EPERM" && code !== "EXDEV" && code !== "EOPNOTSUPP" && code !== "ENOTSUP") throw err;
+                const handle = await fs.promises.open(resolved, "wx");
+                try {
+                    await writeThroughHandle(handle, content);
+                } finally {
+                    await handle.close();
+                }
+            } finally {
+                if (tmp) await fs.promises.unlink(tmp).catch(() => {});
             }
-            await handle.truncate(0);
-            await handle.writeFile(content, "utf-8");
-        } finally {
-            await handle.close();
+        } else {
+            const handle = await fs.promises.open(resolved, "r+");
+            try {
+                const stat = await handle.stat();
+                if (!fsCaps.matchesRecordedIdentity(resolved, stat)) {
+                    reject("writeFile denied: file changed since it was opened in the editor");
+                }
+                const preserveInode =
+                    lstat.isSymbolicLink() ||
+                    stat.nlink > 1 ||
+                    (typeof process.getuid === "function" && stat.uid !== process.getuid());
+                if (preserveInode) {
+                    await writeThroughHandle(handle, content);
+                } else {
+                    let tmp = null;
+                    try {
+                        tmp = await writeSaveTemp(resolved, content, stat.mode & 0o777);
+                    } catch (err) {
+                        const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+                        // Directory not writable but the file is:
+                        // rename is impossible, the pinned handle
+                        // write is the only save that can succeed.
+                        // Other failures (ENOSPC etc.) must not fall
+                        // back: truncating first would lose the old
+                        // content for a write that may not fit.
+                        if (code !== "EACCES" && code !== "EPERM" && code !== "EROFS") throw err;
+                        await writeThroughHandle(handle, content);
+                    }
+                    if (tmp) {
+                        try {
+                            // Identity re-check at the rename
+                            // moment: a swap since the temp write
+                            // began must not be clobbered.
+                            const current = await fs.promises.stat(resolved).catch(() => null);
+                            if (
+                                !current ||
+                                !fsCaps.canWrite(resolved) ||
+                                !fsCaps.matchesRecordedIdentity(resolved, current)
+                            ) {
+                                reject("writeFile denied: file changed since it was opened in the editor");
+                            }
+                            await fs.promises.rename(tmp, resolved);
+                            tmp = null;
+                            await fsyncParentDir(resolved);
+                        } finally {
+                            if (tmp) await fs.promises.unlink(tmp).catch(() => {});
+                        }
+                    }
+                }
+            } finally {
+                await handle.close();
+            }
         }
-        // Refresh the pinned identity: a recreated file has a new
-        // inode, and the next save must match the file just saved.
+        // Refresh the pinned identity: rename/recreate produced a
+        // new inode, and the next save must match the file just
+        // saved.
         fsCaps.recordRead(resolved);
         return true;
     });

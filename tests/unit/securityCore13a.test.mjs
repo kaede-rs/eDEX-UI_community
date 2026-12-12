@@ -431,6 +431,66 @@ function fsBridge(caps) {
     return handlers;
 }
 
+test("writeFile bridge: atomic rename save preserves mode, hardlink/symlink keep inode semantics", async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "edex-write13b-"));
+    const caps = new FsCapabilities({ seedRoots: [base] });
+    const writeFile = fsBridge(caps).get("edex:fs:writeFile");
+
+    // Normal save: temp+rename (new inode), mode carried over, no
+    // temp left behind, next save matches the refreshed identity.
+    const note = path.join(base, "note.txt");
+    fs.writeFileSync(note, "old", { mode: 0o640 });
+    const inoBefore = fs.statSync(note).ino;
+    caps.recordRead(note);
+    await writeFile(null, note, "new content");
+    assert.equal(fs.readFileSync(note, "utf-8"), "new content");
+    assert.notEqual(fs.statSync(note).ino, inoBefore);
+    assert.equal(fs.statSync(note).mode & 0o777, 0o640);
+    assert.deepEqual(fs.readdirSync(base), ["note.txt"]);
+    await writeFile(null, note, "again");
+    assert.equal(fs.readFileSync(note, "utf-8"), "again");
+
+    // Hardlinked file: rename would leave the alias with stale
+    // content, so the save goes through the pinned handle and both
+    // names see the new content on the same inode.
+    const alias = path.join(base, "alias.txt");
+    fs.linkSync(note, alias);
+    const linkedIno = fs.statSync(note).ino;
+    caps.recordRead(note);
+    await writeFile(null, note, "linked save");
+    assert.equal(fs.statSync(note).ino, linkedIno);
+    assert.equal(fs.readFileSync(alias, "utf-8"), "linked save");
+    fs.unlinkSync(alias);
+
+    // Symlink: rename would replace the link itself; the save must
+    // write through to the target and leave the link a link.
+    const target = path.join(base, "target.txt");
+    const link = path.join(base, "link.txt");
+    fs.writeFileSync(target, "target old");
+    fs.symlinkSync(target, link);
+    caps.recordRead(link);
+    await writeFile(null, link, "target new");
+    assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
+    assert.equal(fs.readFileSync(target, "utf-8"), "target new");
+
+    // Read-only directory, writable file: rename is impossible, so
+    // the save falls back to the pinned handle write.
+    if (typeof process.getuid === "function" && process.getuid() !== 0) {
+        const roDir = path.join(base, "ro");
+        fs.mkdirSync(roDir);
+        const roFile = path.join(roDir, "ro.txt");
+        fs.writeFileSync(roFile, "ro old");
+        caps.recordRead(roFile);
+        fs.chmodSync(roDir, 0o555);
+        try {
+            await writeFile(null, roFile, "ro new");
+            assert.equal(fs.readFileSync(roFile, "utf-8"), "ro new");
+        } finally {
+            fs.chmodSync(roDir, 0o755);
+        }
+    }
+});
+
 test("writeFile bridge: handle write, swap denied, save-after-delete recreates", async () => {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), "edex-write13-"));
     const note = path.join(base, "note.txt");

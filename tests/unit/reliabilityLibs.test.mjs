@@ -4,7 +4,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { writeFileAtomicSync, writeFileAtomic } from "../../src/lib/atomicWrite.js";
+import { writeFileAtomicSync, writeFileAtomic, copyFileAtomicSync, copyFileAtomic } from "../../src/lib/atomicWrite.js";
 import { reserveExtraTerminalSlot, releaseExtraTerminalSlot } from "../../src/lib/terminalSlots.js";
 import { isPortFree, findFreePort } from "../../src/lib/portProbe.js";
 import { createWorkerBackoff } from "../../src/lib/workerBackoff.js";
@@ -100,17 +100,44 @@ test("atomic write: replaces content, leaves no temp, failure keeps original", a
     await writeFileAtomic(file, '{"async":true}');
     assert.equal(fs.readFileSync(file, "utf-8"), '{"async":true}');
     assert.deepEqual(fs.readdirSync(dir), ["settings.json"]);
+    // fdatasync runs before the rename (durability, not just
+    // atomicity): count it through an instrumented fsImpl.
+    let fdatasyncs = 0;
+    const countingFs = {
+        openSync: fs.openSync,
+        writeFileSync: fs.writeFileSync,
+        fdatasyncSync(fd) {
+            fdatasyncs++;
+            return fs.fdatasyncSync(fd);
+        },
+        fsyncSync: fs.fsyncSync,
+        closeSync: fs.closeSync,
+        renameSync: fs.renameSync,
+        unlinkSync: fs.unlinkSync,
+        copyFileSync: fs.copyFileSync,
+    };
+    writeFileAtomicSync(file, '{"durable":true}', countingFs);
+    assert.equal(fdatasyncs, 1);
+    assert.equal(fs.readFileSync(file, "utf-8"), '{"durable":true}');
+    // Atomic copy (asset mirror): replaces content, no temp left.
+    const src = path.join(dir, "src.json");
+    fs.writeFileSync(src, '{"copied":true}');
+    copyFileAtomicSync(src, file);
+    assert.equal(fs.readFileSync(file, "utf-8"), '{"copied":true}');
+    fs.writeFileSync(src, '{"copied":"async"}');
+    await copyFileAtomic(src, file);
+    assert.equal(fs.readFileSync(file, "utf-8"), '{"copied":"async"}');
+    assert.deepEqual(fs.readdirSync(dir).sort(), ["settings.json", "src.json"]);
     // Rename failure: original untouched, temp cleaned up.
     const failingFs = {
-        writeFileSync: fs.writeFileSync,
+        ...countingFs,
         renameSync() {
             throw new Error("rename boom");
         },
-        unlinkSync: fs.unlinkSync,
     };
     assert.throws(() => writeFileAtomicSync(file, "corrupt", failingFs), /rename boom/);
-    assert.equal(fs.readFileSync(file, "utf-8"), '{"async":true}');
-    assert.deepEqual(fs.readdirSync(dir), ["settings.json"]);
+    assert.equal(fs.readFileSync(file, "utf-8"), '{"copied":"async"}');
+    assert.deepEqual(fs.readdirSync(dir).sort(), ["settings.json", "src.json"]);
 });
 
 test("fit correction: keyed on window size, fullscreen values unchanged", () => {

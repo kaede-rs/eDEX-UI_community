@@ -35,6 +35,8 @@ test("mirrorAssetsAsync matches sync semantics: fresh copy, user edit preserved,
     fs.writeFileSync(path.join(src, "blade.json"), '{"v":2}');
     await mirrorAssetsAsync(src, dest);
     assert.equal(fs.readFileSync(path.join(dest, "blade.json"), "utf-8"), '{"v":2}');
+    // Atomic manifest/copy writes leave no temp files behind.
+    assert.deepEqual(fs.readdirSync(dest).sort(), [".edex-mirror-manifest", "blade.json", "tron.json"]);
 });
 
 import { SI_POLL_SCHEDULE, duePollEntries, diffPushValue } from "../../src/lib/siPollSchedule.js";

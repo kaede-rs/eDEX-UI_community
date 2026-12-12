@@ -20,6 +20,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { writeFileAtomicSync, writeFileAtomic, copyFileAtomicSync, copyFileAtomic } = require("./atomicWrite.js");
 
 const MANIFEST_NAME = ".edex-mirror-manifest";
 
@@ -83,14 +84,14 @@ function mirrorAssets(srcDir, destDir) {
             // Missing destination: copy below.
         }
         const decision = mirrorDecision(srcHash, destHash, manifest[name]);
-        if (decision.action === "copy") fs.copyFileSync(src, dest);
+        if (decision.action === "copy") copyFileAtomicSync(src, dest);
         if (decision.recordHash !== null) {
             manifest[name] = decision.recordHash;
             manifestChanged = true;
         }
     }
     if (manifestChanged) {
-        fs.writeFileSync(path.join(destDir, MANIFEST_NAME), JSON.stringify(manifest, null, 2));
+        writeFileAtomicSync(path.join(destDir, MANIFEST_NAME), JSON.stringify(manifest, null, 2));
     }
 }
 
@@ -124,7 +125,7 @@ async function mirrorAssetsAsync(srcDir, destDir) {
                 // Missing destination: copy below.
             }
             const decision = mirrorDecision(srcHash, destHash, manifest[name]);
-            if (decision.action === "copy") await fs.promises.copyFile(src, dest);
+            if (decision.action === "copy") await copyFileAtomic(src, dest);
             if (decision.recordHash !== null) {
                 manifest[name] = decision.recordHash;
                 manifestChanged = true;
@@ -132,7 +133,7 @@ async function mirrorAssetsAsync(srcDir, destDir) {
         })
     );
     if (manifestChanged) {
-        await fs.promises.writeFile(path.join(destDir, MANIFEST_NAME), JSON.stringify(manifest, null, 2));
+        await writeFileAtomic(path.join(destDir, MANIFEST_NAME), JSON.stringify(manifest, null, 2));
     }
 }
 

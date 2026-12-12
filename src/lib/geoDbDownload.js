@@ -24,6 +24,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const { writeFileAtomic } = require("./atomicWrite.js");
 
 const MIRROR_URL = "https://raw.githubusercontent.com/GitSquared/node-geolite2-redist/master/redist/";
 const DB_NAME = "GeoLite2-City";
@@ -155,9 +156,9 @@ async function ensureGeoDb(cacheDir, opts = {}) {
         throw new Error("geo DB checksum mismatch after download; keeping previous copy");
     }
     await fs.promises.mkdir(cacheDir, { recursive: true });
-    const tmpPath = `${dbPath}.tmp-${process.pid}`;
-    await fs.promises.writeFile(tmpPath, db);
-    await fs.promises.rename(tmpPath, dbPath);
+    // Temp + fdatasync + rename: a crash mid-write never leaves a
+    // truncated database where the reader expects a valid one.
+    await writeFileAtomic(dbPath, db);
     return dbPath;
 }
 
