@@ -245,7 +245,6 @@ class FilesystemDisplay {
 
             document.getElementById("fs_disp_title_dir").innerText = this.dirpath;
             this.filesContainer.setAttribute("class", "");
-            this.filesContainer.innerHTML = "";
             if (this._noTracking) {
                 document.querySelector("section#filesystem > h3.title > p:first-of-type").innerText =
                     "FILESYSTEM - TRACKING FAILED, RUNNING DETACHED FROM TTY";
@@ -540,6 +539,10 @@ class FilesystemDisplay {
                                 <h4>${window._escapeHtml(e.lastAccessed)}</h4>
                             </div>`;
             });
+            // Diff update: identical listing keeps its DOM (no
+            // rebuild, no re-animation, no folder sounds).
+            if (filesDOM === this._lastFilesDOM && this.filesContainer.childNodes.length) return;
+            this._lastFilesDOM = filesDOM;
             this.filesContainer.innerHTML = filesDOM;
 
             // Render animation

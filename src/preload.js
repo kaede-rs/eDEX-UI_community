@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld("edex", {
         getDisplayName: () => invoke("assets", "getDisplayName"),
         readBundledAsset: (relPath) => invoke("assets", "readBundledAsset", relPath),
         getFileIcons: () => invoke("assets", "getFileIcons"),
+        getGridData: () => invoke("assets", "getGridData"),
         matchIcons: (names) => invoke("assets", "matchIcons", names),
     },
     log: {

@@ -39,7 +39,7 @@ class LocationGlobe {
             let geodata;
             try {
                 await this._encomReady;
-                geodata = JSON.parse(await window.edex.assets.readBundledAsset("assets/misc/grid.json"));
+                geodata = await window.edex.assets.getGridData();
             } catch (e) {
                 console.warn("LocationGlobe: failed to load grid.json", e);
                 return;

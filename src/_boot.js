@@ -380,6 +380,15 @@ handle(ipc, "edex:assets:readBundledAsset", (e, relPath) => {
     return fs.readFileSync(path.join(__dirname, relPath), "utf-8");
 });
 handle(ipc, "edex:assets:getFileIcons", () => loadFileIcons());
+// grid.json (1.8MB) parsed once in main and sent as an object via
+// structured clone; renderer no longer JSON.parses a 1.8MB string.
+let gridDataCache = null;
+handle(ipc, "edex:assets:getGridData", () => {
+    if (!gridDataCache) {
+        gridDataCache = JSON.parse(fs.readFileSync(path.join(__dirname, "assets/misc/grid.json"), "utf-8"));
+    }
+    return gridDataCache;
+});
 handle(ipc, "edex:assets:matchIcons", (e, names) => {
     if (!Array.isArray(names) || names.length > 10000) reject("names must be an array of at most 10000 entries");
     loadFileIcons();
@@ -1305,7 +1314,8 @@ if (!versionHistory[version] || typeof versionHistory[version] !== "object") {
 } else {
     versionHistory[version].lastSeen = Date.now();
 }
-fs.writeFileSync(versionHistoryPath, JSON.stringify(versionHistory, 0, 2), { encoding: "utf-8" });
+// Async: version history must not block window creation.
+fs.writeFile(versionHistoryPath, JSON.stringify(versionHistory, 0, 2), { encoding: "utf-8" }, () => {});
 
 function createWindow(settings) {
     signale.info("Creating window...");
@@ -1351,7 +1361,10 @@ function createWindow(settings) {
             nodeIntegration: false,
             contextIsolation: true,
             sandbox: true,
-            backgroundThrottling: false,
+            // Throttling ON: every poll/chart/globe loop already
+            // stops on document.hidden, so Chromium may also park
+            // timers/rAF while hidden instead of waking them.
+            backgroundThrottling: true,
             webSecurity: true,
             nodeIntegrationInSubFrames: false,
             allowRunningInsecureContent: false,
@@ -1508,6 +1521,7 @@ async function initApp() {
     tty.onopened = () => {
         signale.success("Connected to frontend!");
         bootTiming("terminal connected");
+        bootTiming("terminal usable");
         signale.timeEnd("Startup");
     };
     tty.onresized = (cols, rows) => {

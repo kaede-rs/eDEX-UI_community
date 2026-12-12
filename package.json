@@ -52,8 +52,8 @@
         "appId": "com.edex.ui",
         "productName": "eDEX-UI",
         "asar": true,
-        "compression": "normal",
-        "copyright": "Copyright © 2017-2021 Gabriel 'Squared' SAILLARD <gabriel@saillard.dev> (https://gaby.dev)",
+        "compression": "maximum",
+        "copyright": "Copyright \u00a9 2017-2021 Gabriel 'Squared' SAILLARD <gabriel@saillard.dev> (https://gaby.dev)",
         "directories": {
             "output": "dist",
             "app": "prebuild-src"
@@ -112,7 +112,11 @@
             "!node_modules/pdfjs-dist/types/**",
             "!node_modules/pdfjs-dist/image_decoders/**"
         ],
-        "afterPack": "build/afterPack.js"
+        "afterPack": "build/afterPack.js",
+        "electronLanguages": [
+            "en-US",
+            "ja"
+        ]
     },
     "devDependencies": {
         "@electron/fuses": "^2.1.3",
