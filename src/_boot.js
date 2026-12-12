@@ -64,12 +64,12 @@ const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/va
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities, displayOnlyEntries } = require("./lib/fsCapabilities.js");
 const { registerApp } = require("./bridge/app.js");
+const { registerShortcuts } = require("./bridge/shortcuts.js");
 const { registerWindow } = require("./bridge/window.js");
 const { registerLog } = require("./bridge/log.js");
 const { registerTerminal, terminalRegistry } = require("./bridge/terminal.js");
 const { registerAssets } = require("./bridge/assets.js");
 const { registerSettings } = require("./bridge/settings.js");
-const { shellShortcutsConfirmationDetail } = require("./lib/confirmPolicy.js");
 const { mirrorAssetsAsync } = require("./lib/assetMirror.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
@@ -345,113 +345,7 @@ registerTerminal(ctx);
 
 registerWindow(ctx);
 
-// global shortcuts: main registers them (globalShortcut) and forwards the
-// triggered shortcut descriptor to the renderer, which owns the action
-// (app shortcut dispatch or writing a shell command to the active tab).
-// Validated (§2.8): trigger is a string, type is "app" or "shell", app
-// actions are in the allowlist (TAB_X expands to TAB_1..TAB_5, replacing
-// the first "X" in the trigger, exactly as the renderer used to), shell
-// actions are arbitrary command strings main never executes. Failed
-// registrations are reported per-trigger, not fatal. The full descriptor
-// (not just action/shellCommand) is forwarded on trigger: the renderer
-// needs `type` and `linebreak` to dispatch, and the design's
-// (action, shellCommand) signature drops both — recorded as a Ruling.
-const APP_SHORTCUT_ACTIONS = [
-    "COPY",
-    "PASTE",
-    "NEXT_TAB",
-    "PREVIOUS_TAB",
-    "TAB_1",
-    "TAB_2",
-    "TAB_3",
-    "TAB_4",
-    "TAB_5",
-    "SETTINGS",
-    "SHORTCUTS",
-    "FUZZY_SEARCH",
-    "FS_LIST_VIEW",
-    "FS_DOTFILES",
-    "KB_PASSMODE",
-    "DEV_DEBUG",
-    "DEV_RELOAD",
-];
-handle(ipc, "edex:shortcuts:registerAll", async (e, shortcuts) => {
-    if (!Array.isArray(shortcuts) || shortcuts.length > 1024) {
-        reject("shortcuts must be an array of at most 1024 entries");
-    }
-    let onDiskShortcuts = [];
-    try {
-        const parsed = readJsonFile(shortcutsFile);
-        if (Array.isArray(parsed)) onDiskShortcuts = parsed;
-    } catch {
-        onDiskShortcuts = [];
-    }
-    const shortcutDetail = shellShortcutsConfirmationDetail(onDiskShortcuts, shortcuts);
-    if (
-        shortcutDetail &&
-        !(await confirmInMain(
-            "Allow new shell shortcut?",
-            `The UI requested registering shell-command shortcut(s) not in shortcuts.json:\n\n${shortcutDetail}`
-        ))
-    ) {
-        reject("shell shortcut registration cancelled by user");
-    }
-    globalShortcut.unregisterAll();
-    const registered = [];
-    const failed = [];
-    for (const s of shortcuts) {
-        if (
-            !s ||
-            typeof s !== "object" ||
-            typeof s.trigger !== "string" ||
-            s.trigger.length > 64 ||
-            s.enabled === false
-        )
-            continue;
-        if (typeof s.action === "string" && s.action.length > 4096) {
-            failed.push(s.trigger);
-            continue;
-        }
-        if (s.type !== "app" && s.type !== "shell") {
-            failed.push(s.trigger);
-            continue;
-        }
-        if (s.type === "app" && s.action !== "TAB_X" && !APP_SHORTCUT_ACTIONS.includes(s.action)) {
-            failed.push(s.trigger);
-            continue;
-        }
-        if (s.type === "shell" && typeof s.action !== "string") {
-            failed.push(s.trigger);
-            continue;
-        }
-        // Expand TAB_X into five registrations (TAB_1..TAB_5), same as the
-        // renderer used to do in registerKeyboardShortcuts().
-        const expansions =
-            s.type === "app" && s.action === "TAB_X"
-                ? [1, 2, 3, 4, 5].map((i) => ({
-                      trigger: s.trigger.replace("X", String(i)),
-                      descriptor: { ...s, action: `TAB_${i}` },
-                  }))
-                : [{ trigger: s.trigger, descriptor: s }];
-        for (const { trigger, descriptor } of expansions) {
-            let ok;
-            try {
-                ok = globalShortcut.register(trigger, () => {
-                    if (win && !win.isDestroyed()) win.webContents.send("edex:shortcuts:trigger", descriptor);
-                });
-            } catch {
-                ok = false;
-            }
-            if (ok) registered.push(trigger);
-            else failed.push(trigger);
-        }
-    }
-    return { registered, failed };
-});
-handle(ipc, "edex:shortcuts:unregisterAll", () => {
-    globalShortcut.unregisterAll();
-    return true;
-});
+registerShortcuts(ctx);
 
 // clipboard
 // Clipboard read cannot be tied to a paste gesture from main (the
@@ -929,7 +823,7 @@ handle(ipc, "edex:fs:lookupMime", (e, ext) => {
     return mime.lookup(ext) || false;
 });
 handle(ipc, "edex:fs:getMimeCharset", (e, type) => {
-    if (typeof type !== "string" || type.length > 1024)
+    if (typeof type !== "string" || type.length > 128)
         reject("getMimeCharset type must be a string of at most 128 characters");
     return mime.charset(type) || false;
 });
