@@ -265,8 +265,8 @@ window._loadTheme = async (theme) => {
     const r = window._safeRgbComponent(theme.colors.r, 170);
     const g = window._safeRgbComponent(theme.colors.g, 207);
     const b = window._safeRgbComponent(theme.colors.b, 209);
-    const fontMain = window._safeFontName(theme.cssvars.font_main, "United Sans Medium");
-    const fontMainLight = window._safeFontName(theme.cssvars.font_main_light, "United Sans Light");
+    const fontMain = window._safeFontName(theme.cssvars.font_main, "IBM Plex Sans Condensed");
+    const fontMainLight = window._safeFontName(theme.cssvars.font_main_light, "IBM Plex Sans Condensed Light");
     const fontMono = window._safeFontName(theme.terminal.fontFamily, "Fira Mono");
     // Overwrite every theme color with its validated form (Phase
     // 12a): classes interpolate theme.colors.light_black into SVG
