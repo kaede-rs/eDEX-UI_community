@@ -2,8 +2,22 @@ class LocationGlobe {
     constructor(parentId) {
         if (!parentId) throw "Missing parameters";
 
-        // encom-globe.js is loaded as a <script> in ui.html.
+        // encom-globe.js (1.6MB vendored) loads lazily here instead
+        // of blocking first paint in ui.html; the globe is only
+        // built 2s later, so this does not change timing visibly.
         this.ENCOM = window.ENCOM;
+        this._encomReady = this.ENCOM
+            ? Promise.resolve()
+            : new Promise((resolve, reject) => {
+                  const script = document.createElement("script");
+                  script.src = "assets/vendor/encom-globe.js";
+                  script.onload = () => {
+                      this.ENCOM = window.ENCOM;
+                      resolve();
+                  };
+                  script.onerror = reject;
+                  document.head.appendChild(script);
+              });
 
         // Create DOM and include lib
         this.parent = document.getElementById(parentId);
@@ -24,6 +38,7 @@ class LocationGlobe {
             // renderer); without it there is no globe to build.
             let geodata;
             try {
+                await this._encomReady;
                 geodata = JSON.parse(await window.edex.assets.readBundledAsset("assets/misc/grid.json"));
             } catch (e) {
                 console.warn("LocationGlobe: failed to load grid.json", e);

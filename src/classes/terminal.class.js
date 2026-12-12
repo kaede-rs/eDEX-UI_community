@@ -376,9 +376,18 @@ class Terminal {
             };
             this._nextTickUpdateTtyCWD = false;
             this._nextTickUpdateProcess = false;
+            this._lastCwdProbe = 0;
+            this._lastProcessProbe = 0;
             this._tick = setInterval(() => {
-                if (this._nextTickUpdateTtyCWD && this._disableCWDtracking === false) {
+                // Phase 10b: cwd/process probes spawn lsof/ps; run
+                // each at most every 2s and only after terminal data.
+                if (
+                    this._nextTickUpdateTtyCWD &&
+                    this._disableCWDtracking === false &&
+                    Date.now() - this._lastCwdProbe >= 2000
+                ) {
                     this._nextTickUpdateTtyCWD = false;
+                    this._lastCwdProbe = Date.now();
                     this._getTtyCWD(this.tty)
                         .then((cwd) => {
                             if (this.tty._cwd === cwd) return;
@@ -405,8 +414,9 @@ class Terminal {
                         });
                 }
 
-                if (this.renderer && this._nextTickUpdateProcess) {
+                if (this.renderer && this._nextTickUpdateProcess && Date.now() - this._lastProcessProbe >= 2000) {
                     this._nextTickUpdateProcess = false;
+                    this._lastProcessProbe = Date.now();
                     this._getTtyProcess(this.tty)
                         .then((process) => {
                             if (this.tty._process === process) return;

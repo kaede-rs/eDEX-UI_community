@@ -50,8 +50,20 @@ const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities } = require("./lib/fsCapabilities.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
-const matchIcon = require("./assets/misc/file-icons-match.js");
-const fileIcons = require("./assets/icons/file-icons.json");
+// file-icons.json is 3.1MB: load lazily on first use, not at boot.
+let matchIcon = null;
+let fileIcons = null;
+function loadFileIcons() {
+    if (!fileIcons) {
+        matchIcon = require("./assets/misc/file-icons-match.js");
+        fileIcons = require("./assets/icons/file-icons.json");
+    }
+    return fileIcons;
+}
+const bootStartMs = Date.now();
+function bootTiming(label) {
+    signale.info(`Boot timing: ${label} at +${Date.now() - bootStartMs}ms`);
+}
 const Terminal = require("./classes/terminal.class.js").Terminal;
 
 // --- eDEX bridge (Phase 5a): main side of the `window.edex` preload API ---
@@ -195,16 +207,19 @@ function getWin() {
 }
 
 // app
+let cachedIsArch = null;
 handle(ipc, "edex:app:getAppInfo", () => {
-    let isArch = false;
-    try {
-        isArch =
-            process.platform === "linux" &&
-            fs.existsSync("/etc/os-release") &&
-            fs.readFileSync("/etc/os-release", "utf-8").includes("arch");
-    } catch {
-        // Not Arch, or /etc/os-release unreadable — not an error.
+    if (cachedIsArch === null) {
+        try {
+            cachedIsArch =
+                process.platform === "linux" &&
+                fs.existsSync("/etc/os-release") &&
+                fs.readFileSync("/etc/os-release", "utf-8").includes("arch");
+        } catch {
+            cachedIsArch = false;
+        }
     }
+    const isArch = cachedIsArch;
     return {
         version: app.getVersion(),
         electronVersion: process.versions.electron,
@@ -227,7 +242,7 @@ handle(ipc, "edex:app:getPaths", () => ({
     fontsDir,
     geoIPCacheDir: path.join(app.getPath("userData"), "geoIPcache"),
 }));
-handle(ipc, "edex:app:getUptime", () => require("os").uptime());
+handle(ipc, "edex:app:getUptime", () => os.uptime());
 handle(ipc, "edex:app:getAllDisplays", () => screen.getAllDisplays());
 on(ipc, "edex:app:focus", () => {
     if (win && !win.isDestroyed()) win.focus();
@@ -318,9 +333,10 @@ handle(ipc, "edex:assets:readBundledAsset", (e, relPath) => {
     }
     return fs.readFileSync(path.join(__dirname, relPath), "utf-8");
 });
-handle(ipc, "edex:assets:getFileIcons", () => fileIcons);
+handle(ipc, "edex:assets:getFileIcons", () => loadFileIcons());
 handle(ipc, "edex:assets:matchIcons", (e, names) => {
     if (!Array.isArray(names) || names.length > 10000) reject("names must be an array of at most 10000 entries");
+    loadFileIcons();
     return names.map((n) => {
         if (typeof n !== "string" || n.length > 512) reject("icon names must be strings of at most 512 characters");
         return matchIcon(n);
@@ -830,38 +846,38 @@ handle(ipc, "edex:fs:listDir", async (e, dirPath) => {
     if (entries.length > MAX_LIST_ENTRIES) {
         reject(`listDir denied: directory has more than ${MAX_LIST_ENTRIES} entries`);
     }
-    const out = [];
-    for (const entry of entries) {
-        const full = path.join(resolved, entry.name);
-        let lstat;
-        try {
-            lstat = await fs.promises.lstat(full);
-        } catch {
-            out.push({ name: entry.name, path: full, lstatFailed: true });
-            continue;
-        }
-        let targetIsDirectory = false;
-        let targetIsFile = false;
-        if (entry.isSymbolicLink()) {
+    const out = await Promise.all(
+        entries.map(async (entry) => {
+            const full = path.join(resolved, entry.name);
+            let lstat;
             try {
-                const targetStat = await fs.promises.stat(full);
-                targetIsDirectory = targetStat.isDirectory();
-                targetIsFile = targetStat.isFile();
+                lstat = await fs.promises.lstat(full);
             } catch {
-                // Dangling symlink: keep lstat facts only.
+                return { name: entry.name, path: full, lstatFailed: true };
             }
-        }
-        out.push({
-            name: entry.name,
-            path: full,
-            isDirectory: entry.isDirectory(),
-            isFile: entry.isFile() || targetIsFile,
-            isSymbolicLink: entry.isSymbolicLink(),
-            targetIsDirectory,
-            size: lstat.size,
-            mtimeMs: lstat.mtimeMs,
-        });
-    }
+            let targetIsDirectory = false;
+            let targetIsFile = false;
+            if (entry.isSymbolicLink()) {
+                try {
+                    const targetStat = await fs.promises.stat(full);
+                    targetIsDirectory = targetStat.isDirectory();
+                    targetIsFile = targetStat.isFile();
+                } catch {
+                    // Dangling symlink: keep lstat facts only.
+                }
+            }
+            return {
+                name: entry.name,
+                path: full,
+                isDirectory: entry.isDirectory(),
+                isFile: entry.isFile() || targetIsFile,
+                isSymbolicLink: entry.isSymbolicLink(),
+                targetIsDirectory,
+                size: lstat.size,
+                mtimeMs: lstat.mtimeMs,
+            };
+        })
+    );
     fsCaps.recordListing(resolved, out, verdict.grant);
     return out;
 });
@@ -1145,35 +1161,43 @@ if (!fs.existsSync(lastWindowStateFile)) {
     signale.info(`Default last window state written to ${lastWindowStateFile}`);
 }
 
-// Copy default themes & keyboard layouts & fonts
+// Copy default themes & keyboard layouts & fonts (diff-only: skip
+// files whose size and mtime already match, instead of rewriting
+// every asset on every boot).
+function mirrorAssets(srcDir, destDir) {
+    for (const name of fs.readdirSync(srcDir)) {
+        const src = path.join(srcDir, name);
+        const dest = path.join(destDir, name);
+        try {
+            const srcStat = fs.statSync(src);
+            if (!srcStat.isFile()) continue;
+            const destStat = fs.statSync(dest);
+            if (destStat.size === srcStat.size && destStat.mtimeMs >= srcStat.mtimeMs) continue;
+        } catch {
+            // Missing destination: copy below.
+        }
+        fs.copyFileSync(src, dest);
+    }
+}
 signale.pending("Mirroring internal assets...");
 try {
     fs.mkdirSync(themesDir);
 } catch {
     // Folder already exists
 }
-fs.readdirSync(innerThemesDir).forEach((e) => {
-    fs.writeFileSync(path.join(themesDir, e), fs.readFileSync(path.join(innerThemesDir, e), { encoding: "utf-8" }));
-});
+mirrorAssets(innerThemesDir, themesDir);
 try {
     fs.mkdirSync(kblayoutsDir);
 } catch {
     // Folder already exists
 }
-fs.readdirSync(innerKblayoutsDir).forEach((e) => {
-    fs.writeFileSync(
-        path.join(kblayoutsDir, e),
-        fs.readFileSync(path.join(innerKblayoutsDir, e), { encoding: "utf-8" })
-    );
-});
+mirrorAssets(innerKblayoutsDir, kblayoutsDir);
 try {
     fs.mkdirSync(fontsDir);
 } catch {
     // Folder already exists
 }
-fs.readdirSync(innerFontsDir).forEach((e) => {
-    fs.writeFileSync(path.join(fontsDir, e), fs.readFileSync(path.join(innerFontsDir, e)));
-});
+mirrorAssets(innerFontsDir, fontsDir);
 
 // Version history logging
 const versionHistoryPath = path.join(electron.app.getPath("userData"), "versions_log.json");
@@ -1252,6 +1276,8 @@ function createWindow(settings) {
     win.loadURL(pathToFileURL(path.join(__dirname, "ui.html")).href);
 
     signale.complete("Frontend window created!");
+    bootTiming("window created");
+    win.webContents.once("did-finish-load", () => bootTiming("frontend loaded (first paint)"));
     win.show();
     let lastUseFullscreen = true;
     try {
@@ -1342,11 +1368,23 @@ async function initApp() {
 
     // See #366. shell-env 4 is ESM-only with named exports only
     // (no default export): `shellEnv`, not the 3.x default call.
-    const { shellEnv } = await import("shell-env");
-    const cleanEnv = await shellEnv(settings.shell).catch((err) => {
-        signale.warn(`Could not read shell environment (${err.message}); using process environment.`);
-        return { ...process.env };
-    });
+    // Phase 10b: start it now, create the window while it runs, and
+    // only await it when the terminal actually needs the env.
+    const cleanEnvPromise = import("shell-env")
+        .then(({ shellEnv }) => shellEnv(settings.shell))
+        .catch((err) => {
+            signale.warn(`Could not read shell environment (${err.message}); using process environment.`);
+            return { ...process.env };
+        });
+
+    // Support for multithreaded systeminformation calls (workers fork
+    // lazily on first use, so this no longer blocks startup).
+    signale.pending("Starting multithreaded calls controller...");
+    require("./_multithread.js");
+
+    createWindow(settings);
+
+    const cleanEnv = await cleanEnvPromise;
 
     Object.assign(
         cleanEnv,
@@ -1378,6 +1416,7 @@ async function initApp() {
     };
     tty.onopened = () => {
         signale.success("Connected to frontend!");
+        bootTiming("terminal connected");
         signale.timeEnd("Startup");
     };
     tty.onresized = (cols, rows) => {
@@ -1387,12 +1426,6 @@ async function initApp() {
         signale.error("Lost connection to frontend");
         signale.watch("Waiting for frontend connection...");
     };
-
-    // Support for multithreaded systeminformation calls
-    signale.pending("Starting multithreaded calls controller...");
-    require("./_multithread.js");
-
-    createWindow(settings);
 
     // Support for more terminals, used for creating tabs (currently limited to 4 extra terms)
     extraTtys = {};

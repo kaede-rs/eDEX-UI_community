@@ -12,10 +12,12 @@ class AudioManager {
                 });
                 this.stdin = new Howl({
                     src: ["assets/audio/stdin.wav"],
+                    preload: false,
                     volume: 0.4,
                 });
                 this.folder = new Howl({
                     src: ["assets/audio/folder.wav"],
+                    preload: false,
                 });
                 this.granted = new Howl({
                     src: ["assets/audio/granted.wav"],
@@ -35,18 +37,23 @@ class AudioManager {
             });
             this.scan = new Howl({
                 src: ["assets/audio/scan.wav"],
+                preload: false,
             });
             this.denied = new Howl({
                 src: ["assets/audio/denied.wav"],
+                preload: false,
             });
             this.info = new Howl({
                 src: ["assets/audio/info.wav"],
+                preload: false,
             });
             this.alarm = new Howl({
                 src: ["assets/audio/alarm.wav"],
+                preload: false,
             });
             this.error = new Howl({
                 src: ["assets/audio/error.wav"],
+                preload: false,
             });
 
             Howler.volume(window.settings.audioVolume);

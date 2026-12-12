@@ -82,8 +82,18 @@ let settingsFile = null;
 let shortcutsFile = null;
 
 async function boot() {
-    edexAppInfo = await window.edex.app.getAppInfo();
-    edexPaths = await window.edex.app.getPaths();
+    // Phase 10b: batch the independent boot IPC calls.
+    const [appInfo, paths, settings, shortcuts, lastWindowState, themeOverride, kbOverride] = await Promise.all([
+        window.edex.app.getAppInfo(),
+        window.edex.app.getPaths(),
+        window.edex.settings.getSettings(),
+        window.edex.settings.getShortcuts(),
+        window.edex.settings.getWindowState(),
+        window.edex.settings.getThemeOverride(),
+        window.edex.settings.getKbOverride(),
+    ]);
+    edexAppInfo = appInfo;
+    edexPaths = paths;
     // _loadTheme and the classes read these as window properties
     // (window.edexPaths.fontsDir, window.edexAppInfo.platform, ...);
     // the module-level lets alone do not create window properties
@@ -94,16 +104,15 @@ async function boot() {
     shortcutsFile = `${edexPaths.userData}/shortcuts.json`;
 
     // Load config
-    window.settings = await window.edex.settings.getSettings();
-    window.shortcuts = await window.edex.settings.getShortcuts();
-    window.lastWindowState = await window.edex.settings.getWindowState();
+    window.settings = settings;
+    window.shortcuts = shortcuts;
+    window.lastWindowState = lastWindowState;
 
     // Load CLI parameters
     window.settings.nointroOverride = edexAppInfo.argv.nointro;
     window.settings.nocursorOverride = edexAppInfo.argv.nocursor;
 
     // Retrieve theme override (hotswitch)
-    const themeOverride = await window.edex.settings.getThemeOverride();
     if (themeOverride !== null) {
         window.settings.theme = themeOverride;
         window.settings.nointroOverride = true;
@@ -111,7 +120,6 @@ async function boot() {
     await window._loadTheme(await window.edex.assets.getTheme(window.settings.theme));
 
     // Same for keyboard override/hotswitch
-    const kbOverride = await window.edex.settings.getKbOverride();
     if (kbOverride !== null) {
         window.settings.keyboard = kbOverride;
         window.settings.nointroOverride = true;
