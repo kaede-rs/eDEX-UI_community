@@ -193,24 +193,20 @@ function initGraphicalErrorHandling() {
     };
 }
 
+// document.fonts.ready resolves once all pending font loads finish,
+// and immediately if none are pending — so it covers every state this
+// is called in. The old code only attached its onloadingdone handler
+// inside a readystatechange listener: when boot() reached this point
+// after readyState was already "complete" but the theme fonts (started
+// in _loadTheme) were still loading, that listener never fired again
+// and initUI never ran. The app sat on a black screen with "Waiting
+// for frontend connection..." and zero console output — observed in
+// ~half of VM launches (bootprobe 2026-12-12: appInfo/paths/settings/
+// audio all set, boot_screen removed, main_shell never created).
+// Upstream bug, not a Phase 6 regression; the fix is a one-liner
+// because FontFaceSet.ready already is the promise this wanted.
 function waitForFonts() {
-    return new Promise((resolve) => {
-        if (document.readyState !== "complete" || document.fonts.status !== "loaded") {
-            document.addEventListener("readystatechange", () => {
-                if (document.readyState === "complete") {
-                    if (document.fonts.status === "loaded") {
-                        resolve();
-                    } else {
-                        document.fonts.onloadingdone = () => {
-                            if (document.fonts.status === "loaded") resolve();
-                        };
-                    }
-                }
-            });
-        } else {
-            resolve();
-        }
-    });
+    return document.fonts.ready;
 }
 
 // A proxy function used to add multithreading to systeminformation calls - see backend process manager @ _multithread.js
