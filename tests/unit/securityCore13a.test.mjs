@@ -411,3 +411,52 @@ test("filesystem fixed icon names all exist in file-icons.json", () => {
     assert.ok(names.length >= 18);
     for (const name of names) assert.ok(Object.hasOwn(allIcons, name), name);
 });
+
+const { registerFs } = require("../../src/bridge/fs.js");
+
+function fsBridge(caps) {
+    const handlers = new Map();
+    registerFs({
+        ipc: {},
+        handle: (ipc, channel, fn) => handlers.set(channel, fn),
+        fsCaps: caps,
+        requireAbsolutePath: (value) => value,
+        reject: (message) => {
+            throw new Error(message);
+        },
+        confirmInMain: async () => true,
+        signale: { warn: () => {} },
+        win: null,
+    });
+    return handlers;
+}
+
+test("writeFile bridge: handle write, swap denied, save-after-delete recreates", async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "edex-write13-"));
+    const note = path.join(base, "note.txt");
+    fs.writeFileSync(note, "a much longer original content");
+    const caps = new FsCapabilities({ seedRoots: [base] });
+    const handlers = fsBridge(caps);
+    const writeFile = handlers.get("edex:fs:writeFile");
+    caps.recordRead(note);
+    await writeFile(null, note, "short");
+    assert.equal(fs.readFileSync(note, "utf-8"), "short"); // truncated, no tail
+    // Second save still works (identity refreshed after write).
+    await writeFile(null, note, "second save");
+    assert.equal(fs.readFileSync(note, "utf-8"), "second save");
+    // Swap the file for a different inode: save is denied and
+    // the swapped-in file is untouched.
+    const tmp = path.join(base, "tmp.txt");
+    fs.writeFileSync(tmp, "attacker");
+    fs.renameSync(tmp, note);
+    await assert.rejects(writeFile(null, note, "pwned"), /writeFile denied/);
+    assert.equal(fs.readFileSync(note, "utf-8"), "attacker");
+    // Save-after-delete recreates, and the next save matches the
+    // new inode.
+    caps.recordRead(note);
+    fs.unlinkSync(note);
+    await writeFile(null, note, "recreated");
+    assert.equal(fs.readFileSync(note, "utf-8"), "recreated");
+    await writeFile(null, note, "recreated again");
+    assert.equal(fs.readFileSync(note, "utf-8"), "recreated again");
+});
