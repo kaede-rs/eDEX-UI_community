@@ -3,6 +3,30 @@
 const NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HOST_PATTERN = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
+// IPv6 literal (ping itself already supports IPv6; the settings
+// pattern used to reject it). Zone ids are not accepted.
+const IPV6_PATTERN = /^[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*$/;
+// Loader/interpreter injection keys must never come from settings
+// env: they would execute code in the shell (or Electron) at the
+// next launch (Phase 11a).
+const ENV_DENYLIST = new Set([
+    "NODE_OPTIONS",
+    "NODE_PATH",
+    "ELECTRON_RUN_AS_NODE",
+    "PYTHONPATH",
+    "PYTHONSTARTUP",
+    "PERL5LIB",
+    "PERL5OPT",
+    "RUBYLIB",
+    "RUBYOPT",
+    "BASH_ENV",
+    "ENV",
+    "ZDOTDIR",
+    "IFS",
+]);
+function isDeniedEnvKey(key) {
+    return ENV_DENYLIST.has(key) || key.startsWith("LD_") || key.startsWith("DYLD_") || key.startsWith("_DYLD_");
+}
 
 const SETTINGS_TYPES = {
     shell: "string",
@@ -33,6 +57,7 @@ const SETTINGS_TYPES = {
     fsListView: "boolean",
     experimentalGlobeFeatures: "boolean",
     experimentalFeatures: "boolean",
+    externalIpLookup: "boolean",
 };
 
 const STRING_LIMITS = { shell: 512, cwd: 4096, username: 128, pingAddr: 253, iface: 64 };
@@ -41,6 +66,9 @@ function validateEnvObject(env) {
     for (const [key, value] of Object.entries(env)) {
         if (!ENV_KEY_PATTERN.test(key)) {
             throw new Error(`settings.env key is not a valid environment variable name: ${key}`);
+        }
+        if (isDeniedEnvKey(key)) {
+            throw new Error(`settings.env key is not allowed (loader/interpreter injection): ${key}`);
         }
         if (typeof value !== "string" || value.length > 8192) {
             throw new Error(`settings.env.${key} must be a string of at most 8192 characters`);
@@ -165,7 +193,7 @@ function validateSettings(settings) {
                     typeof value !== "string" ||
                     value.length === 0 ||
                     value.length > STRING_LIMITS.pingAddr ||
-                    !HOST_PATTERN.test(value)
+                    !(HOST_PATTERN.test(value) || (value.includes(":") && IPV6_PATTERN.test(value)))
                 ) {
                     throw new Error("settings.pingAddr must be an IP address or hostname");
                 }
@@ -188,12 +216,12 @@ function validateSettings(settings) {
                 break;
             case "port":
                 // Base port; four extra terminals use port+2..port+5.
-                if (!Number.isInteger(value) || value < 1 || value > 65529) {
-                    throw new Error("settings.port must be an integer 1-65535");
+                if (!Number.isInteger(value) || value < 1024 || value > 65529) {
+                    throw new Error("settings.port must be an integer 1024-65529");
                 }
                 break;
             case "audioVolume":
-                if (typeof value !== "number" || value < 0 || value > 1) {
+                if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) {
                     throw new Error("settings.audioVolume must be a number 0-1");
                 }
                 break;

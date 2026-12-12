@@ -89,6 +89,7 @@ export default [
             "src/lib/normalizeWsMessage.js",
             "src/lib/terminalAuth.js",
             "src/lib/fsCapabilities.js",
+            "src/lib/confirmPolicy.js",
             "src/lib/ipcGuard.js",
             "src/lib/sysinfoPolicy.js",
             "src/classes/terminal.class.js",

@@ -1,6 +1,11 @@
 // Terminal WebSocket token auth: loopback bind + per-launch token
-// delivered only via the bridge.
+// delivered only via the bridge. Phase 11a: the token travels in
+// the Sec-WebSocket-Protocol header, not the URL query, so it cannot
+// leak through URL logging/history. The client offers
+// ["edex-terminal", <token>]; the server selects "edex-terminal".
 const crypto = require("crypto");
+
+const TERMINAL_SUBPROTOCOL = "edex-terminal";
 
 function generateTerminalToken() {
     return crypto.randomBytes(32).toString("hex");
@@ -15,22 +20,28 @@ function isLoopbackAddress(address) {
     );
 }
 
-function tokenFromUrl(rawUrl) {
-    try {
-        return new URL(rawUrl, "http://127.0.0.1").searchParams.get("token");
-    } catch {
-        return null;
-    }
+function tokenFromProtocols(headerValue) {
+    if (typeof headerValue !== "string") return null;
+    const protocols = headerValue.split(",").map((p) => p.trim());
+    if (!protocols.includes(TERMINAL_SUBPROTOCOL)) return null;
+    const token = protocols.find((p) => p !== TERMINAL_SUBPROTOCOL);
+    return token || null;
 }
 
-// info: { remoteAddress, url } — the subset of the ws verifyClient
-// request this policy needs.
+// info: { remoteAddress, protocols } — the subset of the ws
+// verifyClient request this policy needs.
 function isAuthorizedTerminalClient(info, expectedToken) {
     if (!info || typeof expectedToken !== "string" || expectedToken.length === 0) return false;
     if (!isLoopbackAddress(info.remoteAddress)) return false;
-    const presented = tokenFromUrl(info.url);
+    const presented = tokenFromProtocols(info.protocols);
     if (typeof presented !== "string" || presented.length !== expectedToken.length) return false;
     return crypto.timingSafeEqual(Buffer.from(presented), Buffer.from(expectedToken));
 }
 
-module.exports = { generateTerminalToken, isLoopbackAddress, tokenFromUrl, isAuthorizedTerminalClient };
+module.exports = {
+    generateTerminalToken,
+    isLoopbackAddress,
+    tokenFromProtocols,
+    isAuthorizedTerminalClient,
+    TERMINAL_SUBPROTOCOL,
+};

@@ -61,9 +61,9 @@ test("validateSettings rejects unknown keys instead of stripping them", () => {
 });
 
 test("validateSettings rejects wrong types and out-of-range values", () => {
-    assert.throws(() => validateSettings({ port: 0 }), /port must be an integer 1-65535/);
-    assert.throws(() => validateSettings({ port: 70000 }), /port must be an integer 1-65535/);
-    assert.throws(() => validateSettings({ port: "3000" }), /port must be an integer 1-65535/);
+    assert.throws(() => validateSettings({ port: 0 }), /port must be an integer 1024-65529/);
+    assert.throws(() => validateSettings({ port: 70000 }), /port must be an integer 1024-65529/);
+    assert.throws(() => validateSettings({ port: "3000" }), /port must be an integer 1024-65529/);
     assert.throws(() => validateSettings({ audioVolume: 1.5 }), /audioVolume must be a number 0-1/);
     assert.throws(() => validateSettings({ theme: 42 }), /theme must match/);
     assert.throws(() => validateSettings({ env: { FOO: 42 } }), /env\.FOO must be a string/);

@@ -23,19 +23,34 @@ test("terminal token is high-entropy hex and unique", () => {
 
 test("terminal client without/with wrong token is rejected, with token accepted", () => {
     const token = generateTerminalToken();
-    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "127.0.0.1", url: "/" }, token), false);
+    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "127.0.0.1", protocols: "edex-terminal" }, token), false);
     assert.equal(
-        isAuthorizedTerminalClient({ remoteAddress: "127.0.0.1", url: `/?token=${"0".repeat(64)}` }, token),
+        isAuthorizedTerminalClient(
+            { remoteAddress: "127.0.0.1", protocols: `edex-terminal, ${"0".repeat(64)}` },
+            token
+        ),
         false
     );
-    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "127.0.0.1", url: `/?token=${token}` }, token), true);
-    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "::1", url: `/?token=${token}` }, token), true);
+    assert.equal(
+        isAuthorizedTerminalClient({ remoteAddress: "127.0.0.1", protocols: `edex-terminal, ${token}` }, token),
+        true
+    );
+    assert.equal(
+        isAuthorizedTerminalClient({ remoteAddress: "::1", protocols: `edex-terminal, ${token}` }, token),
+        true
+    );
 });
 
 test("terminal client from a non-loopback address is rejected even with the token", () => {
     const token = generateTerminalToken();
-    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "192.168.1.10", url: `/?token=${token}` }, token), false);
-    assert.equal(isAuthorizedTerminalClient({ remoteAddress: "203.0.113.7", url: `/?token=${token}` }, token), false);
+    assert.equal(
+        isAuthorizedTerminalClient({ remoteAddress: "192.168.1.10", protocols: `edex-terminal, ${token}` }, token),
+        false
+    );
+    assert.equal(
+        isAuthorizedTerminalClient({ remoteAddress: "203.0.113.7", protocols: `edex-terminal, ${token}` }, token),
+        false
+    );
     assert.equal(isLoopbackAddress("127.0.0.53"), true);
     assert.equal(isLoopbackAddress("10.0.0.1"), false);
 });
