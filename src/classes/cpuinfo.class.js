@@ -19,12 +19,13 @@ class Cpuinfo {
             this.divide = divide;
 
             let cpuName = data.manufacturer + data.brand;
-            cpuName = cpuName.substr(0, 30);
-            cpuName.substr(0, Math.min(cpuName.length, cpuName.lastIndexOf(" ")));
+            cpuName = cpuName.slice(0, 30);
+            const lastSpace = cpuName.lastIndexOf(" ");
+            if (lastSpace > 0) cpuName = cpuName.slice(0, lastSpace);
 
             const innercontainer = document.createElement("div");
             innercontainer.setAttribute("id", "mod_cpuinfo_innercontainer");
-            innercontainer.innerHTML = `<h1>CPU USAGE<i>${cpuName}</i></h1>
+            innercontainer.innerHTML = `<h1>CPU USAGE<i>${window._escapeHtml(cpuName)}</i></h1>
                 <div>
                     <h1># <em>1</em> - <em>${divide}</em><br>
                     <i id="mod_cpuinfo_usagecounter0">Avg. --%</i></h1>
@@ -146,7 +147,7 @@ class Cpuinfo {
 
                 try {
                     document.getElementById(`mod_cpuinfo_usagecounter${i}`).innerText = `Avg. ${average[i]}%`;
-                } catch (e) {
+                } catch {
                     // Fail silently, DOM element is probably getting refreshed (new theme, etc)
                 }
             });
@@ -157,7 +158,7 @@ class Cpuinfo {
         window.si.cpuTemperature().then((data) => {
             try {
                 document.getElementById("mod_cpuinfo_temp").innerText = `${data.max}°C`;
-            } catch (e) {
+            } catch {
                 // See above notice
             }
         });
@@ -169,7 +170,7 @@ class Cpuinfo {
             try {
                 document.getElementById("mod_cpuinfo_speed_min").innerText = `${data.speed}GHz`;
                 document.getElementById("mod_cpuinfo_speed_max").innerText = `${data.speedMax}GHz`;
-            } catch (e) {
+            } catch {
                 // See above notice
             }
             this.updatingCPUspeed = false;
@@ -181,7 +182,7 @@ class Cpuinfo {
         window.si.processes().then((data) => {
             try {
                 document.getElementById("mod_cpuinfo_tasks").innerText = `${data.all}`;
-            } catch (e) {
+            } catch {
                 // See above notice
             }
             this.updatingCPUtasks = false;

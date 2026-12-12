@@ -136,7 +136,7 @@ test("fs capabilities: ancestors may be listed but are not granted as roots", ()
 test("ipc payload caps reject oversized strings, arrays and nesting", () => {
     assert.throws(() => assertPayload(["x".repeat(11 * 1024 * 1024)]), /too large/);
     assert.throws(() => assertPayload([new Array(10001).fill(0)]), /array too large/);
-    let deep = {};
+    const deep = {};
     let cursor = deep;
     for (let i = 0; i < 12; i++) {
         cursor.next = {};

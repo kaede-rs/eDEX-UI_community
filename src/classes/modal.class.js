@@ -63,15 +63,52 @@ class Modal {
         // enabled: border + inlay layers. (Border size moved to
         // --aug-border-all and inlay distance to --aug-inlay-all in
         // modal.css — in v2 --aug-border/--aug-inlay are just toggles.)
-        let DOMstring = `<div id="modal_${this.id}" class="${this.classes}" style="z-index:${zindex + Object.keys(window.modals).length};" data-augmented-ui="${augs.join(" ")} both">
-            <h1>${this.title}</h1>
-            ${this.type === "custom" ? options.html : "<h5>" + this.message + "</h5>"}
-            <div>`;
+        //
+        // Phase 10a: the modal is built with DOM APIs. Title and
+        // message are untrusted strings (filenames, errors, process
+        // names) and go through textContent, never innerHTML. Only
+        // options.html / options.messageHtml — app-generated templates
+        // whose interpolations callers escape — are parsed as HTML.
+        const element = document.createElement("div");
+        element.id = `modal_${this.id}`;
+        element.className = this.classes;
+        element.style.zIndex = String(zindex + Object.keys(window.modals).length);
+        element.dataset.augmentedUi = `${augs.join(" ")} both`;
+
+        const titleElement = document.createElement("h1");
+        if (typeof options.titleHtml === "string") {
+            titleElement.innerHTML = options.titleHtml;
+        } else {
+            titleElement.textContent = String(this.title);
+        }
+        element.appendChild(titleElement);
+
+        if (this.type === "custom") {
+            const content = document.createElement("div");
+            content.innerHTML = options.html || "";
+            // The buttons container must stay the modal's last child
+            // (modal.css targets div:last-child), so unwrap the
+            // template's top-level nodes into the modal directly.
+            while (content.firstChild) element.appendChild(content.firstChild);
+        } else {
+            const messageElement = document.createElement("h5");
+            if (typeof options.messageHtml === "string") {
+                messageElement.innerHTML = options.messageHtml;
+            } else {
+                messageElement.textContent = String(this.message);
+                messageElement.style.whiteSpace = "pre-line";
+            }
+            element.appendChild(messageElement);
+        }
+
+        const buttonsContainer = document.createElement("div");
         buttons.forEach((b, index) => {
-            DOMstring += `<button data-modal-button="${index}">${b.label}</button>`;
+            const button = document.createElement("button");
+            button.dataset.modalButton = String(index);
+            button.textContent = String(b.label);
+            buttonsContainer.appendChild(button);
         });
-        DOMstring += `</div>
-        </div>`;
+        element.appendChild(buttonsContainer);
 
         this.close = () => {
             const modalElement = document.getElementById("modal_" + this.id);
@@ -100,10 +137,6 @@ class Modal {
             const modalElement = document.getElementById("modal_" + this.id);
             modalElement.setAttribute("class", this.classes);
         };
-
-        const tmp = document.createElement("div");
-        tmp.innerHTML = DOMstring;
-        const element = tmp.firstChild;
 
         element.addEventListener("mousedown", () => {
             this.focus();
@@ -179,7 +212,7 @@ class Modal {
                 `${draggedModal.zindex}background: rgba(var(--color_r), var(--color_g), var(--color_b), 0.5);left: ${draggedModal.posX}px;top: ${draggedModal.posY}px;`
             );
         }
-        function modalMouseupHandler(e) {
+        function modalMouseupHandler() {
             window.removeEventListener("mousemove", modalMousemoveHandler);
             draggedModal.setAttribute(
                 "style",
@@ -214,7 +247,7 @@ class Modal {
                 `${draggedModal.zindex}background: rgba(var(--color_r), var(--color_g), var(--color_b), 0.5);left: ${draggedModal.posX}px;top: ${draggedModal.posY}px;`
             );
         }
-        function modalTouchendHandler(e) {
+        function modalTouchendHandler() {
             window.removeEventListener("touchmove", modalTouchmoveHandler);
             draggedModal.setAttribute(
                 "style",

@@ -62,7 +62,7 @@ class FuzzyFinder {
                     break;
                 case "ArrowDown":
                     selectedEl = document.querySelector("li.fuzzyFinderMatchSelected");
-                    selected = Number(selectedEl.id.substr(17));
+                    selected = Number(selectedEl.id.slice(17));
                     next = document.getElementById(`fuzzyFinderMatch-${selected + 1}`) ? selected + 1 : 0;
                     nextEl = document.getElementById(`fuzzyFinderMatch-${next}`);
                     selectedEl.removeAttribute("class");
@@ -71,7 +71,7 @@ class FuzzyFinder {
                     break;
                 case "ArrowUp":
                     selectedEl = document.querySelector("li.fuzzyFinderMatchSelected");
-                    selected = Number(selectedEl.id.substr(17));
+                    selected = Number(selectedEl.id.slice(17));
                     next = document.getElementById(`fuzzyFinderMatch-${selected - 1}`) ? selected - 1 : 0;
                     nextEl = document.getElementById(`fuzzyFinderMatch-${next}`);
                     selectedEl.removeAttribute("class");
@@ -115,23 +115,23 @@ class FuzzyFinder {
             }
         });
 
+        this.results.textContent = "";
         if (results.length === 0) {
-            this.results.innerHTML = `<li class="fuzzyFinderMatchSelected">No results</li>
-                 <li></li>
-                  <li></li>
-                  <li></li>
-                  <li></li>`;
+            const li = document.createElement("li");
+            li.className = "fuzzyFinderMatchSelected";
+            li.textContent = "No results";
+            this.results.appendChild(li);
         }
-        let html = "";
         results.forEach((file, i) => {
-            html += `<li id="fuzzyFinderMatch-${i}" class="${i === 0 ? "fuzzyFinderMatchSelected" : ""}">${file.name}</li>`;
+            const li = document.createElement("li");
+            li.id = `fuzzyFinderMatch-${i}`;
+            if (i === 0) li.className = "fuzzyFinderMatchSelected";
+            li.textContent = file.name;
+            this.results.appendChild(li);
         });
-        if (results.length !== 5) {
-            for (let i = results.length; i < 5; i++) {
-                html += "<li></li>";
-            }
+        for (let i = Math.max(results.length, 1); i < 5; i++) {
+            this.results.appendChild(document.createElement("li"));
         }
-        this.results.innerHTML = html;
     }
     async submit() {
         const file = document.querySelector("li.fuzzyFinderMatchSelected").innerText;
@@ -142,7 +142,7 @@ class FuzzyFinder {
 
         const filePath = await window.edex.fs.resolvePath(window.fsDisp.dirpath, file);
 
-        window.term[window.currentTerm].write(`'${filePath}'`);
+        window.term[window.currentTerm].write(window.shellQuote(filePath, window.edexAppInfo.platform));
         this.disp.close();
     }
 }

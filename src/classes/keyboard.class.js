@@ -68,7 +68,10 @@ class Keyboard {
 
         // Parse keymap and create DOM
         Object.keys(layout).forEach((row) => {
-            this.container.innerHTML += `<div class="keyboard_row" id="` + row + `"></div>`;
+            const rowElement = document.createElement("div");
+            rowElement.className = "keyboard_row";
+            rowElement.id = row;
+            this.container.appendChild(rowElement);
             layout[row].forEach((keyObj) => {
                 const key = document.createElement("div");
                 key.setAttribute("class", "keyboard_key");
@@ -77,21 +80,21 @@ class Keyboard {
                     key.setAttribute("id", "keyboard_spacebar");
                 } else if (keyObj.cmd === "\r") {
                     key.setAttribute("class", "keyboard_key keyboard_enter");
-                    key.innerHTML = `<h1>${keyObj.name}</h1>`;
+                    key.innerHTML = `<h1>${window._escapeHtml(keyObj.name)}</h1>`;
                 } else {
                     key.innerHTML = `
-                        <h5>${keyObj.altshift_name || ""}</h5>
-                        <h4>${keyObj.fn_name || ""}</h4>
-                        <h3>${keyObj.alt_name || ""}</h3>
-                        <h2>${keyObj.shift_name || ""}</h2>
-                        <h1>${keyObj.name || ""}</h1>`;
+                        <h5>${window._escapeHtml(keyObj.altshift_name || "")}</h5>
+                        <h4>${window._escapeHtml(keyObj.fn_name || "")}</h4>
+                        <h3>${window._escapeHtml(keyObj.alt_name || "")}</h3>
+                        <h2>${window._escapeHtml(keyObj.shift_name || "")}</h2>
+                        <h1>${window._escapeHtml(keyObj.name || "")}</h1>`;
                 }
 
                 // Icon support, overrides previously defined innerHTML
                 // Arrow and other icons
                 let icon;
                 if (keyObj.name.startsWith("ESCAPED|-- ICON: ")) {
-                    keyObj.name = keyObj.name.substr(17);
+                    keyObj.name = keyObj.name.slice(17);
                     switch (keyObj.name) {
                         case "ARROW_UP":
                             icon = `<svg viewBox="0 0 24.00 24.00"><path fill-opacity="1" d="m12.00004 7.99999 4.99996 5h-2.99996v4.00001h-4v-4.00001h-3z"/><path stroke-linejoin="round" fill-opacity="0.65" d="m4 3h16c1.1046 0 1-0.10457 1 1v16c0 1.1046 0.1046 1-1 1h-16c-1.10457 0-1 0.1046-1-1v-16c0-1.10457-0.10457-1 1-1zm0 1v16h16v-16z"/></svg>`;
@@ -165,7 +168,7 @@ class Keyboard {
                 } else {
                     key.onmousedown = (e) => {
                         if (/^ESCAPED\|-- (CTRL|SHIFT|ALT){1}.*/.test(key.dataset.cmd)) {
-                            const cmd = key.dataset.cmd.substr(11);
+                            const cmd = key.dataset.cmd.slice(11);
                             if (cmd.startsWith("CTRL")) {
                                 this.container.dataset.isCtrlOn = "true";
                             }
@@ -189,9 +192,9 @@ class Keyboard {
                         if (this.container.dataset.passwordMode === "false") window.audioManager.stdin.play();
                         e.preventDefault();
                     };
-                    key.onmouseup = (e) => {
+                    key.onmouseup = () => {
                         if (/^ESCAPED\|-- (CTRL|SHIFT|ALT){1}.*/.test(key.dataset.cmd)) {
-                            const cmd = key.dataset.cmd.substr(11);
+                            const cmd = key.dataset.cmd.slice(11);
                             if (cmd.startsWith("CTRL")) {
                                 this.container.dataset.isCtrlOn = "false";
                             }
@@ -511,7 +514,7 @@ class Keyboard {
 
         // Escaped commands
         if (cmd.startsWith("ESCAPED|-- ")) {
-            cmd = cmd.substr(11);
+            cmd = cmd.slice(11);
             switch (cmd) {
                 case "CAPSLCK: ON":
                     this.container.dataset.isCapsLckOn = "true";

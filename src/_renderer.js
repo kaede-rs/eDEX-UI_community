@@ -15,29 +15,61 @@ window._escapeHtml = (text) => {
         '"': "&quot;",
         "'": "&#039;",
     };
-    return text.replace(/[&<>"']/g, (m) => {
+    return String(text).replace(/[&<>"']/g, (m) => {
         return map[m];
     });
 };
 window._encodePathURI = (uri) => {
-    return encodeURI(uri).replace(/#/g, "%23");
+    // Encode per path segment so quotes, #, ? and spaces in a file
+    // name cannot break out of the src attribute or change the URL.
+    return String(uri)
+        .split("/")
+        .map((segment) => encodeURIComponent(segment))
+        .join("/");
 };
 window._purifyCSS = (str) => {
     if (typeof str === "undefined") return "";
     if (typeof str !== "string") {
         str = str.toString();
     }
-    return str.replace(/[<]/g, "");
+    // Theme CSS is a user-installed customization feature, but it must
+    // not break out of the <style> element or pull remote resources.
+    return str
+        .replace(/<\/?style/gi, "")
+        .replace(/@import[^;]+;/gi, "")
+        .replace(/url\s*\([^)]*\)/gi, "")
+        .replace(/expression\s*\([^)]*\)/gi, "")
+        .replace(/javascript\s*:/gi, "");
+};
+window._safeCssColor = (value, fallback) => {
+    if (typeof value !== "string") return fallback;
+    const trimmed = value.trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) return trimmed;
+    if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d+)\s*)?\)$/.test(trimmed)) {
+        return trimmed;
+    }
+    if (/^[a-zA-Z]{1,32}$/.test(trimmed)) return trimmed;
+    return fallback;
+};
+window._safeFontName = (value, fallback) => {
+    return typeof value === "string" && /^[A-Za-z0-9 _-]{1,64}$/.test(value) ? value : fallback;
+};
+window._safeRgbComponent = (value, fallback) => {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 0 && n <= 255 ? n : fallback;
 };
 window._delay = (ms) => {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
         setTimeout(resolve, ms);
     });
 };
 
 // Initiate basic error handling
 window.onerror = (msg, path, line, col, error) => {
-    document.getElementById("boot_screen").innerHTML += `${error} :  ${msg}<br/>==> at ${path}  ${line}:${col}`;
+    const bootScreen = document.getElementById("boot_screen");
+    if (!bootScreen) return;
+    bootScreen.append(document.createTextNode(`${error} :  ${msg}`), document.createElement("br"));
+    bootScreen.append(document.createTextNode(`==> at ${path}  ${line}:${col}`));
 };
 
 // Bridge bootstrap (Phase 5a): config, paths and app info come from main
@@ -48,7 +80,6 @@ let edexPaths = null;
 let edexAppInfo = null;
 let settingsFile = null;
 let shortcutsFile = null;
-let lastWindowStateFile = null;
 
 async function boot() {
     edexAppInfo = await window.edex.app.getAppInfo();
@@ -61,7 +92,6 @@ async function boot() {
     window.edexPaths = edexPaths;
     settingsFile = `${edexPaths.userData}/settings.json`;
     shortcutsFile = `${edexPaths.userData}/shortcuts.json`;
-    lastWindowStateFile = `${edexPaths.userData}/lastWindowState.json`;
 
     // Load config
     window.settings = await window.edex.settings.getSettings();
@@ -114,36 +144,57 @@ window._loadTheme = async (theme) => {
         document.querySelector("style.theming").remove();
     }
 
+    // Theme files live in userData and are user-installed, but every
+    // value interpolated into CSS/DOM is schema-validated anyway
+    // (Phase 10a): rgb components are integers 0-255, font names and
+    // colors match strict patterns, and injectCSS cannot break out
+    // of the style element or load remote resources (_purifyCSS).
+    theme.colors = theme.colors || {};
+    theme.cssvars = theme.cssvars || {};
+    theme.terminal = theme.terminal || {};
+    theme.globe = theme.globe || {};
+    const r = window._safeRgbComponent(theme.colors.r, 170);
+    const g = window._safeRgbComponent(theme.colors.g, 207);
+    const b = window._safeRgbComponent(theme.colors.b, 209);
+    const fontMain = window._safeFontName(theme.cssvars.font_main, "United Sans Medium");
+    const fontMainLight = window._safeFontName(theme.cssvars.font_main_light, "United Sans Light");
+    const fontMono = window._safeFontName(theme.terminal.fontFamily, "Fira Mono");
+    theme.cssvars.font_main = fontMain;
+    theme.cssvars.font_main_light = fontMainLight;
+    theme.terminal.fontFamily = fontMono;
+
     // Load fonts (file:// URLs from the fonts dir; backslashes become
     // forward slashes exactly as the old path.join(...).replace() did).
     const fontUrl = (name) =>
         `${window.edexPaths.fontsDir}/${name.toLowerCase().replace(/ /g, "_")}.woff2`.replace(/\\/g, "/");
-    const mainFont = new FontFace(theme.cssvars.font_main, `url("${fontUrl(theme.cssvars.font_main)}")`);
-    const lightFont = new FontFace(theme.cssvars.font_main_light, `url("${fontUrl(theme.cssvars.font_main_light)}")`);
-    const termFont = new FontFace(theme.terminal.fontFamily, `url("${fontUrl(theme.terminal.fontFamily)}")`);
+    const mainFont = new FontFace(fontMain, `url("${fontUrl(fontMain)}")`);
+    const lightFont = new FontFace(fontMainLight, `url("${fontUrl(fontMainLight)}")`);
+    const termFont = new FontFace(fontMono, `url("${fontUrl(fontMono)}")`);
 
     document.fonts.add(mainFont);
-    document.fonts.load("12px " + theme.cssvars.font_main);
+    document.fonts.load("12px " + fontMain);
     document.fonts.add(lightFont);
-    document.fonts.load("12px " + theme.cssvars.font_main_light);
+    document.fonts.load("12px " + fontMainLight);
     document.fonts.add(termFont);
-    document.fonts.load("12px " + theme.terminal.fontFamily);
+    document.fonts.load("12px " + fontMono);
 
-    document.querySelector("head").innerHTML += `<style class="theming">
+    const style = document.createElement("style");
+    style.className = "theming";
+    style.textContent = `
     :root {
-        --font_main: "${window._purifyCSS(theme.cssvars.font_main)}";
-        --font_main_light: "${window._purifyCSS(theme.cssvars.font_main_light)}";
-        --font_mono: "${window._purifyCSS(theme.terminal.fontFamily)}";
-        --color_r: ${window._purifyCSS(theme.colors.r)};
-        --color_g: ${window._purifyCSS(theme.colors.g)};
-        --color_b: ${window._purifyCSS(theme.colors.b)};
-        --color_black: ${window._purifyCSS(theme.colors.black)};
-        --color_light_black: ${window._purifyCSS(theme.colors.light_black)};
-        --color_grey: ${window._purifyCSS(theme.colors.grey)};
+        --font_main: "${fontMain}";
+        --font_main_light: "${fontMainLight}";
+        --font_mono: "${fontMono}";
+        --color_r: ${r};
+        --color_g: ${g};
+        --color_b: ${b};
+        --color_black: ${window._safeCssColor(theme.colors.black, "#000000")};
+        --color_light_black: ${window._safeCssColor(theme.colors.light_black, "#05080d")};
+        --color_grey: ${window._safeCssColor(theme.colors.grey, "#262828")};
 
         /* Used for error and warning modals */
-        --color_red: ${window._purifyCSS(theme.colors.red) || "red"};
-        --color_yellow: ${window._purifyCSS(theme.colors.yellow) || "yellow"};
+        --color_red: ${window._safeCssColor(theme.colors.red, "red")};
+        --color_yellow: ${window._safeCssColor(theme.colors.yellow, "yellow")};
     }
 
     body {
@@ -152,18 +203,19 @@ window._loadTheme = async (theme) => {
     }
 
     * {
-   	   ${window.settings.nocursorOverride || window.settings.nocursor ? "cursor: none !important;" : ""}
-	}
+           ${window.settings.nocursorOverride || window.settings.nocursor ? "cursor: none !important;" : ""}
+    }
 
     ${window._purifyCSS(theme.injectCSS || "")}
-    </style>`;
+    `;
+    document.head.appendChild(style);
 
     window.theme = theme;
-    window.theme.r = theme.colors.r;
-    window.theme.g = theme.colors.g;
-    window.theme.b = theme.colors.b;
+    window.theme.r = r;
+    window.theme.g = g;
+    window.theme.b = b;
 
-    // Terminal xterm palette, computed in main (`color` is CJS-only):
+    // Terminal xterm palette, computed in main (`color` is ESM-only):
     // cached here so the terminal client can read it synchronously at
     // construction. On failure (e.g. a theme with non-numeric r/g/b),
     // leave it undefined and the terminal falls back to the unfiltered
@@ -171,7 +223,7 @@ window._loadTheme = async (theme) => {
     try {
         window.termColors = await window.edex.terminal.computeColors(
             theme.terminal.colorFilter,
-            `rgb(${theme.colors.r}, ${theme.colors.g}, ${theme.colors.b})`
+            `rgb(${r}, ${g}, ${b})`
         );
     } catch {
         window.termColors = undefined;
@@ -183,8 +235,8 @@ function initGraphicalErrorHandling() {
     window.onerror = (msg, path, line, col, error) => {
         const errorModal = new Modal({
             type: "error",
-            title: error,
-            message: `${msg}<br/>        at ${path}  ${line}:${col}`,
+            title: String(error),
+            message: `${msg}\n        at ${path}  ${line}:${col}`,
         });
         window.edexErrorsModals.push(errorModal);
 
@@ -220,7 +272,7 @@ function initSystemInformationProxy() {
             set: () => {
                 throw new Error("Cannot set a property on the sysinfo proxy");
             },
-            get: (target, prop, receiver) => {
+            get: (target, prop) => {
                 return function (...args) {
                     // Trailing-callback compatibility: the callback is NOT
                     // sent over the bridge (functions cannot be cloned);
@@ -261,12 +313,16 @@ async function displayLine() {
     } else {
         window.audioManager.stdout.play();
     }
-    bootScreen.innerHTML += log[i] + "<br/>";
+    bootScreen.append(document.createTextNode(log[i]), document.createElement("br"));
     i++;
 
     switch (true) {
         case i === 2:
-            bootScreen.innerHTML += `eDEX-UI Kernel version ${edexAppInfo.version} boot at ${Date().toString()}; root:xnu-1699.22.73~1/RELEASE_X86_64`;
+            bootScreen.append(
+                document.createTextNode(
+                    `eDEX-UI Kernel version ${edexAppInfo.version} boot at ${Date().toString()}; root:xnu-1699.22.73~1/RELEASE_X86_64`
+                )
+            );
         // falls through
         case i === 4:
             setTimeout(displayLine, 500);
@@ -284,7 +340,8 @@ async function displayLine() {
             setTimeout(displayLine, 25);
             break;
         case i === 83:
-            if (isArchUser()) bootScreen.innerHTML += "btw i use arch<br/>";
+            if (isArchUser())
+                bootScreen.append(document.createTextNode("btw i use arch"), document.createElement("br"));
             setTimeout(displayLine, 25);
             break;
         case i >= log.length - 2 && i < log.length:
@@ -360,7 +417,7 @@ async function getDisplayName() {
 
     try {
         user = await window.edex.assets.getDisplayName();
-    } catch (e) {
+    } catch {
         /* Best-effort: keep going without a username. */
     }
 
@@ -412,10 +469,11 @@ async function initUI() {
     const greeter = document.getElementById("main_shell_greeting");
 
     getDisplayName().then((user) => {
+        greeter.append(document.createTextNode(user ? "Welcome back, " : "Welcome back"));
         if (user) {
-            greeter.innerHTML += `Welcome back, <em>${user}</em>`;
-        } else {
-            greeter.innerHTML += "Welcome back";
+            const em = document.createElement("em");
+            em.textContent = user;
+            greeter.appendChild(em);
         }
     });
 
@@ -486,11 +544,11 @@ async function initUI() {
     const shellContainer = document.getElementById("main_shell");
     shellContainer.innerHTML += `
         <ul id="main_shell_tabs">
-            <li id="shell_tab0" onclick="window.focusShellTab(0);" class="active"><p>MAIN SHELL</p></li>
-            <li id="shell_tab1" onclick="window.focusShellTab(1);"><p>EMPTY</p></li>
-            <li id="shell_tab2" onclick="window.focusShellTab(2);"><p>EMPTY</p></li>
-            <li id="shell_tab3" onclick="window.focusShellTab(3);"><p>EMPTY</p></li>
-            <li id="shell_tab4" onclick="window.focusShellTab(4);"><p>EMPTY</p></li>
+            <li id="shell_tab0" data-shell-tab="0" class="active"><p>MAIN SHELL</p></li>
+            <li id="shell_tab1" data-shell-tab="1"><p>EMPTY</p></li>
+            <li id="shell_tab2" data-shell-tab="2"><p>EMPTY</p></li>
+            <li id="shell_tab3" data-shell-tab="3"><p>EMPTY</p></li>
+            <li id="shell_tab4" data-shell-tab="4"><p>EMPTY</p></li>
         </ul>
         <div id="main_shell_innercontainer">
             <pre id="terminal0" class="active"></pre>
@@ -499,6 +557,10 @@ async function initUI() {
             <pre id="terminal3"></pre>
             <pre id="terminal4"></pre>
         </div>`;
+    document.getElementById("main_shell_tabs").addEventListener("click", (e) => {
+        const tab = e.target.closest("[data-shell-tab]");
+        if (tab) window.focusShellTab(Number(tab.dataset.shellTab));
+    });
     window.term = {
         0: new Terminal({
             role: "client",
@@ -508,10 +570,12 @@ async function initUI() {
     };
     window.currentTerm = 0;
     window.term[0].onprocesschange = (p) => {
-        document.getElementById("shell_tab0").innerHTML = `<p>MAIN - ${p}</p>`;
+        const label = document.createElement("p");
+        label.textContent = `MAIN - ${p}`;
+        document.getElementById("shell_tab0").replaceChildren(label);
     };
     // Prevent losing hardware keyboard focus on the terminal when using touch keyboard
-    window.onmouseup = (e) => {
+    window.onmouseup = () => {
         if (window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
     };
     window.term[0].term.writeln(
@@ -591,7 +655,7 @@ window.focusShellTab = async (number) => {
                 port,
             });
 
-            window.term[number].onclose = (e) => {
+            window.term[number].onclose = () => {
                 delete window.term[number].onprocesschange;
                 document.getElementById("shell_tab" + number).innerHTML = "<p>EMPTY</p>";
                 document.getElementById("terminal" + number).innerHTML = "";
@@ -601,7 +665,9 @@ window.focusShellTab = async (number) => {
             };
 
             window.term[number].onprocesschange = (p) => {
-                document.getElementById("shell_tab" + number).innerHTML = `<p>#${number + 1} - ${p}</p>`;
+                const label = document.createElement("p");
+                label.textContent = `#${number + 1} - ${p}`;
+                document.getElementById("shell_tab" + number).replaceChildren(label);
             };
 
             document.getElementById("shell_tab" + number).innerHTML = `<p>::${port}</p>`;
@@ -617,21 +683,24 @@ window.openSettings = async () => {
     if (document.getElementById("settingsEditor")) return;
 
     // Build lists of available keyboards, themes, monitors
-    let keyboards, themes, monitors, ifaces;
+    let keyboards = "",
+        themes = "",
+        monitors = "",
+        ifaces = "";
     (await window.edex.assets.listKeyboards()).forEach((kb) => {
         if (kb === window.settings.keyboard) return;
-        keyboards += `<option>${kb}</option>`;
+        keyboards += `<option>${window._escapeHtml(kb)}</option>`;
     });
     (await window.edex.assets.listThemes()).forEach((th) => {
         if (th === window.settings.theme) return;
-        themes += `<option>${th}</option>`;
+        themes += `<option>${window._escapeHtml(th)}</option>`;
     });
     for (let i = 0; i < (await window.edex.app.getAllDisplays()).length; i++) {
         if (i !== window.settings.monitor) monitors += `<option>${i}</option>`;
     }
     const nets = await window.si.networkInterfaces();
     nets.forEach((net) => {
-        if (net.iface !== window.mods.netstat.iface) ifaces += `<option>${net.iface}</option>`;
+        if (net.iface !== window.mods.netstat.iface) ifaces += `<option>${window._escapeHtml(net.iface)}</option>`;
     });
 
     // Unlink the tactile keyboard from the terminal emulator to allow filling in the settings fields
@@ -640,7 +709,7 @@ window.openSettings = async () => {
     new Modal(
         {
             type: "custom",
-            title: `Settings <i>(v${edexAppInfo.version})</i>`,
+            titleHtml: `Settings <i>(v${window._escapeHtml(edexAppInfo.version)})</i>`,
             html: `<table id="settingsEditor">
                     <tr>
                         <th>Key</th>
@@ -650,33 +719,33 @@ window.openSettings = async () => {
                     <tr>
                         <td>shell</td>
                         <td>The program to run as a terminal emulator</td>
-                        <td><input type="text" id="settingsEditor-shell" value="${window.settings.shell}"></td>
+                        <td><input type="text" id="settingsEditor-shell" value="${window._escapeHtml(window.settings.shell)}"></td>
                     </tr>
                     <tr>
                         <td>shellArgs</td>
                         <td>Arguments to pass to the shell</td>
-                        <td><input type="text" id="settingsEditor-shellArgs" value="${window.settings.shellArgs || ""}"></td>
+                        <td><input type="text" id="settingsEditor-shellArgs" value="${window._escapeHtml(Array.isArray(window.settings.shellArgs) ? window.settings.shellArgs.join(" ") : window.settings.shellArgs || "")}"></td>
                     </tr>
                     <tr>
                         <td>cwd</td>
                         <td>Working Directory to start in</td>
-                        <td><input type="text" id="settingsEditor-cwd" value="${window.settings.cwd}"></td>
+                        <td><input type="text" id="settingsEditor-cwd" value="${window._escapeHtml(window.settings.cwd)}"></td>
                     </tr>
                     <tr>
                         <td>env</td>
                         <td>Custom shell environment override</td>
-                        <td><input type="text" id="settingsEditor-env" value="${window.settings.env}"></td>
+                        <td><input type="text" id="settingsEditor-env" value="${window._escapeHtml(window.settings.env ? (typeof window.settings.env === "string" ? window.settings.env : JSON.stringify(window.settings.env)) : "")}"></td>
                     </tr>
                     <tr>
                         <td>username</td>
                         <td>Custom username to display at boot</td>
-                        <td><input type="text" id="settingsEditor-username" value="${window.settings.username}"></td>
+                        <td><input type="text" id="settingsEditor-username" value="${window._escapeHtml(window.settings.username || "")}"></td>
                     </tr>
                     <tr>
                         <td>keyboard</td>
                         <td>On-screen keyboard layout code</td>
                         <td><select id="settingsEditor-keyboard">
-                            <option>${window.settings.keyboard}</option>
+                            <option>${window._escapeHtml(window.settings.keyboard)}</option>
                             ${keyboards}
                         </select></td>
                     </tr>
@@ -684,14 +753,14 @@ window.openSettings = async () => {
                         <td>theme</td>
                         <td>Name of the theme to load</td>
                         <td><select id="settingsEditor-theme">
-                            <option>${window.settings.theme}</option>
+                            <option>${window._escapeHtml(window.settings.theme)}</option>
                             ${themes}
                         </select></td>
                     </tr>
                     <tr>
                         <td>termFontSize</td>
                         <td>Size of the terminal text in pixels</td>
-                        <td><input type="number" id="settingsEditor-termFontSize" value="${window.settings.termFontSize}"></td>
+                        <td><input type="number" id="settingsEditor-termFontSize" value="${window._escapeHtml(window.settings.termFontSize)}"></td>
                     </tr>
                     <tr>
                         <td>audio</td>
@@ -704,7 +773,7 @@ window.openSettings = async () => {
                     <tr>
                         <td>audioVolume</td>
                         <td>Set default volume for sound effects (0.0 - 1.0)</td>
-                        <td><input type="number" id="settingsEditor-audioVolume" value="${window.settings.audioVolume || "1.0"}"></td>
+                        <td><input type="number" id="settingsEditor-audioVolume" value="${window._escapeHtml(window.settings.audioVolume || "1.0")}"></td>
                     </tr>
                     <tr>
                         <td>disableFeedbackAudio</td>
@@ -717,12 +786,12 @@ window.openSettings = async () => {
                     <tr>
                         <td>port</td>
                         <td>Local port to use for UI-shell connection</td>
-                        <td><input type="number" id="settingsEditor-port" value="${window.settings.port}"></td>
+                        <td><input type="number" id="settingsEditor-port" value="${window._escapeHtml(window.settings.port)}"></td>
                     </tr>
                     <tr>
                         <td>pingAddr</td>
                         <td>IPv4 address to test Internet connectivity</td>
-                        <td><input type="text" id="settingsEditor-pingAddr" value="${window.settings.pingAddr || "1.1.1.1"}"></td>
+                        <td><input type="text" id="settingsEditor-pingAddr" value="${window._escapeHtml(window.settings.pingAddr || "1.1.1.1")}"></td>
                     </tr>
                     <tr>
                         <td>clockHours</td>
@@ -759,7 +828,7 @@ window.openSettings = async () => {
                         <td>iface</td>
                         <td>Override the interface used for network monitoring</td>
                         <td><select id="settingsEditor-iface">
-                            <option>${window.mods.netstat.iface}</option>
+                            <option>${window._escapeHtml(window.mods.netstat.iface)}</option>
                             ${ifaces}
                         </select></td>
                     </tr>
@@ -854,9 +923,15 @@ window.openSettings = async () => {
 window.writeFile = async (path) => {
     try {
         await window.edex.fs.writeFile(path, document.getElementById("fileEdit").value);
-        document.getElementById("fedit-status").innerHTML = "<i>File saved.</i>";
+        const status = document.getElementById("fedit-status");
+        const saved = document.createElement("i");
+        saved.textContent = "File saved.";
+        status.replaceChildren(saved);
     } catch (err) {
-        document.getElementById("fedit-status").innerHTML = `<i>Save failed: ${window._escapeHtml(err.message)}</i>`;
+        const status = document.getElementById("fedit-status");
+        const failed = document.createElement("i");
+        failed.textContent = `Save failed: ${err.message}`;
+        status.replaceChildren(failed);
     }
 };
 
@@ -891,7 +966,7 @@ window.writeSettingsFile = async () => {
     };
 
     Object.keys(window.settings).forEach((key) => {
-        if (window.settings[key] === "undefined") {
+        if (window.settings[key] === "undefined" || window.settings[key] === undefined) {
             delete window.settings[key];
         }
     });
@@ -941,8 +1016,8 @@ window.openShortcutsHelp = () => {
 
             appList += `<tr>
                         <td>${cut.enabled ? "YES" : "NO"}</td>
-                        <td><input disabled type="text" maxlength=25 value="${cut.trigger}"></td>
-                        <td>${shortcutsDefinition[action]}</td>
+                        <td><input disabled type="text" maxlength=25 value="${window._escapeHtml(cut.trigger)}"></td>
+                        <td>${shortcutsDefinition[action] || window._escapeHtml(action)}</td>
                     </tr>`;
         });
 
@@ -952,9 +1027,9 @@ window.openShortcutsHelp = () => {
         .forEach((cut) => {
             customList += `<tr>
                             <td>${cut.enabled ? "YES" : "NO"}</td>
-                            <td><input disabled type="text" maxlength=25 value="${cut.trigger}"></td>
+                            <td><input disabled type="text" maxlength=25 value="${window._escapeHtml(cut.trigger)}"></td>
                             <td>
-                                <input disabled type="text" placeholder="Run terminal command..." value="${cut.action}">
+                                <input disabled type="text" placeholder="Run terminal command..." value="${window._escapeHtml(cut.action)}">
                                 <input disabled type="checkbox" name="shortcutsHelpNew_Enter" ${cut.linebreak ? "checked" : ""}>
                                 <label for="shortcutsHelpNew_Enter">Enter</label>
                             </td>
@@ -965,7 +1040,7 @@ window.openShortcutsHelp = () => {
     new Modal(
         {
             type: "custom",
-            title: `Available Keyboard Shortcuts <i>(v${edexAppInfo.version})</i>`,
+            titleHtml: `Available Keyboard Shortcuts <i>(v${window._escapeHtml(edexAppInfo.version)})</i>`,
             html: `<h5>Using either the on-screen or a physical keyboard, you can use the following shortcuts:</h5>
                 <details open id="shortcutsHelpAccordeon1">
                     <summary>Emulator shortcuts</summary>
@@ -1011,11 +1086,11 @@ window.openShortcutsHelp = () => {
     const wrap1 = document.getElementById("shortcutsHelpAccordeon1");
     const wrap2 = document.getElementById("shortcutsHelpAccordeon2");
 
-    wrap1.addEventListener("toggle", (e) => {
+    wrap1.addEventListener("toggle", () => {
         wrap2.open = !wrap1.open;
     });
 
-    wrap2.addEventListener("toggle", (e) => {
+    wrap2.addEventListener("toggle", () => {
         wrap1.open = !wrap2.open;
     });
 };

@@ -120,7 +120,7 @@ class DocReader {
     };
 
     onNextPage = () => {
-        if (this.pageNum >= this.pdfDoc.numPages) {
+        if (!this.pdfDoc || this.pageNum >= this.pdfDoc.numPages) {
             return;
         }
         this.pageNum++;

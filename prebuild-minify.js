@@ -23,7 +23,7 @@ function writeMinified(path, data) {
 async function recursiveMinify(dirPath) {
     try {
         var files = fs.readdirSync(dirPath);
-    } catch (e) {
+    } catch {
         return;
     }
     if (files.length > 0) {

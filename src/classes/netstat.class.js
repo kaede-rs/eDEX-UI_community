@@ -113,8 +113,7 @@ class Netstat {
                         // retrying (and logging) every poll (Phase 7).
                         this.ipinfo = { ip, geo };
 
-                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML =
-                            window._escapeHtml(ip);
+                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").textContent = ip;
 
                         this.runsBeforeGeoIPUpdate = 10;
                     } catch (e) {

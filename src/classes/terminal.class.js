@@ -207,10 +207,10 @@ class Terminal {
                     this.term.scrollLines(-Math.round(deltaY / 10));
                 }
             });
-            parent.addEventListener("touchend", (e) => {
+            parent.addEventListener("touchend", () => {
                 this._lastTouch = null;
             });
-            parent.addEventListener("touchcancel", (e) => {
+            parent.addEventListener("touchcancel", () => {
                 this._lastTouch = null;
             });
 
@@ -398,7 +398,7 @@ class Terminal {
                                         "Fallback cwd",
                                         opts.cwd || process.env.PWD
                                     );
-                                } catch (e) {
+                                } catch {
                                     // renderer closed
                                 }
                             }
@@ -420,7 +420,7 @@ class Terminal {
                                 console.log("Error while retrieving TTY subprocess: ", e);
                                 try {
                                     this.renderer.send("terminal_channel-" + this.port, "New process", "");
-                                } catch (e) {
+                                } catch {
                                     // renderer closed
                                 }
                             }
@@ -489,7 +489,7 @@ class Terminal {
                         const rows = args[2];
                         try {
                             this.tty.resize(Number(cols), Number(rows));
-                        } catch (error) {
+                        } catch {
                             //Keep going, it'll work anyways.
                         }
                         this.onresized(cols, rows);
@@ -518,7 +518,7 @@ class Terminal {
                     this._nextTickUpdateProcess = true;
                     try {
                         ws.send(data);
-                    } catch (e) {
+                    } catch {
                         // Websocket closed
                     }
                 });

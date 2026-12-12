@@ -164,7 +164,7 @@ class FilesystemDisplay {
                 return;
             }
             if (window.keyboard.container.dataset.isShiftOn === "true") {
-                window.term[window.currentTerm].write(`"${entry.path}"`);
+                window.term[window.currentTerm].write(window.shellQuote(entry.path, window.edexAppInfo.platform));
                 return;
             }
             switch (action) {
@@ -172,20 +172,30 @@ class FilesystemDisplay {
                     if (this._noTracking) {
                         this.readFS(entry.path);
                     } else {
-                        window.term[window.currentTerm].writelr(`cd "${entry.name}"`);
+                        window.term[window.currentTerm].writelr(
+                            `cd ${window.shellQuote(entry.name, window.edexAppInfo.platform)}`
+                        );
                     }
                     break;
                 case "cd-disk":
                     if (this._noTracking) {
                         this.readFS(entry.path);
                     } else if (window.edexAppInfo.platform === "win32") {
-                        window.term[window.currentTerm].writelr(entry.path);
+                        // Drive letter alone switches drives in cmd;
+                        // PowerShell needs Set-Location with a quoted path.
+                        window.term[window.currentTerm].writelr(
+                            /^[A-Za-z]:\\?$/.test(entry.path)
+                                ? entry.path
+                                : `cd ${window.shellQuote(entry.path, window.edexAppInfo.platform)}`
+                        );
                     } else {
-                        window.term[window.currentTerm].writelr(`cd "${entry.path}"`);
+                        window.term[window.currentTerm].writelr(
+                            `cd ${window.shellQuote(entry.path, window.edexAppInfo.platform)}`
+                        );
                     }
                     break;
                 case "write-path":
-                    window.term[window.currentTerm].write(`"${entry.path}"`);
+                    window.term[window.currentTerm].write(window.shellQuote(entry.path, window.edexAppInfo.platform));
                     break;
                 case "open-file":
                     this.openFile(blockIndex);
@@ -271,7 +281,7 @@ class FilesystemDisplay {
                 for (const entry of content) {
                     const file = entry.name;
                     const e = {
-                        name: window._escapeHtml(file),
+                        name: file,
                         path: entry.path,
                         type: "other",
                         category: "other",
@@ -521,14 +531,15 @@ class FilesystemDisplay {
                     e.lastAccessed = "--";
                 }
 
-                filesDOM += `<div class="fs_disp_${e.type}${hidden} animationWait" data-fs-index="${blockIndex}" data-fs-action="${action}">
+                const safeTypeClass = String(e.type).replace(/[^A-Za-z0-9_-]/g, "-");
+                filesDOM += `<div class="fs_disp_${safeTypeClass}${hidden} animationWait" data-fs-index="${blockIndex}" data-fs-action="${action}">
                                 <svg viewBox="0 0 ${icon.width} ${icon.height}" fill="${this.iconcolor}">
                                     ${icon.svg}
                                 </svg>
-                                <h3>${e.name}</h3>
-                                <h4>${type}</h4>
-                                <h4>${e.size}</h4>
-                                <h4>${e.lastAccessed}</h4>
+                                <h3>${window._escapeHtml(e.name)}</h3>
+                                <h4>${window._escapeHtml(type)}</h4>
+                                <h4>${window._escapeHtml(e.size)}</h4>
+                                <h4>${window._escapeHtml(e.lastAccessed)}</h4>
                             </div>`;
             });
             this.filesContainer.innerHTML = filesDOM;
@@ -578,12 +589,12 @@ class FilesystemDisplay {
 
             // See #226
             if (!isNaN(fsBlock.use)) {
-                this.space_bar.text.innerHTML = `Mount <strong>${displayMount}</strong> used <strong>${Math.round(fsBlock.use)}%</strong>`;
+                this.space_bar.text.innerHTML = `Mount <strong>${window._escapeHtml(displayMount)}</strong> used <strong>${Math.round(fsBlock.use)}%</strong>`;
                 this.space_bar.bar.value = Math.round(fsBlock.use);
             } else if (!isNaN((fsBlock.size / fsBlock.used) * 100)) {
                 const usage = Math.round((fsBlock.size / fsBlock.used) * 100);
 
-                this.space_bar.text.innerHTML = `Mount <strong>${displayMount}</strong> used <strong>${usage}%</strong>`;
+                this.space_bar.text.innerHTML = `Mount <strong>${window._escapeHtml(displayMount)}</strong> used <strong>${usage}%</strong>`;
                 this.space_bar.bar.value = usage;
             } else {
                 this.space_bar.text.innerHTML = "Could not calculate mountpoint usage.";
@@ -599,7 +610,7 @@ class FilesystemDisplay {
             this.readFS(window.term[window.currentTerm].cwd || window.settings.cwd);
         }
 
-        this.openFile = async (name, path, type) => {
+        this.openFile = async (name) => {
             //Might add text formatting at some point, not now though - Surge
             let block;
 
@@ -645,7 +656,7 @@ class FilesystemDisplay {
                     </div>`;
                     const newModal = new Modal({
                         type: "custom",
-                        title: _escapeHtml(name),
+                        title: name,
                         html: html,
                     });
                     const reader = new DocReader({
@@ -667,7 +678,7 @@ class FilesystemDisplay {
                             new Modal({
                                 type: "info",
                                 title: "Failed to load file: " + block.path,
-                                html: err,
+                                message: String(err && err.message ? err.message : err),
                             });
                             console.log(err);
                         }
@@ -675,8 +686,13 @@ class FilesystemDisplay {
                         new Modal(
                             {
                                 type: "custom",
-                                title: _escapeHtml(name),
-                                html: `<textarea id="fileEdit" rows="40" cols="150" spellcheck="false">${data}</textarea><p id="fedit-status"></p>`,
+                                title: name,
+                                // File data is assigned via the textarea
+                                // value property below, never interpolated
+                                // into HTML: a file containing
+                                // </textarea><img onerror> must stay text
+                                // (Phase 10a critical XSS).
+                                html: `<textarea id="fileEdit" rows="40" cols="150" spellcheck="false"></textarea><p id="fedit-status"></p>`,
                                 buttons: [{ label: "Save to Disk", action: () => window.writeFile(block.path) }],
                             },
                             () => {
@@ -684,6 +700,7 @@ class FilesystemDisplay {
                                 window.term[window.currentTerm].term.focus();
                             }
                         );
+                        document.getElementById("fileEdit").value = data;
                         break;
                     }
             }
@@ -703,7 +720,7 @@ class FilesystemDisplay {
 
             switch (type || block.type) {
                 case "image":
-                    html = `<img class="fsDisp_mediaDisp" src="${window._encodePathURI(path || block.path)}" ondragstart="return false;">`;
+                    html = `<img class="fsDisp_mediaDisp" src="${window._encodePathURI(path || block.path)}" draggable="false">`;
                     break;
                 case "audio":
                     html = `<div>
@@ -780,7 +797,7 @@ class FilesystemDisplay {
 
             const newModal = new Modal({
                 type: "custom",
-                title: _escapeHtml(name),
+                title: name,
                 html,
             });
             if (block.type === "audio" || block.type === "video") {

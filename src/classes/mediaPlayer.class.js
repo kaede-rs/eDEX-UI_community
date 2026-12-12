@@ -24,7 +24,7 @@ class MediaPlayer {
         media.controls = false;
         mediaControls.setAttribute("data-state", "visible");
 
-        this.changeButtonState = (type) => {
+        this.changeButtonState = () => {
             if (media.paused || media.ended) {
                 playpause.setAttribute("data-state", "play");
                 playpause.innerHTML = `

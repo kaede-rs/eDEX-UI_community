@@ -1095,7 +1095,7 @@ app.commandLine.appendSwitch("enable-video-decode");
 try {
     fs.mkdirSync(electron.app.getPath("userData"));
     signale.info(`Created config dir at ${electron.app.getPath("userData")}`);
-} catch (e) {
+} catch {
     signale.info(`Base config dir is ${electron.app.getPath("userData")}`);
 }
 // Create default settings file
@@ -1149,7 +1149,7 @@ if (!fs.existsSync(lastWindowStateFile)) {
 signale.pending("Mirroring internal assets...");
 try {
     fs.mkdirSync(themesDir);
-} catch (e) {
+} catch {
     // Folder already exists
 }
 fs.readdirSync(innerThemesDir).forEach((e) => {
@@ -1157,7 +1157,7 @@ fs.readdirSync(innerThemesDir).forEach((e) => {
 });
 try {
     fs.mkdirSync(kblayoutsDir);
-} catch (e) {
+} catch {
     // Folder already exists
 }
 fs.readdirSync(innerKblayoutsDir).forEach((e) => {
@@ -1168,7 +1168,7 @@ fs.readdirSync(innerKblayoutsDir).forEach((e) => {
 });
 try {
     fs.mkdirSync(fontsDir);
-} catch (e) {
+} catch {
     // Folder already exists
 }
 fs.readdirSync(innerFontsDir).forEach((e) => {

@@ -29,7 +29,7 @@ class UpdateChecker {
                 const modal = new Modal({
                     type: "info",
                     title: "New version available",
-                    message: `eDEX-UI <strong>${window._escapeHtml(result.tag)}</strong> is now available.<br/>Head over to <a href="#" data-update-url="${window._escapeHtml(result.url)}">github.com</a> to download the latest version.`,
+                    messageHtml: `eDEX-UI <strong>${window._escapeHtml(result.tag)}</strong> is now available.<br/>Head over to <a href="#" data-update-url="${window._escapeHtml(result.url)}">github.com</a> to download the latest version.`,
                 });
                 document.querySelector(`#modal_${modal.id} a[data-update-url]`).addEventListener("click", (e) => {
                     e.preventDefault();
