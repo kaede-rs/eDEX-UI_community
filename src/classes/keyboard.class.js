@@ -3,13 +3,13 @@ class Keyboard {
     // (edex.assets.getKeyboardLayout); the constructor only ever sees
     // the parsed object, never a file path.
     static async create(opts) {
-        if (!opts.layout || !opts.container) throw "Missing options";
+        if (!opts.layout || !opts.container) throw new Error("Missing options");
         const layout = await window.edex.assets.getKeyboardLayout(opts.layout);
         return new Keyboard({ ...opts, layout });
     }
 
     constructor(opts) {
-        if (!opts.layout || !opts.container) throw "Missing options";
+        if (!opts.layout || !opts.container) throw new Error("Missing options");
 
         const layout = opts.layout;
         this.ctrlseq = ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];

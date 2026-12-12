@@ -69,7 +69,6 @@ export default [
                 DocReader: "readonly",
                 MediaPlayer: "readonly",
                 AudioManager: "readonly",
-                pdfjsLib: "readonly",
                 _delay: "readonly",
                 _escapeHtml: "readonly",
                 _loadTheme: "readonly",

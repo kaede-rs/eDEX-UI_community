@@ -1,7 +1,7 @@
 class Terminal {
     constructor(opts) {
         if (opts.role === "client") {
-            if (!opts.parentId) throw "Missing options";
+            if (!opts.parentId) throw new Error("Missing options");
 
             // UMD browser builds loaded via <script> in ui.html (Phase
             // 5a): xterm sets window.Terminal directly; the addons set
@@ -557,7 +557,7 @@ class Terminal {
                 }
             };
         } else {
-            throw "Unknown purpose";
+            throw new Error("Unknown purpose");
         }
     }
 }

@@ -1,6 +1,6 @@
 class RAMwatcher {
     constructor(parentId) {
-        if (!parentId) throw "Missing parameters";
+        if (!parentId) throw new Error("Missing parameters");
 
         // Create DOM
         this.parent = document.getElementById(parentId);
@@ -9,7 +9,7 @@ class RAMwatcher {
                 <h1>MEMORY<i id="mod_ramwatcher_info"></i></h1>
                 <div id="mod_ramwatcher_pointmap">`;
 
-        for (var i = 0; i < 440; i++) {
+        for (let i = 0; i < 440; i++) {
             ramwatcherDOM += `<div class="mod_ramwatcher_point free"></div>`;
         }
 
@@ -40,7 +40,7 @@ class RAMwatcher {
         if (this.currentlyUpdating) return;
         this.currentlyUpdating = true;
         window.si.mem().then((data) => {
-            if (data.free + data.used !== data.total) throw "RAM Watcher Error: Bad memory values";
+            if (data.free + data.used !== data.total) throw new Error("RAM Watcher Error: Bad memory values");
 
             // Convert the data for the 440-points grid
             const active = Math.round((440 * data.active) / data.total);

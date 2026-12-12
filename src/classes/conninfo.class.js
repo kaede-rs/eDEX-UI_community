@@ -1,6 +1,9 @@
+// networkStats reports bytes/sec; the chart/labels show Mb/s.
+const BYTES_PER_MEGABIT = 125000;
+
 class Conninfo {
     constructor(parentId) {
-        if (!parentId) throw "Missing parameters";
+        if (!parentId) throw new Error("Missing parameters");
 
         // Create DOM
         this.parent = document.getElementById(parentId);
@@ -94,16 +97,16 @@ class Conninfo {
                     this.series[0].maxValue = max1;
                 }
 
-                this.series[0].append(time, data[0].tx_sec / 125000);
-                this.series[1].append(time, -data[0].rx_sec / 125000);
+                this.series[0].append(time, data[0].tx_sec / BYTES_PER_MEGABIT);
+                this.series[1].append(time, -data[0].rx_sec / BYTES_PER_MEGABIT);
 
                 this.total.innerText =
                     `${this._pb(data[0].tx_bytes)} OUT, ${this._pb(data[0].rx_bytes)} IN`.toUpperCase();
                 this.current.innerText =
                     "UP " +
-                    parseFloat(data[0].tx_sec / 125000).toFixed(2) +
+                    parseFloat(data[0].tx_sec / BYTES_PER_MEGABIT).toFixed(2) +
                     " DOWN " +
-                    parseFloat(data[0].rx_sec / 125000).toFixed(2);
+                    parseFloat(data[0].rx_sec / BYTES_PER_MEGABIT).toFixed(2);
             });
         }
     }

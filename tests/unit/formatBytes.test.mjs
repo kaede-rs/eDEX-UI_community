@@ -48,3 +48,14 @@ test("formatBytes throws TypeError for non-finite input", () => {
     assert.throws(() => formatBytes(Infinity), TypeError);
     assert.throws(() => formatBytes("1024"), TypeError);
 });
+
+test("formatBytes.legacy keeps the filesystem panel display identical", () => {
+    // Expected values are the old inline _formatBytes outputs
+    // (1024-based, KB labels) — dedupe must not change the display.
+    assert.equal(formatBytes.legacy(0), "0 Bytes");
+    assert.equal(formatBytes.legacy(512), "512 Bytes");
+    assert.equal(formatBytes.legacy(1024), "1 KB");
+    assert.equal(formatBytes.legacy(1536), "1.5 KB");
+    assert.equal(formatBytes.legacy(1048576), "1 MB");
+    assert.equal(formatBytes.legacy(1234567), "1.18 MB");
+});

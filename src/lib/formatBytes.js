@@ -44,9 +44,24 @@ function formatBytes(number) {
     return prefix + numberString + " " + unit;
 }
 
+// Legacy filesystem-panel format (1024-based, "KB" labels, 2
+// decimals). Kept byte-identical to the old inline _formatBytes so
+// the file browser display does not change; conninfo uses the
+// pretty-bytes format above.
+function formatBytesLegacy(bytes, decimals) {
+    if (bytes === 0) return "0 Bytes";
+    const base = 1024;
+    const places = decimals || 2;
+    const units = ["Bytes", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
+    const exponent = Math.floor(Math.log(bytes) / Math.log(base));
+    return parseFloat((bytes / Math.pow(base, exponent)).toFixed(places)) + " " + units[exponent];
+}
+
 if (typeof window !== "undefined") {
     window.formatBytes = formatBytes;
+    window.formatBytesLegacy = formatBytesLegacy;
 }
 if (typeof module !== "undefined" && module.exports) {
     module.exports = formatBytes;
+    module.exports.legacy = formatBytesLegacy;
 }

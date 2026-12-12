@@ -1,5 +1,6 @@
 const signale = require("signale");
-const { app, BrowserWindow, dialog, shell, clipboard, globalShortcut, screen } = require("electron");
+const { app, BrowserWindow, dialog, shell, clipboard, globalShortcut, screen, ipcMain: ipc } = require("electron");
+let win, tty, extraTtys;
 
 process.on("uncaughtException", (e) => {
     signale.fatal(e);
@@ -29,8 +30,6 @@ if (!gotLock) {
 
 signale.time("Startup");
 
-const electron = require("electron");
-const ipc = electron.ipcMain;
 const path = require("path");
 const os = require("os");
 const { pathToFileURL } = require("url");
@@ -1086,15 +1085,14 @@ function computeTerminalColors(colorFilter, themeColor) {
     return out;
 }
 
-var win, tty, extraTtys;
-const settingsFile = path.join(electron.app.getPath("userData"), "settings.json");
-const shortcutsFile = path.join(electron.app.getPath("userData"), "shortcuts.json");
-const lastWindowStateFile = path.join(electron.app.getPath("userData"), "lastWindowState.json");
-const themesDir = path.join(electron.app.getPath("userData"), "themes");
+const settingsFile = path.join(app.getPath("userData"), "settings.json");
+const shortcutsFile = path.join(app.getPath("userData"), "shortcuts.json");
+const lastWindowStateFile = path.join(app.getPath("userData"), "lastWindowState.json");
+const themesDir = path.join(app.getPath("userData"), "themes");
 const innerThemesDir = path.join(__dirname, "assets/themes");
-const kblayoutsDir = path.join(electron.app.getPath("userData"), "keyboards");
+const kblayoutsDir = path.join(app.getPath("userData"), "keyboards");
 const innerKblayoutsDir = path.join(__dirname, "assets/kb_layouts");
-const fontsDir = path.join(electron.app.getPath("userData"), "fonts");
+const fontsDir = path.join(app.getPath("userData"), "fonts");
 const innerFontsDir = path.join(__dirname, "assets/fonts");
 
 // Unset proxy env variables to avoid connection problems on the internal websockets
@@ -1109,10 +1107,10 @@ app.commandLine.appendSwitch("enable-video-decode");
 
 // Fix userData folder not setup on Windows
 try {
-    fs.mkdirSync(electron.app.getPath("userData"));
-    signale.info(`Created config dir at ${electron.app.getPath("userData")}`);
+    fs.mkdirSync(app.getPath("userData"));
+    signale.info(`Created config dir at ${app.getPath("userData")}`);
 } catch {
-    signale.info(`Base config dir is ${electron.app.getPath("userData")}`);
+    signale.info(`Base config dir is ${app.getPath("userData")}`);
 }
 // Create default settings file
 if (!fs.existsSync(settingsFile)) {
@@ -1200,7 +1198,7 @@ try {
 mirrorAssets(innerFontsDir, fontsDir);
 
 // Version history logging
-const versionHistoryPath = path.join(electron.app.getPath("userData"), "versions_log.json");
+const versionHistoryPath = path.join(app.getPath("userData"), "versions_log.json");
 let versionHistory = {};
 try {
     const parsedHistory = readJsonFile(versionHistoryPath);
@@ -1226,9 +1224,9 @@ function createWindow(settings) {
 
     let display;
     if (!isNaN(settings.monitor)) {
-        display = electron.screen.getAllDisplays()[settings.monitor] || electron.screen.getPrimaryDisplay();
+        display = screen.getAllDisplays()[settings.monitor] || screen.getPrimaryDisplay();
     } else {
-        display = electron.screen.getPrimaryDisplay();
+        display = screen.getPrimaryDisplay();
     }
     // Phase 8: do not derive the fullscreen size from reported
     // display geometry at all. bounds+1 (upstream) and workArea
@@ -1346,7 +1344,7 @@ async function initApp() {
     // to the home directory. Runs before settings.shell is resolved
     // to an absolute path, so the write-back keeps the user's shell
     // name. A deliberately set cwd is never touched.
-    if (migrateSettingsCwd(settings, electron.app.getPath("userData"), os.homedir())) {
+    if (migrateSettingsCwd(settings, app.getPath("userData"), os.homedir())) {
         fs.writeFileSync(settingsFile, JSON.stringify(settings, "", 4));
         signale.info(`Migrated settings cwd from config dir to home directory: ${settings.cwd}`);
     }

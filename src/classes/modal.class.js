@@ -7,7 +7,7 @@ window.modals = {};
 
 class Modal {
     constructor(options, onclose) {
-        if (!options || !options.type) throw "Missing parameters";
+        if (!options || !options.type) throw new Error("Missing parameters");
 
         this.type = options.type;
         this.id = window.generateId();
