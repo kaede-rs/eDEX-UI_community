@@ -20,7 +20,7 @@ export default [
     js.configs.recommended,
     {
         // Main-process and build scripts: plain Node (CommonJS).
-        files: ["*.js", "*.cjs", "tools/*.js"],
+        files: ["*.js", "*.cjs", "tools/*.js", "build/*.js"],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: "commonjs",
@@ -82,6 +82,7 @@ export default [
         files: [
             "src/_boot.js",
             "src/_multithread.js",
+            "src/_siWorker.js",
             "src/preload.js",
             "src/lib/geoLookup.js",
             "src/lib/updateStatus.js",

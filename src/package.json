@@ -47,5 +47,8 @@
     },
     "optionalDependencies": {
         "osx-temperature-sensor": "^1.0.8"
+    },
+    "engines": {
+        "node": ">=24 <25"
     }
 }

@@ -14,8 +14,8 @@ jobs:
         name: Lint, format & typecheck
         runs-on: ubuntu-24.04
         steps:
-            - uses: actions/checkout@v7
-            - uses: actions/setup-node@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
                   cache: npm
@@ -32,8 +32,8 @@ jobs:
         name: Unit tests
         runs-on: ubuntu-24.04
         steps:
-            - uses: actions/checkout@v7
-            - uses: actions/setup-node@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
                   cache: npm
@@ -44,13 +44,25 @@ jobs:
             - run: npm ci --prefix src
             - run: npm run test:unit
 
+    audit:
+        name: Dependency audit (high+)
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+            # Gate on high/critical advisories in either manifest.
+            - run: npm audit --audit-level=high
+            - run: npm audit --prefix src --audit-level=high
+
     build:
         name: Build Linux AppImage
         runs-on: ubuntu-24.04
-        needs: lint
+        needs: [lint, test-unit]
         steps:
-            - uses: actions/checkout@v7
-            - uses: actions/setup-node@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
                   cache: npm
@@ -58,7 +70,7 @@ jobs:
                       package-lock.json
                       src/package-lock.json
             - name: Cache Electron binaries
-              uses: actions/cache@v6
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/electron
                   key: ${{ runner.os }}-electron-${{ hashFiles('**/package-lock.json') }}
@@ -70,10 +82,13 @@ jobs:
             - run: npx electron-builder --linux --x64 --publish never
               env:
                   CSC_IDENTITY_AUTO_DISCOVERY: "false"
-            - uses: actions/upload-artifact@v7
+            - run: npm run checksum
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: Linux-AppImage
-                  path: dist/*.AppImage
+                  path: |
+                      dist/*.AppImage
+                      dist/SHA256SUMS
                   if-no-files-found: error
                   retention-days: 7
 
@@ -87,8 +102,8 @@ jobs:
         runs-on: ubuntu-24.04
         continue-on-error: true
         steps:
-            - uses: actions/checkout@v7
-            - uses: actions/setup-node@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
                   cache: npm
@@ -119,7 +134,7 @@ jobs:
                   kill $APP_PID || true
                   cat launch.log
                   grep -q "Connected to frontend" launch.log
-            - uses: actions/upload-artifact@v7
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               if: always()
               with:
                   name: launch-smoke

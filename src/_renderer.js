@@ -295,17 +295,17 @@ function waitForFonts() {
 const SI_FALLBACKS = {
     processes: () => ({ list: [], all: 0, running: 0, blocked: 0, sleeping: 0, unknown: 0 }),
     mem: () => ({ total: 0, free: 0, used: 0, active: 0, available: 0, swapused: 0, swaptotal: 0 }),
-    networkInterfaces: () => [],
+    networkInterfaces: () => [{ iface: "", operstate: "down", internal: true, ip4: "", mac: "" }],
     blockDevices: () => [],
     networkConnections: () => [],
     battery: () => ({}),
-    cpu: () => ({}),
+    cpu: () => ({ manufacturer: "", brand: "", cores: 0, physicalCores: 0, speed: 0 }),
     currentLoad: () => ({ currentLoad: 0, cpus: [] }),
     cpuTemperature: () => ({}),
     cpuCurrentSpeed: () => ({}),
     networkStats: () => [{}],
-    system: () => ({}),
-    chassis: () => ({}),
+    system: () => ({ manufacturer: "", model: "", version: "" }),
+    chassis: () => ({ type: "", manufacturer: "", model: "" }),
 };
 function initSystemInformationProxy() {
     window.si = new Proxy(

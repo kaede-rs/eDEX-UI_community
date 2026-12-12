@@ -1,7 +1,9 @@
-const cluster = require("cluster");
-
-if (cluster.isPrimary) {
-    const { ipcMain: ipc } = require("electron");
+// Main side of the systeminformation worker pool. Workers are
+// Electron utility processes (src/_siWorker.js): cluster.fork()
+// needs ELECTRON_RUN_AS_NODE, which the packaged RunAsNode fuse
+// disables (Phase 11a).
+{
+    const { ipcMain: ipc, utilityProcess } = require("electron");
     const signale = require("signale");
     const os = require("os");
     const path = require("path");
@@ -29,8 +31,6 @@ if (cluster.isPrimary) {
         fsSize: 10000,
     };
 
-    cluster.setupPrimary({ exec: path.join(__dirname, "_multithread.js") });
-
     const workers = new Map(); // id -> { worker, pending:Set<requestId> }
     const queue = new Map(); // requestId -> { resolve, reject, timer, workerId }
     const cache = new Map(); // key -> { expires, value }
@@ -46,16 +46,15 @@ if (cluster.isPrimary) {
         }, 10000).unref();
     }
 
+    let workerSeq = 0;
     function forkWorker() {
-        const worker = cluster.fork();
+        const worker = utilityProcess.fork(path.join(__dirname, "_siWorker.js"), [], {
+            serviceName: "edex-sysinfo",
+        });
+        worker.id = ++workerSeq;
         workers.set(worker.id, { worker, pending: new Set() });
-        worker.on("message", (msg) => {
-            let parsed;
-            try {
-                parsed = JSON.parse(msg);
-            } catch {
-                return;
-            }
+        worker.on("message", (parsed) => {
+            if (!parsed || typeof parsed !== "object") return;
             const pending = queue.get(parsed.id);
             if (!pending) return;
             queue.delete(parsed.id);
@@ -65,7 +64,7 @@ if (cluster.isPrimary) {
             if (parsed.error) pending.reject(new Error(parsed.error));
             else pending.resolve(parsed.res);
         });
-        worker.on("exit", (code, signal) => {
+        worker.on("exit", (code) => {
             const entry = workers.get(worker.id);
             workers.delete(worker.id);
             if (entry) {
@@ -74,14 +73,14 @@ if (cluster.isPrimary) {
                     if (pending) {
                         queue.delete(id);
                         clearTimeout(pending.timer);
-                        pending.reject(new Error(`systeminformation worker exited (${signal || code})`));
+                        pending.reject(new Error(`systeminformation worker exited (${code})`));
                     }
                 }
             }
             // Respawn to keep the pool at strength (only once the pool
             // has been started; never during shutdown).
-            if (!worker.exitedAfterDisconnect && workers.size < MAX_WORKERS) {
-                signale.warn(`systeminformation worker ${worker.process.pid} exited; respawning`);
+            if (workers.size < MAX_WORKERS) {
+                signale.warn(`systeminformation worker exited (${code}); respawning`);
                 forkWorker();
             }
         });
@@ -115,7 +114,7 @@ if (cluster.isPrimary) {
             timer.unref();
             queue.set(id, { resolve, reject, timer, workerId: entry.worker.id });
             entry.pending.add(id);
-            entry.worker.send(JSON.stringify({ id, type, arg }));
+            entry.worker.postMessage({ id, type, arg });
         });
     }
 
@@ -145,27 +144,4 @@ if (cluster.isPrimary) {
     });
 
     signale.success("Multithreaded controller ready (workers fork lazily, max " + MAX_WORKERS + ")");
-} else if (cluster.isWorker) {
-    const signale = require("signale");
-    const si = require("systeminformation");
-    const { validateSysinfoCall } = require("./lib/sysinfoPolicy.js");
-
-    signale.info("Multithread worker started at " + process.pid);
-
-    process.on("message", async (msg) => {
-        let parsed;
-        try {
-            parsed = JSON.parse(msg);
-            // Defense in depth: re-validate in the worker so a
-            // compromised primary message cannot call arbitrary si
-            // properties either.
-            const args = validateSysinfoCall(parsed.type, parsed.arg === undefined ? [] : [parsed.arg]);
-            const res = await si[parsed.type](...args);
-            process.send(JSON.stringify({ id: parsed.id, res }));
-        } catch (err) {
-            if (parsed && parsed.id !== undefined) {
-                process.send(JSON.stringify({ id: parsed.id, error: String(err && err.message ? err.message : err) }));
-            }
-        }
-    });
 }
