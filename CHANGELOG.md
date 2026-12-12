@@ -5,6 +5,19 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 8 — Compositor-sized fullscreen, home start directory
+
+- Fullscreen window no longer derives its size from reported display
+  geometry (`bounds + 1` upstream, workArea in Phase 7 — both
+  overflowed on Hyprland). No explicit geometry is passed; the
+  compositor sizes the fullscreen window. A no-window-manager
+  fallback (Xvfb/CI) sizes from the work area when the window is
+  stuck at Electron's 800x600 default.
+- Terminal and filesystem panel now start in the home directory
+  instead of the config directory. Existing settings carrying the
+  old config-dir default are migrated once; deliberately set `cwd`
+  values are untouched.
+
 ### Phase 7 — Real-machine fixes (Omarchy/Hyprland report)
 
 - Terminal color wash fixed: augmented-ui border layer uses a

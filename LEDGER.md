@@ -219,3 +219,15 @@ from `~/workspace/edex-ui-ref/` (no git clone, `.git` excluded). Work copy:
 - [x] Geo IPv6 + quiet null (e2253dd); test:unit 29 pass.
 - [x] README start instructions explicit (both installs + electron-rebuild).
 - [x] Verification: lint 0/30, format:check, typecheck, test:unit 29 — real exit codes.
+
+## Phase 8 rulings (screen size + home start dir)
+
+- Ruling: Phase 7's workArea sizing is SUPERSEDED. the maintainer's real Hyprland machine still overflowed (2026-12-12 11:04 screenshot), so reported display geometry there does not match the logical window size; deriving explicit width/height from it is wrong regardless of bounds vs workArea. Forced fullscreen now passes NO explicit geometry — the compositor sizes the window (0de0ffc, src/lib/windowGeometry.js). setResizable(false) is deferred 1.2s so size hints cannot freeze an unconfigured window. No-WM fallback (800x600 default, measured under Xvfb) sizes from workArea only when aspect mismatches the display, so a fractional-scale compositor fullscreen is never overridden. Bridge setSize clamps to the current work area. Startup logs display bounds/workArea/size/workAreaSize/scaleFactor + window bounds/contentBounds/fullscreen + inner size/DPR.
+- Ruling: Default start directory is os.homedir(), not the config dir (5e81dc2, src/lib/migrateCwd.js). Existing settings whose cwd equals the old config-dir default migrate to home once on load; deliberately set cwd values are never touched.
+
+## Phase 8 tasks (complete)
+
+- [x] Compositor-sized fullscreen + no-WM fallback + geometry logging (0de0ffc); windowGeometry 7 unit tests.
+- [x] Home start dir + one-time migration (5e81dc2); migrateCwd 5 unit tests.
+- [x] Verification: lint 0/30, format:check, typecheck, test:unit 41 — real exit codes. Xvfb screenshots 16 (1920 fresh), 17 (scale 1.25 + migration, prompt ~), 18 (1366x768), all fit.
+- [ ] Real Hyprland fit/font check on the maintainer's machine (startup log lines are the evidence).
