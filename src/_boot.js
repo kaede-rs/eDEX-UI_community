@@ -113,8 +113,11 @@ function loadFileIcons() {
 // while the shell is still invisible; the renderer reports
 // "terminal visible + focused" separately when initUI reveals and
 // focuses it seconds later.
-function bootTiming(label) {
-    signale.info(`Boot timing: ${label} at +${Math.round(process.uptime() * 1000)}ms`);
+function bootTiming(label, atMs) {
+    // atMs: renderer events converted onto this clock by the
+    // bridge (timeOrigin + performance.now); default is now.
+    const ms = typeof atMs === "number" && Number.isFinite(atMs) ? atMs : process.uptime() * 1000;
+    signale.info(`Boot timing: ${label} at +${Math.round(ms)}ms`);
 }
 bootTiming("main script loaded");
 const Terminal = require("./classes/terminal.class.js").Terminal;

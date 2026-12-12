@@ -1,3 +1,9 @@
+// Single interim home for shared renderer state (ESM conversion
+// deletes this). settings/theme/mods are mirrored here as they
+// are assigned; skipAnimation is the intro-skip flag.
+// eslint-disable-next-line no-restricted-syntax -- the edexState home itself
+window.edexState = window.edexState || { skipAnimation: false };
+
 // Disable eval()
 // (Upstream also assigned global.eval, but the sandboxed renderer has
 // no Node `global` — that assignment threw ReferenceError at load and
@@ -67,6 +73,10 @@ window._safeRgbComponent = (value, fallback) => {
 };
 // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._delay = (ms) => {
+    // Animation skip: any key/click during intro/initUI sets
+    // edexState.skipAnimation; remaining animation delays then
+    // resolve immediately and the same final UI is reached.
+    if (window.edexState && window.edexState.skipAnimation) return Promise.resolve();
     return new Promise((resolve) => {
         setTimeout(resolve, ms);
     });
@@ -80,7 +90,7 @@ try {
     new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
             if (entry.name === "first-contentful-paint") {
-                window.edex.app.bootTiming("first-contentful-paint", entry.startTime);
+                window.edex.app.bootTiming("first-contentful-paint", entry.startTime, performance.timeOrigin);
             }
         }
     }).observe({ type: "paint", buffered: true });
@@ -103,6 +113,30 @@ window.onerror = (msg, path, line, col, error) => {
 // in-memory copies, loaded here and persisted via the bridge.
 let edexPaths = null;
 let edexAppInfo = null;
+
+// Any key/click while the intro/initUI animation runs skips the
+// remaining animation (delays resolve immediately, boot log jumps
+// to the title screen) and lands on the identical final UI.
+// Removed once the terminal is revealed + focused, so normal
+// typing/clicking afterwards is untouched.
+function installIntroSkip() {
+    const skip = () => {
+        window.edexState.skipAnimation = true;
+        // CSS transitions (shell expand etc.) would otherwise
+        // keep animating for seconds after the delays are
+        // skipped, leaving fit() measuring a near-zero box.
+        document.body.classList.add("skip-animation");
+    };
+    window.edexState._skipIntro = skip;
+    window.addEventListener("keydown", skip, true);
+    window.addEventListener("mousedown", skip, true);
+}
+function removeIntroSkip() {
+    if (!window.edexState._skipIntro) return;
+    window.removeEventListener("keydown", window.edexState._skipIntro, true);
+    window.removeEventListener("mousedown", window.edexState._skipIntro, true);
+    delete window.edexState._skipIntro;
+}
 
 async function boot() {
     // Batch the independent boot IPC calls.
@@ -129,6 +163,7 @@ async function boot() {
     // Load config
     // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.settings = settings;
+    window.edexState.settings = settings;
     // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.shortcuts = shortcuts;
     // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
@@ -173,6 +208,7 @@ async function boot() {
     // socket connects during the boot log / title animation
     // instead of after it. initUI reuses this shell.
     prepareEarlyTerminal();
+    installIntroSkip();
 
     // Panel classes parse in parallel with the intro/fonts;
     // initUI awaits them before first use.
@@ -302,6 +338,7 @@ window._loadTheme = async (theme) => {
 
     // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.theme = theme;
+    window.edexState.theme = theme;
     window.theme.r = r;
     window.theme.g = g;
     window.theme.b = b;
@@ -354,265 +391,6 @@ function initGraphicalErrorHandling() {
 // because FontFaceSet.ready already is the promise this wanted.
 function waitForFonts() {
     return document.fonts.ready;
-}
-
-// A proxy function used to add multithreading to systeminformation calls - see backend process manager @ _multithread.js
-const SI_FALLBACKS = {
-    processes: () => ({ list: [], all: 0, running: 0, blocked: 0, sleeping: 0, unknown: 0 }),
-    processesTop: () => ({ list: [], all: 0 }),
-    processesAggTop: () => ({ list: [], all: 0 }),
-    processesCount: () => ({ all: 0 }),
-    mem: () => ({ total: 0, free: 0, used: 0, active: 0, available: 0, swapused: 0, swaptotal: 0 }),
-    networkInterfaces: () => [{ iface: "", operstate: "down", internal: true, ip4: "", mac: "" }],
-    blockDevices: () => [],
-    networkConnections: () => [],
-    battery: () => ({}),
-    cpu: () => ({ manufacturer: "", brand: "", cores: 0, physicalCores: 0, speed: 0 }),
-    currentLoad: () => ({ currentLoad: 0, cpus: [] }),
-    cpuTemperature: () => ({}),
-    cpuCurrentSpeed: () => ({}),
-    networkStats: () => [{}],
-    system: () => ({ manufacturer: "", model: "", version: "" }),
-    chassis: () => ({ type: "", manufacturer: "", model: "" }),
-};
-// Renderer-side dedupe: duplicate panel polls within the TTL share
-// one IPC invoke (main caches too, but the invoke itself costs).
-// cpu TTL is bounded at 1h like main's cache, not Infinity.
-const SI_PROXY_TTL_MS = {
-    processes: 1500,
-    processesTop: 1500,
-    processesAggTop: 1500,
-    processesCount: 4000,
-    battery: 14000,
-    cpu: 3600000,
-};
-function initSystemInformationProxy() {
-    const proxyCache = new Map();
-    // Aggregated polling: main pushes changed values
-    // on a schedule while visible; panel polls answer from here
-    // with no IPC invoke. A pushed value expires after
-    // max(3x its interval, 45s) — main heartbeats unchanged values
-    // every 30s, so expiry means the poller is actually gone and
-    // the invoke fallback below takes over.
-    const pushedValues = new Map();
-    let pushedIface = null;
-    window.edex.sysinfo.onUpdate((updates) => {
-        for (const [key, update] of Object.entries(updates)) {
-            pushedValues.set(key, {
-                value: update.value,
-                expires: Date.now() + Math.max(update.intervalMs * 3, 45000),
-            });
-        }
-    });
-    window.edex.sysinfo.subscribe();
-    window.edex.sysinfo.setActive(!document.hidden);
-    document.addEventListener("visibilitychange", () => {
-        window.edex.sysinfo.setActive(!document.hidden);
-    });
-    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-    window.si = new Proxy(
-        {},
-        {
-            apply: () => {
-                throw new Error("Cannot use sysinfo proxy directly as a function");
-            },
-            set: () => {
-                throw new Error("Cannot set a property on the sysinfo proxy");
-            },
-            get: (target, prop) => {
-                // Not thenable, no symbol traps: awaiting
-                // window.si or inspecting it must not invoke a fake
-                // sysinfo method named "then"/Symbol.*.
-                if (prop === "then" || typeof prop === "symbol") return undefined;
-                return function (...args) {
-                    // Trailing-callback compatibility: the callback is NOT
-                    // sent over the bridge (functions cannot be cloned);
-                    // it runs with the result after the invoke resolves.
-                    const callback = typeof args[args.length - 1] === "function" ? args[args.length - 1] : null;
-                    const callArgs = callback ? args.slice(0, -1) : args;
-                    // Pushed value first: no invoke.
-                    // networkStats is keyed by interface; a new
-                    // iface is reported to main and this call falls
-                    // through to invoke while the poller catches up.
-                    if (prop === "networkStats" && typeof callArgs[0] === "string" && callArgs[0] !== pushedIface) {
-                        pushedIface = callArgs[0];
-                        window.edex.sysinfo.setIface(pushedIface);
-                    }
-                    const pushedKey = prop === "networkStats" ? `networkStats:${callArgs[0]}` : String(prop);
-                    const pushed = pushedValues.get(pushedKey);
-                    if (pushed && pushed.expires > Date.now()) {
-                        if (callback) callback(pushed.value);
-                        return Promise.resolve(pushed.value);
-                    }
-                    const ttl = SI_PROXY_TTL_MS[prop];
-                    const cacheKey = ttl ? `${String(prop)}:${JSON.stringify(callArgs)}` : null;
-                    if (cacheKey) {
-                        const hit = proxyCache.get(cacheKey);
-                        if (hit && hit.expires > Date.now()) {
-                            return hit.promise.then((res) => {
-                                if (callback) callback(res);
-                                return res;
-                            });
-                        }
-                    }
-                    const promise = window.edex.sysinfo
-                        .call(prop, ...callArgs)
-                        .then((res) => {
-                            if (callback) callback(res);
-                            return res;
-                        })
-                        .catch((err) => {
-                            // Worker timeout/exit rejects: panels must keep
-                            // polling with a shape-safe fallback
-                            // instead of freezing on an unhandled
-                            // rejection.
-                            console.warn(`sysinfo ${String(prop)} failed:`, err.message);
-                            const fallback = SI_FALLBACKS[prop];
-                            return typeof fallback === "function" ? fallback() : {};
-                        });
-                    if (cacheKey) proxyCache.set(cacheKey, { expires: Date.now() + ttl, promise });
-                    return promise;
-                };
-            },
-        }
-    );
-}
-
-let i = 0;
-
-// Startup boot log
-let bootLogLines = null;
-async function displayLine() {
-    const bootScreen = document.getElementById("boot_screen");
-    // Fetched once (the old code re-read the file on every line).
-    if (bootLogLines === null) bootLogLines = await window.edex.assets.getBootLog();
-    const log = bootLogLines;
-
-    function isArchUser() {
-        return edexAppInfo.isArch;
-    }
-
-    if (typeof log[i] === "undefined") {
-        setTimeout(() => displayTitleScreen().catch(reportBootFailure), 300);
-        return;
-    }
-
-    if (log[i] === "Boot Complete") {
-        window.audioManager.granted.play();
-    } else {
-        window.audioManager.stdout.play();
-    }
-    bootScreen.append(document.createTextNode(log[i]), document.createElement("br"));
-    i++;
-
-    switch (true) {
-        case i === 2:
-            bootScreen.append(
-                document.createTextNode(
-                    `eDEX-UI Kernel version ${edexAppInfo.version} boot at ${Date().toString()}; root:xnu-1699.22.73~1/RELEASE_X86_64`
-                )
-            );
-        // falls through
-        case i === 4:
-            setTimeout(() => displayLine().catch(reportBootFailure), 500);
-            break;
-        case i > 4 && i < 25:
-            setTimeout(() => displayLine().catch(reportBootFailure), 30);
-            break;
-        case i === 25:
-            setTimeout(() => displayLine().catch(reportBootFailure), 400);
-            break;
-        case i === 42:
-            setTimeout(() => displayLine().catch(reportBootFailure), 300);
-            break;
-        case i > 42 && i < 82:
-            setTimeout(() => displayLine().catch(reportBootFailure), 25);
-            break;
-        case i === 83:
-            if (isArchUser())
-                bootScreen.append(document.createTextNode("btw i use arch"), document.createElement("br"));
-            setTimeout(() => displayLine().catch(reportBootFailure), 25);
-            break;
-        case i >= log.length - 2 && i < log.length:
-            setTimeout(() => displayLine().catch(reportBootFailure), 300);
-            break;
-        default:
-            setTimeout(() => displayLine().catch(reportBootFailure), Math.pow(1 - i / 1000, 3) * 25);
-    }
-}
-
-// Show "logo" and background grid
-async function displayTitleScreen() {
-    let bootScreen = document.getElementById("boot_screen");
-    if (bootScreen === null) {
-        bootScreen = document.createElement("section");
-        bootScreen.setAttribute("id", "boot_screen");
-        bootScreen.setAttribute("style", "z-index: 9999999");
-        document.body.appendChild(bootScreen);
-    }
-    bootScreen.innerHTML = "";
-    window.audioManager.theme.play();
-
-    await _delay(400);
-
-    document.body.setAttribute("class", "");
-    bootScreen.setAttribute("class", "center");
-    bootScreen.innerHTML = "<h1>eDEX-UI</h1>";
-    const title = document.querySelector("section > h1");
-
-    await _delay(200);
-
-    document.body.setAttribute("class", "solidBackground");
-
-    await _delay(100);
-
-    title.setAttribute(
-        "style",
-        `background-color: rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});border-bottom: 5px solid rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});`
-    );
-
-    await _delay(300);
-
-    title.setAttribute("style", `border: 5px solid rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});`);
-
-    await _delay(100);
-
-    title.setAttribute("style", "");
-    title.setAttribute("class", "glitch");
-
-    await _delay(500);
-
-    document.body.setAttribute("class", "");
-    title.setAttribute("class", "");
-    title.setAttribute("style", `border: 5px solid rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});`);
-
-    await _delay(1000);
-    if (window.mods) {
-        bootScreen.remove();
-        return true;
-    }
-    initGraphicalErrorHandling();
-    initSystemInformationProxy();
-    waitForFonts()
-        .then(() => {
-            bootScreen.remove();
-            return initUI();
-        })
-        .catch(reportBootFailure);
-}
-
-// Returns the user's desired display name
-async function getDisplayName() {
-    let user = window.settings.username || null;
-    if (user) return user;
-
-    try {
-        user = await window.edex.assets.getDisplayName();
-    } catch {
-        /* Best-effort: keep going without a username. */
-    }
-
-    return user;
 }
 
 // Panel/keyboard/filesystem classes + settings editor load lazily
@@ -737,7 +515,13 @@ function createMainTerminal() {
 }
 
 // Create the UI's html structure and initialize the terminal client and the keyboard
-async function initUI() {
+// initUI split into shell construction, keyboard, panels and
+// terminal reveal. Animation order/delays are unchanged for
+// viewers who do not skip; keyboard creation now runs parallel
+// with the shell-expand delays, and the terminal is revealed +
+// focused as soon as the shell reaches final size (before the
+// greeting/keyboard animation finishes) instead of after it.
+function buildShell() {
     prepareEarlyTerminal();
     const shell = document.getElementById("main_shell");
     shell.insertAdjacentHTML(
@@ -752,13 +536,130 @@ async function initUI() {
         <h3 class="title"><p>PANEL</p><p>NETWORK</p></h3>
     </section>`
     );
+    // Filesystem/keyboard sections start hidden (width 0 /
+    // opacity 0) exactly as when they were inserted mid-animation;
+    // inserting them now lets keyboard creation overlap the
+    // shell-expand delays without any visual difference.
+    document.body.insertAdjacentHTML(
+        "beforeend",
+        `
+    <section id="filesystem" style="width: 0px;" class="${window.settings.hideDotfiles ? "hideDotfiles" : ""} ${window.settings.fsListView ? "list-view" : ""}">
+    </section>
+    <section id="keyboard" style="opacity:0;">
+    </section>`
+    );
+}
+
+async function initKeyboard() {
+    // First use of the lazily loaded classes; the load started in
+    // boot(), so this normally resolves immediately. A load
+    // failure throws into reportBootFailure via initUI's caller
+    // instead of hanging on the boot screen.
+    await loadPanelClasses();
+    try {
+        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+        window.keyboard = await Keyboard.create({
+            layout: settings.keyboard,
+            container: "keyboard",
+        });
+    } catch (err) {
+        console.warn(`Keyboard layout "${settings.keyboard}" failed to load (${err.message}); using "en-US".`);
+        settings.keyboard = "en-US";
+        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+        window.keyboard = await Keyboard.create({ layout: "en-US", container: "keyboard" });
+    }
+}
+
+function initPanels() {
+    // Initialize modules
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+    window.mods = {};
+    window.edexState.mods = window.mods;
+
+    // Left column
+    window.mods.clock = new Clock("mod_column_left");
+    window.mods.sysinfo = new Sysinfo("mod_column_left");
+    window.mods.hardwareInspector = new HardwareInspector("mod_column_left");
+    window.mods.cpuinfo = new Cpuinfo("mod_column_left");
+    window.mods.ramwatcher = new RAMwatcher("mod_column_left");
+    window.mods.toplist = new Toplist("mod_column_left");
+
+    // Right column
+    window.mods.netstat = new Netstat("mod_column_right");
+    window.mods.globe = new LocationGlobe("mod_column_right");
+    window.mods.conninfo = new Conninfo("mod_column_right");
+
+    // Fade-in animations
+    document.querySelectorAll(".mod_column").forEach((e) => {
+        e.setAttribute("class", "mod_column activated");
+    });
+    const left = document.querySelectorAll("#mod_column_left > div");
+    const right = document.querySelectorAll("#mod_column_right > div");
+    if (window.edexState.skipAnimation) {
+        // Skipped: same final state, no staggered fade.
+        left.forEach((e) => e.setAttribute("style", "animation-play-state: running;"));
+        right.forEach((e) => e.setAttribute("style", "animation-play-state: running;"));
+        return;
+    }
+    let i = 0;
+    const x = setInterval(() => {
+        if (window.edexState.skipAnimation) {
+            // Skipped mid-fade: finish the rest at once.
+            left.forEach((e) => e.setAttribute("style", "animation-play-state: running;"));
+            right.forEach((e) => e.setAttribute("style", "animation-play-state: running;"));
+            clearInterval(x);
+        } else if (!left[i] && !right[i]) {
+            clearInterval(x);
+        } else {
+            window.audioManager.panels.play();
+            if (left[i]) {
+                left[i].setAttribute("style", "animation-play-state: running;");
+            }
+            if (right[i]) {
+                right[i].setAttribute("style", "animation-play-state: running;");
+            }
+            i++;
+        }
+    }, 500);
+}
+
+function revealTerminal() {
+    // Shell is at final size: fit + focus now, before the
+    // greeting/keyboard animation completes, so the user can
+    // type seconds earlier. Same end state as before.
+    window.term[0].fit();
+    // When animation is skipped, reveal can happen while the
+    // shell's CSS size transition is still running and fit()
+    // measures a near-zero box (observed: 3 columns, welcome
+    // text wrapped per-character). Refit once layout settles;
+    // harmless when not skipping (same dimensions, no resize).
+    setTimeout(() => {
+        if (window.term && window.term[0]) window.term[0].fit();
+    }, 700);
+    window.term[0].term.focus();
+    // The honest user-facing milestone: "terminal usable" in the
+    // main log is the socket connect while the shell was still
+    // invisible, seconds before this reveal + focus.
+    window.edex.app.bootTiming("terminal visible + focused", performance.now(), performance.timeOrigin);
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+    window.onmouseup = () => {
+        if (window.keyboard && window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
+    };
+    removeIntroSkip();
+}
+
+async function initUI() {
+    buildShell();
 
     // Create + connect the terminal NOW, in parallel with the
     // intro animation delays below: the shell is invisible
     // (height/opacity 0) until the animation reveals it, so
     // appearance is unchanged but the socket/shell are ready
-    // seconds earlier instead of after ~3.2s of serial delays.
+    // seconds earlier instead of after serial delays. Keyboard
+    // creation overlaps the same delays.
     createMainTerminal();
+    const keyboardReady = initKeyboard();
+    keyboardReady.catch(() => {}); // awaited below; no unhandled rejection meanwhile
 
     await _delay(10);
 
@@ -773,31 +674,7 @@ async function initUI() {
     await _delay(700);
 
     document.getElementById("main_shell").setAttribute("style", "opacity: 0;");
-    document.body.insertAdjacentHTML(
-        "beforeend",
-        `
-    <section id="filesystem" style="width: 0px;" class="${window.settings.hideDotfiles ? "hideDotfiles" : ""} ${window.settings.fsListView ? "list-view" : ""}">
-    </section>
-    <section id="keyboard" style="opacity:0;">
-    </section>`
-    );
-    // First use of the lazily loaded classes; the load
-    // started in boot(), so this normally resolves immediately. A
-    // load failure throws into reportBootFailure via initUI's
-    // caller instead of hanging on the boot screen.
-    await loadPanelClasses();
-    try {
-        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-        window.keyboard = await Keyboard.create({
-            layout: settings.keyboard,
-            container: "keyboard",
-        });
-    } catch (err) {
-        console.warn(`Keyboard layout "${settings.keyboard}" failed to load (${err.message}); using "en-US".`);
-        settings.keyboard = "en-US";
-        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-        window.keyboard = await Keyboard.create({ layout: "en-US", container: "keyboard" });
-    }
+    await keyboardReady;
 
     await _delay(10);
 
@@ -823,6 +700,10 @@ async function initUI() {
     document.getElementById("keyboard").setAttribute("class", "animation_state_1");
     window.audioManager.keyboard.play();
 
+    // Terminal reveal + focus ahead of the greeting/keyboard
+    // animation tail (100+1000+100+400ms) and panel fade.
+    revealTerminal();
+
     await _delay(100);
 
     document.getElementById("keyboard").setAttribute("class", "animation_state_1 animation_state_2");
@@ -839,60 +720,7 @@ async function initUI() {
 
     greeter.remove();
 
-    // Initialize modules
-    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-    window.mods = {};
-
-    // Left column
-    window.mods.clock = new Clock("mod_column_left");
-    window.mods.sysinfo = new Sysinfo("mod_column_left");
-    window.mods.hardwareInspector = new HardwareInspector("mod_column_left");
-    window.mods.cpuinfo = new Cpuinfo("mod_column_left");
-    window.mods.ramwatcher = new RAMwatcher("mod_column_left");
-    window.mods.toplist = new Toplist("mod_column_left");
-
-    // Right column
-    window.mods.netstat = new Netstat("mod_column_right");
-    window.mods.globe = new LocationGlobe("mod_column_right");
-    window.mods.conninfo = new Conninfo("mod_column_right");
-
-    // Fade-in animations
-    document.querySelectorAll(".mod_column").forEach((e) => {
-        e.setAttribute("class", "mod_column activated");
-    });
-    let i = 0;
-    const left = document.querySelectorAll("#mod_column_left > div");
-    const right = document.querySelectorAll("#mod_column_right > div");
-    const x = setInterval(() => {
-        if (!left[i] && !right[i]) {
-            clearInterval(x);
-        } else {
-            window.audioManager.panels.play();
-            if (left[i]) {
-                left[i].setAttribute("style", "animation-play-state: running;");
-            }
-            if (right[i]) {
-                right[i].setAttribute("style", "animation-play-state: running;");
-            }
-            i++;
-        }
-    }, 500);
-
-    await _delay(100);
-
-    // Terminal was created at initUI start; now that the shell is
-    // at final size, fit it and take focus (same end state as
-    // creating it here, without the serial wait).
-    window.term[0].fit();
-    window.term[0].term.focus();
-    // The honest user-facing milestone: "terminal
-    // usable" in the main log is the socket connect while the shell
-    // was still invisible, seconds before this reveal + focus.
-    window.edex.app.bootTiming("terminal visible + focused", performance.now());
-    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-    window.onmouseup = () => {
-        if (window.keyboard && window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
-    };
+    initPanels();
 
     await _delay(100);
 
@@ -914,6 +742,8 @@ async function initUI() {
 
     // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
     window.updateCheck = new UpdateChecker();
+    // Final refit at settled layout (skip path especially).
+    if (window.term && window.term[0]) window.term[0].fit();
 }
 
 // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState

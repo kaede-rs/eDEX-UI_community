@@ -54,13 +54,29 @@ function registerApp(ctx) {
     // timings share one clock. rendererMs (performance.now in the
     // renderer) is logged alongside when supplied.
     const RENDERER_BOOT_LABELS = new Set(["terminal visible + focused", "first-contentful-paint"]);
-    on(ipc, "edex:app:bootTiming", (e, label, rendererMs) => {
+    on(ipc, "edex:app:bootTiming", (e, label, rendererMs, timeOrigin) => {
         if (!RENDERER_BOOT_LABELS.has(label)) return;
-        const suffix =
-            typeof rendererMs === "number" && Number.isFinite(rendererMs) && rendererMs >= 0
-                ? ` (renderer +${Math.round(rendererMs)}ms)`
-                : "";
-        bootTiming(`${label}${suffix}`);
+        // Convert the renderer's performance.now() (navigation
+        // origin) onto the process-start clock via timeOrigin
+        // (epoch ms of that origin), so the logged stamp is the
+        // event time, not IPC arrival, on the same clock as the
+        // main-side stamps.
+        if (
+            typeof rendererMs === "number" &&
+            Number.isFinite(rendererMs) &&
+            rendererMs >= 0 &&
+            typeof timeOrigin === "number" &&
+            Number.isFinite(timeOrigin) &&
+            timeOrigin > 0
+        ) {
+            const processStartEpoch = Date.now() - process.uptime() * 1000;
+            const eventMs = timeOrigin + rendererMs - processStartEpoch;
+            if (eventMs >= 0) {
+                bootTiming(label, eventMs);
+                return;
+            }
+        }
+        bootTiming(label);
     });
     on(ipc, "edex:app:quit", () => app.quit());
     on(ipc, "edex:app:relaunch", () => {

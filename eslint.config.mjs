@@ -75,6 +75,18 @@ export default [
                 _escapeHtml: "readonly",
                 _loadTheme: "readonly",
                 settings: "readonly",
+                initSystemInformationProxy: "readonly",
+                displayLine: "readonly",
+                getDisplayName: "readonly",
+                // Cross-file renderer globals: bootLog.js/siProxy.js
+                // (classic scripts) and _renderer.js share the global
+                // lexical scope; these are declared in one file and
+                // called from another.
+                edexAppInfo: "readonly",
+                reportBootFailure: "readonly",
+                initGraphicalErrorHandling: "readonly",
+                waitForFonts: "readonly",
+                initUI: "readonly",
             },
         },
     },
@@ -121,7 +133,12 @@ export default [
         rules: {
             eqeqeq: ["error", "always"],
             "prefer-const": "error",
-            "no-unused-vars": "error",
+            "no-unused-vars": [
+                "error",
+                // Classic-script globals consumed cross-file
+                // (bootLog.js/siProxy.js declarations, _renderer.js calls).
+                { varsIgnorePattern: "^(displayLine|displayTitleScreen|getDisplayName|initSystemInformationProxy)$" },
+            ],
             // New renderer state goes on window.edexState (single
             // interim home until the ESM conversion), not on fresh
             // window.* globals. Pre-existing assignments carry a

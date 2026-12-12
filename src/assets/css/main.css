@@ -72,3 +72,12 @@ section > h3.title:first-child::after {
     bottom: -0.555vh;
     height: 0.46vh;
 }
+
+/* Intro/initUI animation skip (any key/click): jump transitions
+   to their final state so the identical final UI appears at once. */
+body.skip-animation *,
+body.skip-animation *::before,
+body.skip-animation *::after {
+    transition: none !important;
+    animation-duration: 0.01s !important;
+}

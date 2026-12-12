@@ -1,0 +1,151 @@
+// Boot log + title screen animation. Split out of _renderer.js;
+// loaded as a classic script before it. Bare references
+// (edexAppInfo, initUI, reportBootFailure, ...) resolve against
+// the shared global lexical scope at call time, after
+// _renderer.js has loaded. Any key/click during the intro sets
+// edexState.skipAnimation (see boot() in _renderer.js): the log
+// jumps straight to the title screen and _delay() resolves
+// immediately, landing on the identical final UI.
+let i = 0;
+
+// Startup boot log
+let bootLogLines = null;
+async function displayLine() {
+    const bootScreen = document.getElementById("boot_screen");
+    if (window.edexState && window.edexState.skipAnimation) {
+        // Skipped: no log replay, straight to the title screen
+        // (whose delays also resolve immediately when skipping).
+        if (bootLogLines === null) bootLogLines = await window.edex.assets.getBootLog();
+        i = bootLogLines.length;
+        return displayTitleScreen();
+    }
+    // Fetched once (the old code re-read the file on every line).
+    if (bootLogLines === null) bootLogLines = await window.edex.assets.getBootLog();
+    const log = bootLogLines;
+
+    function isArchUser() {
+        return edexAppInfo.isArch;
+    }
+
+    if (typeof log[i] === "undefined") {
+        setTimeout(() => displayTitleScreen().catch(reportBootFailure), 300);
+        return;
+    }
+
+    if (log[i] === "Boot Complete") {
+        window.audioManager.granted.play();
+    } else {
+        window.audioManager.stdout.play();
+    }
+    bootScreen.append(document.createTextNode(log[i]), document.createElement("br"));
+    i++;
+
+    switch (true) {
+        case i === 2:
+            bootScreen.append(
+                document.createTextNode(
+                    `eDEX-UI Kernel version ${edexAppInfo.version} boot at ${Date().toString()}; root:xnu-1699.22.73~1/RELEASE_X86_64`
+                )
+            );
+        // falls through
+        case i === 4:
+            setTimeout(() => displayLine().catch(reportBootFailure), 500);
+            break;
+        case i > 4 && i < 25:
+            setTimeout(() => displayLine().catch(reportBootFailure), 30);
+            break;
+        case i === 25:
+            setTimeout(() => displayLine().catch(reportBootFailure), 400);
+            break;
+        case i === 42:
+            setTimeout(() => displayLine().catch(reportBootFailure), 300);
+            break;
+        case i > 42 && i < 82:
+            setTimeout(() => displayLine().catch(reportBootFailure), 25);
+            break;
+        case i === 83:
+            if (isArchUser())
+                bootScreen.append(document.createTextNode("btw i use arch"), document.createElement("br"));
+            setTimeout(() => displayLine().catch(reportBootFailure), 25);
+            break;
+        case i >= log.length - 2 && i < log.length:
+            setTimeout(() => displayLine().catch(reportBootFailure), 300);
+            break;
+        default:
+            setTimeout(() => displayLine().catch(reportBootFailure), Math.pow(1 - i / 1000, 3) * 25);
+    }
+}
+
+// Show "logo" and background grid
+async function displayTitleScreen() {
+    let bootScreen = document.getElementById("boot_screen");
+    if (bootScreen === null) {
+        bootScreen = document.createElement("section");
+        bootScreen.setAttribute("id", "boot_screen");
+        bootScreen.setAttribute("style", "z-index: 9999999");
+        document.body.appendChild(bootScreen);
+    }
+    bootScreen.innerHTML = "";
+    window.audioManager.theme.play();
+
+    await _delay(400);
+
+    document.body.setAttribute("class", "");
+    bootScreen.setAttribute("class", "center");
+    bootScreen.innerHTML = "<h1>eDEX-UI</h1>";
+    const title = document.querySelector("section > h1");
+
+    await _delay(200);
+
+    document.body.setAttribute("class", "solidBackground");
+
+    await _delay(100);
+
+    title.setAttribute(
+        "style",
+        `background-color: rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});border-bottom: 5px solid rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});`
+    );
+
+    await _delay(300);
+
+    title.setAttribute("style", `border: 5px solid rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});`);
+
+    await _delay(100);
+
+    title.setAttribute("style", "");
+    title.setAttribute("class", "glitch");
+
+    await _delay(500);
+
+    document.body.setAttribute("class", "");
+    title.setAttribute("class", "");
+    title.setAttribute("style", `border: 5px solid rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b});`);
+
+    await _delay(1000);
+    if (window.mods) {
+        bootScreen.remove();
+        return true;
+    }
+    initGraphicalErrorHandling();
+    initSystemInformationProxy();
+    waitForFonts()
+        .then(() => {
+            bootScreen.remove();
+            return initUI();
+        })
+        .catch(reportBootFailure);
+}
+
+// Returns the user's desired display name
+async function getDisplayName() {
+    let user = window.settings.username || null;
+    if (user) return user;
+
+    try {
+        user = await window.edex.assets.getDisplayName();
+    } catch {
+        /* Best-effort: keep going without a username. */
+    }
+
+    return user;
+}
