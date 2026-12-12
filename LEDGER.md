@@ -241,3 +241,19 @@ from `~/workspace/edex-ui-ref/` (no git clone, `.git` excluded). Work copy:
 - [x] Terminal font size matched to upstream physical size (DPR compensation); screenshots 19 (scale 1.25), 20 (1080p).
 - [x] Verification: lint 0 errors, format:check, typecheck, test:unit 45 — real exit codes.
 - [ ] Real Hyprland physical size check on the maintainer's machine.
+
+## Phase 10a rulings (security + correctness from independent grading)
+
+- Independent grades after Phase 9: Security 44, Performance 58, Quality 68, Correctness 72. Phase 10a = security + correctness; 10b = quality/performance.
+- Ruling: Terminal websocket binds 127.0.0.1 only and requires a per-launch 256-bit token delivered via the bridge (a3d2c6f/e710a90). Renderer-chosen filesystem paths are capabilities, not authority: main grants seed roots (home/userData/settings+terminal cwd/mounts), listed dirs, displayed entries, and text-read files; realpath must match the grant; write only after editor read (src/lib/fsCapabilities.js). Every IPC handler verifies sender frame + payload caps (src/lib/ipcGuard.js). sysinfo is an explicit allowlist (src/lib/sysinfoPolicy.js).
+- Ruling: Modal title/message are textContent; only explicit *Html app templates parse as HTML. Editor file data goes through textarea.value. Theme values are schema-validated and injectCSS cannot break out of the style element or load remote resources. CSP drops script 'unsafe-inline' and narrows connect-src to loopback ws; style-src keeps 'unsafe-inline' (inline style attributes + generated theme style; removing it changes appearance).
+- Ruling: Update checker disabled until fork owner sets UPDATE_REPOSITORY in src/_boot.js (upstream check would offer upstream binaries). repository/bugs/homepage are example.invalid placeholders; version stays 2.2.8 until the owner chooses. GeoIP download is already sha384-verified by geolite2-redist 4. saveWindowState was validated, contrary to the grader; deleted as dead surface with getPlatform.
+
+## Phase 10a tasks (complete)
+
+- [x] Terminal token + loopback bind; live 401 without/with wrong token, ss shows 127.0.0.1:3000 only.
+- [x] Text-file XSS fixture inert live (textarea value, no img, no __xss); editor save + PDF canvas verified.
+- [x] FS capabilities, sysinfo allowlist, shell quoting, http(s)-only open, IPC guard, ping restriction, settings semantics, startup fallback (broken settings live-verified), fs.watch error handler, terminal cleanup, execFile probes, latent bugs + substr sweep.
+- [x] CONTRIBUTING sync, win ia32 + publish removed, fork placeholders.
+- [x] Verification: lint 0 errors / 0 warnings, format:check, typecheck, test:unit 60 pass (15 new security tests) — real exit codes. Screenshots 21 (main UI), 22 (PDF).
+- [ ] Phase 10b: quality + performance findings.

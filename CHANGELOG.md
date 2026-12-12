@@ -5,6 +5,28 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 10a — Security + correctness hardening
+
+- Terminal websocket now binds loopback only and requires a
+  per-launch token delivered via the bridge; unauthenticated
+  handshakes are rejected.
+- Text-file editor XSS fixed: file data is assigned via the textarea
+  value, and modal title/message render as text. Renderer-wide XSS
+  sweep (username, disk/process/CPU/keyboard names, settings and
+  shortcuts values), shell quoting for inserted paths, and a tighter
+  CSP (no inline scripts, loopback-only connect-src).
+- Filesystem bridge is capability-based: main grants listed
+  directories, displayed entries, and editor-read files; arbitrary
+  renderer-chosen paths, symlink escapes, and oversized reads/writes
+  are denied. IPC sender/payload validation, sysinfo method
+  allowlist, ping target restriction, settings semantic validation,
+  and startup fallback for broken settings JSON.
+- Update checker disabled until the fork owner configures the fork
+  repository (it previously pointed at upstream); packaging
+  placeholders instead of upstream URLs, Windows ia32 target removed.
+- Lint is now 0 errors / 0 warnings; 15 new security unit tests
+  (60 total). Details: docs/PHASE-10a.md.
+
 ### Phase 9 — Terminal font size matched to upstream
 
 - Effective terminal font size is now the configured `termFontSize`
