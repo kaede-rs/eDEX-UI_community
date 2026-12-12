@@ -1,4 +1,4 @@
-> **Unofficial fork:** eDEX-UI Community is an unofficial, community-maintained fork of [GitSquared/edex-ui](https://github.com/GitSquared/edex-ui), which was archived on Oct 18th, 2021 and is no longer maintained upstream. This fork (maintained by [kaede-rs](https://github.com/kaede-rs)) continues it — dependency upgrades, deprecated-API fixes, security hardening, and fork/PR tooling — with the look kept as close to upstream as possible. It is not affiliated with or endorsed by the upstream author. Pull requests target this fork's `master` branch. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+> **Unofficial fork:** eDEX-UI Community is an unofficial, community-maintained fork of [GitSquared/edex-ui](https://github.com/GitSquared/edex-ui), which was archived on Oct 18th, 2021 and is no longer maintained upstream. This fork (maintained by [kaede-rs](https://github.com/kaede-rs)) continues it — dependency upgrades, deprecated-API fixes, security hardening, and fork/PR tooling — with the look kept as close to upstream as possible. It is not affiliated with or endorsed by the upstream author. Pull requests target this fork's `main` branch. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 <p align="center">
   <br>
@@ -187,7 +187,7 @@ without it macOS temperature readings are simply empty.
 
 #### Getting the bleeding edge
 
-Upstream nightly binaries are gone with the archived upstream repo. For this fork, the latest CI run on `master` publishes an unsigned Linux AppImage as a workflow artifact (see `.github/workflows/ci.yml`).
+Upstream nightly binaries are gone with the archived upstream repo. For this fork, the latest CI run on `main` publishes an unsigned Linux AppImage as a workflow artifact (see `.github/workflows/ci.yml`).
 
 ## Credits
 

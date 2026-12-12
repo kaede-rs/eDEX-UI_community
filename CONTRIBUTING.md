@@ -1,6 +1,6 @@
 # Contributing to eDEX-UI Community
 
-> **Fork status: eDEX-UI Community ([kaede-rs/eDEX-UI_community](https://github.com/kaede-rs/eDEX-UI_community)) is an unofficial fork; the upstream project ([GitSquared/edex-ui](https://github.com/GitSquared/edex-ui)) was archived on Oct 18th, 2021 and is no longer maintained.** This fork continues it: dependency upgrades, deprecated-API fixes, and fork/PR tooling, with the look kept unchanged. **Pull requests target this fork's `master` branch, not upstream.**
+> **Fork status: eDEX-UI Community ([kaede-rs/eDEX-UI_community](https://github.com/kaede-rs/eDEX-UI_community)) is an unofficial fork; the upstream project ([GitSquared/edex-ui](https://github.com/GitSquared/edex-ui)) was archived on Oct 18th, 2021 and is no longer maintained.** This fork continues it: dependency upgrades, deprecated-API fixes, and fork/PR tooling, with the look kept unchanged. **Pull requests target this fork's `main` branch, not upstream.**
 
 ## Quick setup (Linux-first)
 
@@ -26,7 +26,7 @@ Notes:
 
 ## Checks your PR must pass
 
-CI runs on every push and PR to `master` (`.github/workflows/ci.yml`):
+CI runs on every push and PR to `main` (`.github/workflows/ci.yml`):
 
 1. `npm run lint` — ESLint 10, flat config (`eslint.config.mjs`). Zero errors **and zero warnings**. `no-unused-vars` is an error. New `window.*` globals and new `innerHTML` assignments warn (`no-restricted-syntax`): put new shared renderer state on `window.edexState`, and build DOM with `textContent`/DOM APIs (or escape every interpolation and justify the site with a per-site disable); pre-existing sites carry per-site disables with reasons and must not be copied.
 2. `npm run format:check` — Prettier 3. Run `npm run format` to fix.
