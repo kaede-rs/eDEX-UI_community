@@ -145,7 +145,7 @@ Thanks! If you feel like it, you can [follow me on Twitter](https://gaby.dev/twi
 Prerequisites: Node 24 (see `.nvmrc`; `nvm use` works), `git`, and on Linux the usual Electron build tools. No secrets or signing certificates are needed; fork builds are unsigned.
 
 ```sh
-git clone --recurse-submodules <this fork's URL>
+git clone <this fork's URL>
 cd edex-ui
 nvm use
 npm ci
@@ -153,7 +153,7 @@ npm ci --prefix src
 npm start
 ```
 
-The `file-icons` submodule is required (`--recurse-submodules` above). The repo has two `package.json` files (`/` and `/src`); install both. Arch/Omarchy equivalents of the Ubuntu CI packages are untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
+The repo has two `package.json` files (`/` and `/src`); install both. The file-icon assets are committed as plain files (`src/assets/icons/file-icons.json`), so no submodule checkout is needed; `.gitmodules` and `file-icons-generator.js` are upstream leftovers kept only for regenerating those assets. Arch/Omarchy equivalents of the Ubuntu CI packages are untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Upstream's `npm run install-linux` / `install-windows` scripts still exist but are deprecated in this fork; use `npm ci` as above instead.
 
