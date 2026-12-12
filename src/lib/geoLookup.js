@@ -25,6 +25,10 @@ async function loadReader() {
     const geolite2 = await import("geolite2-redist");
     const maxmind = require("maxmind");
     const cacheDir = path.join(app.getPath("userData"), "geoIPcache");
+    // Integrity: geolite2-redist 4's downloadDbs() verifies the
+    // downloaded database against the mirror's sha384 checksum
+    // (verifyChecksums in its dist/download-helpers.js) before
+    // returning, so no extra checksum step is needed here (Phase 10a).
     await geolite2.downloadDbs({ path: cacheDir, dbList: ["GeoLite2-City"] });
     const reader = await geolite2.open("GeoLite2-City", (dbPath) => maxmind.open(dbPath), cacheDir);
     ready = true;
