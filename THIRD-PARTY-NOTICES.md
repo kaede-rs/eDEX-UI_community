@@ -15,59 +15,47 @@ ambiguous `GPL-3.0` identifier is kept deliberately rather than
 guessing `GPL-3.0-only` or `GPL-3.0-or-later`; resolving it is an
 owner/upstream-intent decision.
 
-## BLOCKER: United Sans (commercial font, not redistributable as-is)
+## Fonts: IBM Plex Sans Condensed (SIL OFL 1.1)
 
-Files: `src/assets/fonts/united_sans_light.woff2`,
-`src/assets/fonts/united_sans_medium.woff2`
-(United Sans Regular Light / Medium, designer Tal Leming).
+Files: `src/assets/fonts/ibm_plex_sans_condensed.woff2` (Regular,
+used as `font_main`), `src/assets/fonts/ibm_plex_sans_condensed_light.woff2`
+(Light, used as `font_main_light`), license text in
+`src/assets/fonts/IBMPlexSansCondensed-OFL.txt`.
 
-The license embedded in both font files themselves (name-table
-license record) is the House Industries Font Software License
-Agreement: Copyright 2006 House Industries/Brand Design Co., Inc.,
-all rights reserved; licensed for a maximum of six rasterizing
-devices on one local network; the font software "may not be copied
-or duplicated in any form except for backup purposes", may not be
-"rented, leased, sublicensed or lent", derived software "may not be
-sublicensed, given away, or sold without written permission from
-House Industries", and the license "does not permit any form of
-embedding" without purchasing an additional embedding license.
-Bundling these woff2 files in a public repo / release is copying,
-embedding, and giving away — none of which that license permits.
-No separate grant from House Industries was found in this tree.
+- IBM Plex Sans Condensed v1.3: Copyright 2019 IBM Corp. All
+  rights reserved. Licensed under the SIL Open Font License,
+  Version 1.1, with Reserved Font Name "Plex" — the fonts are
+  bundled unrenamed, as the OFL requires for Reserved Font Names.
+  "IBM Plex(r) is a trademark of IBM Corp, registered in many
+  jurisdictions worldwide."
+- Provenance: TTFs from the Google Fonts repository
+  (<https://github.com/google/fonts/tree/main/ofl/ibmplexsanscondensed>),
+  converted to woff2 (full glyph set, 604 glyphs, no subsetting)
+  with fontTools. Source TTF sha256:
+  Regular `e7437c072eef2ef592ae6f2beb0000446287385907abb57ac1cf07bcbaa2aa33`,
+  Light `3836ed1e1f5c870ddf9fd6a0ed7d74a4385a2ca194fa68782c6a10e609379cc8`.
+  Bundled woff2 sha256:
+  Regular `87117844f1bf4af2e7a02ab279c77ce0fa0f9e0ab3c227d51f10886b1a5dcefb`,
+  Light `77702b4ba6a88a53646693cf0cfb466019819b03c83afeaf3461c85b3cc520c7`.
+- Where it is used: it is the main UI typeface. All 21 bundled
+  themes in `src/assets/themes/` set
+  `font_main: "IBM Plex Sans Condensed"` and
+  `font_main_light: "IBM Plex Sans Condensed Light"`;
+  `src/_renderer.js` uses those names as the defaults and
+  generates the `@font-face` rules loading the woff2 files; the
+  CSS variables `--font_main` / `--font_main_light` are consumed
+  across the panels, and the globe module passes the main font to
+  ENCOM Globe. The terminal itself uses Fira Mono/Code.
 
-Sources: the embedded license text in the two files above (primary),
-license URL recorded in the fonts:
-<http://www.houseindustries.com/license> (the page is script-driven
-and returned no readable terms when checked; the embedded text is
-the operative evidence).
-
-Where it is used: it is the main UI typeface. All 21 bundled themes
-in `src/assets/themes/` set `font_main: "United Sans Medium"` and
-`font_main_light: "United Sans Light"`; `src/_renderer.js` uses
-those names as the defaults and generates the `@font-face` rules
-loading the woff2 files; the CSS variables `--font_main` /
-`--font_main_light` are consumed across the panels (boot screen,
-filesystem, main shell, clock, conninfo, cpuinfo, fuzzy finder,
-globe, hardware inspector, netstat, ram watcher, sysinfo, process
-list), and the globe module passes the main font to ENCOM Globe.
-The terminal itself uses Fira Mono/Code, not United Sans.
-
-This chunk does **not** swap the font (that changes the look, which
-this fork keeps unchanged). Owner options before publishing:
-obtain a House Industries embedding/redistribution license, or
-replace the two files and the theme font names with an open font.
-No exact metric-compatible open clone of United Sans is known;
-closest open candidates (both SIL OFL 1.1, Light/Medium weights
-available, condensed grotesque proportions) are Barlow Condensed
-(<https://github.com/jpt/barlow>) and Oswald
-(<https://github.com/googlefonts/OswaldFont>). Either needs visual
-QA against the baseline screenshots — widths differ, so panel text
-will reflow.
-
-Attribution required by clause 7 of that license while the files
-remain: United Sans is a trademark of House Industries/Brand
-Design Co., Inc.; font names United Sans Light / United Sans
-Medium, House Industries, designer Tal Leming.
+Historical note: upstream bundled United Sans (House Industries
+commercial font, designer Tal Leming), whose embedded license
+forbids copying/embedding/redistribution. It was replaced with
+IBM Plex Sans Condensed in Phase 14 (measured 97.4% width /
+101.4% cap height vs United Sans Medium at 100px; glyph coverage
+differs only by U+2120, unused in src). The United Sans files are
+no longer in the tree, but they remain in this repo's git history
+until the owner rewrites/squashes history before a public push
+(see `docs/FORK-PUBLICATION-CHECKLIST.md`).
 
 ## Fonts: Fira Code and Fira Mono (SIL OFL 1.1)
 

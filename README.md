@@ -204,9 +204,10 @@ Licensed under the [GPLv3.0](https://github.com/GitSquared/edex-ui/blob/master/L
 Bundled third-party assets (fonts, ENCOM Globe, file icons, sound
 effects) keep their own licenses; see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the full
-attribution record, including two open items that block a public
-release: the commercial United Sans font files and the unverified
-sound-effect terms.
+attribution record. The main UI font is IBM Plex Sans Condensed
+(SIL OFL 1.1), replacing upstream's commercial United Sans in
+Phase 14; one open item remains before a public release: the
+unverified sound-effect terms.
 
 This product includes GeoLite Data created by MaxMind, available
 from <https://www.maxmind.com>. (The GeoLite2-City database is

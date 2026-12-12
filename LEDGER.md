@@ -17,7 +17,9 @@ and move detail to history when it grows.
   (average 83.25) + GitHub publication check ("not as-is;
   publishable after listed fixes", no secrets) → Phase 13a
   (security/correctness/publication-mechanical) done → Phase 13b
-  (performance/quality) done.
+  (performance/quality) done → Phase 14 (United Sans replaced
+  with IBM Plex Sans Condensed OFL-1.1, owner-approved) done;
+  font files remain in git history until owner history rewrite.
 - Security invariants: terminal WS loopback + per-launch token in
   Sec-WebSocket-Protocol; FS access is capability-based with
   sensitive-dir denial; IPC sender/payload guard on every handler;

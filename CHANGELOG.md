@@ -5,6 +5,18 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 14 — United Sans replaced with IBM Plex Sans Condensed
+
+- Main UI font swapped from United Sans (House Industries
+  commercial font; embedded license forbids copying/embedding/
+  redistribution) to IBM Plex Sans Condensed Regular/Light v1.3
+  (SIL OFL 1.1, bundled unrenamed with license text). Measured
+  97.4% width / 101.4% cap height vs United Sans Medium at 100px;
+  all 21 themes and renderer defaults updated; United Sans files
+  deleted from the tree (still in git history until the owner's
+  pre-publication history rewrite/squash). Provenance and sha256
+  in THIRD-PARTY-NOTICES.md. Details: docs/PHASE-14.md.
+
 ### Phase 13b — Performance + quality (fourth grading)
 
 - One sysinfo worker steady-state (~120MB RSS, was two/~240MB):

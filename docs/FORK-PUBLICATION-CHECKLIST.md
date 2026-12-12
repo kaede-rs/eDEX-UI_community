@@ -58,14 +58,17 @@ the current honest state (README says so).
       (linked from the README "Third-party" section): Fira fonts
       OFL-1.1, ENCOM Globe + `grid.json` MIT, file-icons sets
       MIT/ISC/CC BY 4.0, GeoLite2 attribution in README + notices.
-- [ ] **BLOCKER — United Sans:** `united_sans_light.woff2` /
-      `united_sans_medium.woff2` are commercial House Industries
-      fonts; the license embedded in the files forbids copying,
-      embedding, and giving away without a purchased embedding
-      license. Decide before publishing: buy that license, or
-      replace with an open font (candidates and usage map in
-      `THIRD-PARTY-NOTICES.md`; replacement changes the look and
-      needs screenshot QA). Not swapped in Phase 13a.
+- [x] **United Sans replaced (Phase 14):** the commercial House
+      Industries font files were removed from the tree and all 21
+      themes now use IBM Plex Sans Condensed Regular/Light
+      (SIL OFL 1.1, unrenamed; provenance + sha256 in
+      `THIRD-PARTY-NOTICES.md`).
+- [ ] **Git history still contains United Sans:** the font files
+      exist in commits before Phase 14. Before a public push, the
+      owner must rewrite/squash history (or start a fresh repo)
+      so the commercial font is not redistributed via history.
+      This is the same history decision as the commit-author and
+      personal-name items; do it once, together.
 - [ ] Sound effects (`src/assets/audio/*.wav`, credited to
       IceWolf): no license grant found. Confirm permission or
       replace before publishing.
