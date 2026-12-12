@@ -56,7 +56,14 @@ class Modal {
                 break;
         }
 
-        let DOMstring = `<div id="modal_${this.id}" class="${this.classes}" style="z-index:${zindex + Object.keys(window.modals).length};" augmented-ui="${augs.join(" ")} exe">
+        // Phase 6: augmented-ui 2 matches only [data-augmented-ui]
+        // (v1 matched bare [augmented-ui]); the v1 "exe" token no longer
+        // exists in v2 — the core applies clip-path to the attribute
+        // itself. The "both" token is v2's replacement for what "exe"
+        // enabled: border + inlay layers. (Border size moved to
+        // --aug-border-all and inlay distance to --aug-inlay-all in
+        // modal.css — in v2 --aug-border/--aug-inlay are just toggles.)
+        let DOMstring = `<div id="modal_${this.id}" class="${this.classes}" style="z-index:${zindex + Object.keys(window.modals).length};" data-augmented-ui="${augs.join(" ")} both">
             <h1>${this.title}</h1>
             ${this.type === "custom" ? options.html : "<h5>" + this.message + "</h5>"}
             <div>`;
