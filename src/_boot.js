@@ -67,7 +67,7 @@ const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/va
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities, displayOnlyEntries } = require("./lib/fsCapabilities.js");
 const { settingsChangeConfirmation, shellShortcutsConfirmationDetail } = require("./lib/confirmPolicy.js");
-const { mirrorAssets } = require("./lib/assetMirror.js");
+const { mirrorAssetsAsync } = require("./lib/assetMirror.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 const { computeTerminalColors } = require("./lib/terminalColors.js");
@@ -113,6 +113,31 @@ const kblayoutsDir = path.join(app.getPath("userData"), "keyboards");
 const innerKblayoutsDir = path.join(__dirname, "assets/kb_layouts");
 const fontsDir = path.join(app.getPath("userData"), "fonts");
 const innerFontsDir = path.join(__dirname, "assets/fonts");
+
+// Asset mirror (themes/keyboards/fonts into userData) runs async
+// after window creation (Phase 12b): it used to hash/copy
+// synchronously before app.whenReady, blocking first paint ~98ms
+// on a fresh install. The theme/keyboard bridge handlers await
+// this promise, so a fresh install still gets its theme, layout
+// and fonts (fonts load from fontsDir after getTheme resolves).
+// Settings/shortcuts/window-state creation stays synchronous and
+// pre-window: loadSettings and the FS protected-file capture need
+// those files to exist before initApp runs.
+let resolveMirrorReady;
+const mirrorReady = new Promise((resolve) => {
+    resolveMirrorReady = resolve;
+});
+function startAssetMirror() {
+    signale.pending("Mirroring internal assets...");
+    Promise.all([
+        mirrorAssetsAsync(innerThemesDir, themesDir),
+        mirrorAssetsAsync(innerKblayoutsDir, kblayoutsDir),
+        mirrorAssetsAsync(innerFontsDir, fontsDir),
+    ])
+        .then(() => bootTiming("asset mirror done"))
+        .catch((err) => signale.warn(`Asset mirror failed: ${err.message}`))
+        .finally(() => resolveMirrorReady());
+}
 
 // --- eDEX bridge (Phase 5a): main side of the `window.edex` preload API ---
 // The renderer talks to main only through contextBridge; these handlers are
@@ -357,24 +382,31 @@ handle(ipc, "edex:settings:getWindowState", () => {
 });
 
 // assets
-handle(ipc, "edex:assets:listThemes", () =>
-    fs
+// Theme/keyboard reads await the deferred asset mirror (Phase
+// 12b) so a fresh install cannot race it; after the first boot
+// the promise is already resolved and this costs nothing.
+handle(ipc, "edex:assets:listThemes", async () => {
+    await mirrorReady;
+    return fs
         .readdirSync(themesDir)
         .filter((f) => f.endsWith(".json"))
-        .map((f) => f.replace(".json", ""))
-);
-handle(ipc, "edex:assets:listKeyboards", () =>
-    fs
+        .map((f) => f.replace(".json", ""));
+});
+handle(ipc, "edex:assets:listKeyboards", async () => {
+    await mirrorReady;
+    return fs
         .readdirSync(kblayoutsDir)
         .filter((f) => f.endsWith(".json"))
-        .map((f) => f.replace(".json", ""))
-);
-handle(ipc, "edex:assets:getTheme", (e, name) => {
+        .map((f) => f.replace(".json", ""));
+});
+handle(ipc, "edex:assets:getTheme", async (e, name) => {
     requireName(name, "theme name");
+    await mirrorReady;
     return readJsonFile(path.join(themesDir, `${name}.json`));
 });
-handle(ipc, "edex:assets:getKeyboardLayout", (e, name) => {
+handle(ipc, "edex:assets:getKeyboardLayout", async (e, name) => {
     requireName(name, "keyboard layout name");
+    await mirrorReady;
     return readJsonFile(path.join(kblayoutsDir, `${name}.json`));
 });
 handle(ipc, "edex:assets:getBootLog", () =>
@@ -1204,52 +1236,29 @@ if (!fs.existsSync(lastWindowStateFile)) {
 fsCaps.protectFile(settingsFile);
 fsCaps.protectFile(shortcutsFile);
 
-// Copy default themes & keyboard layouts & fonts. Hash-manifest
-// mirror (lib/assetMirror.js): user-edited same-name files are
-// preserved, untouched files follow bundle updates.
-
-signale.pending("Mirroring internal assets...");
-try {
-    fs.mkdirSync(themesDir);
-} catch {
-    // Folder already exists
+// Version history logging, deferred until after window creation
+// with the asset mirror (Phase 12b): nothing reads it during boot,
+// so neither its read nor its write belongs on the pre-window path.
+function recordVersionHistory() {
+    const versionHistoryPath = path.join(app.getPath("userData"), "versions_log.json");
+    fs.promises
+        .readFile(versionHistoryPath, "utf-8")
+        .then((raw) => {
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+        })
+        .catch(() => ({}))
+        .then((versionHistory) => {
+            const version = app.getVersion();
+            if (!versionHistory[version] || typeof versionHistory[version] !== "object") {
+                versionHistory[version] = { firstSeen: Date.now(), lastSeen: Date.now() };
+            } else {
+                versionHistory[version].lastSeen = Date.now();
+            }
+            return writeFileAtomic(versionHistoryPath, JSON.stringify(versionHistory, 0, 2));
+        })
+        .catch(() => {});
 }
-mirrorAssets(innerThemesDir, themesDir);
-try {
-    fs.mkdirSync(kblayoutsDir);
-} catch {
-    // Folder already exists
-}
-mirrorAssets(innerKblayoutsDir, kblayoutsDir);
-try {
-    fs.mkdirSync(fontsDir);
-} catch {
-    // Folder already exists
-}
-mirrorAssets(innerFontsDir, fontsDir);
-
-// Version history logging
-const versionHistoryPath = path.join(app.getPath("userData"), "versions_log.json");
-let versionHistory = {};
-try {
-    const parsedHistory = readJsonFile(versionHistoryPath);
-    if (parsedHistory && typeof parsedHistory === "object" && !Array.isArray(parsedHistory)) {
-        versionHistory = parsedHistory;
-    }
-} catch {
-    // Missing/broken history file: start fresh, never hang startup.
-}
-const version = app.getVersion();
-if (!versionHistory[version] || typeof versionHistory[version] !== "object") {
-    versionHistory[version] = {
-        firstSeen: Date.now(),
-        lastSeen: Date.now(),
-    };
-} else {
-    versionHistory[version].lastSeen = Date.now();
-}
-// Async: version history must not block window creation.
-writeFileAtomic(versionHistoryPath, JSON.stringify(versionHistory, 0, 2)).catch(() => {});
 
 function createWindow(settings) {
     signale.info("Creating window...");
@@ -1444,6 +1453,12 @@ async function initApp() {
     }
 
     createWindow(settings);
+
+    // Deferred pre-window work (Phase 12b): asset mirror + version
+    // history run async now that the window exists; the renderer's
+    // theme fetch awaits the mirror via the bridge handlers.
+    startAssetMirror();
+    recordVersionHistory();
 
     const cleanEnv = await cleanEnvPromise;
 

@@ -11,19 +11,45 @@
 //   hash so the preserve decision sticks.
 // The old size+mtime heuristic overwrote any same-name theme whose
 // size changed, user edit or not.
+//
+// mirrorAssetsAsync (Phase 12b) is the boot path: the sync mirror
+// hashed ~750KB on both sides before the window existed (~98ms
+// fresh install, ~6ms warm, measured), so it now runs after window
+// creation and the theme/keyboard bridge handlers await it. The
+// sync version stays for tests and any caller that cannot await.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
 const MANIFEST_NAME = ".edex-mirror-manifest";
 
-function hashFile(file) {
-    return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+function hashBuffer(buf) {
+    return crypto.createHash("sha256").update(buf).digest("hex");
 }
 
-function readManifest(destDir) {
+/**
+ * Pure per-file decision shared by the sync and async mirrors.
+ * @param {string} srcHash
+ * @param {string | null} destHash null when dest is missing
+ * @param {string | undefined} lastMirrored manifest entry
+ * @returns {{ action: "copy" | "preserve" | "skip", recordHash: string | null }}
+ */
+function mirrorDecision(srcHash, destHash, lastMirrored) {
+    if (destHash === srcHash) {
+        return { action: "skip", recordHash: lastMirrored !== srcHash ? srcHash : null };
+    }
+    if (destHash !== null && lastMirrored !== destHash) {
+        // User-edited (or legacy unknown): preserve. Record the
+        // bundle hash once so later bundle updates still preserve
+        // instead of flip-flopping.
+        return { action: "preserve", recordHash: lastMirrored === undefined ? srcHash : null };
+    }
+    return { action: "copy", recordHash: srcHash };
+}
+
+function parseManifest(raw) {
     try {
-        const parsed = JSON.parse(fs.readFileSync(path.join(destDir, MANIFEST_NAME), "utf-8"));
+        const parsed = JSON.parse(raw);
         return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     } catch {
         return {};
@@ -31,7 +57,12 @@ function readManifest(destDir) {
 }
 
 function mirrorAssets(srcDir, destDir) {
-    const manifest = readManifest(destDir);
+    let manifest = {};
+    try {
+        manifest = parseManifest(fs.readFileSync(path.join(destDir, MANIFEST_NAME), "utf-8"));
+    } catch {
+        // No manifest yet.
+    }
     let manifestChanged = false;
     for (const name of fs.readdirSync(srcDir)) {
         const src = path.join(srcDir, name);
@@ -43,39 +74,66 @@ function mirrorAssets(srcDir, destDir) {
             continue;
         }
         if (!srcStat.isFile()) continue;
-        const srcHash = hashFile(src);
+        const srcHash = hashBuffer(fs.readFileSync(src));
         /** @type {string | null} */
         let destHash = null;
         try {
-            destHash = hashFile(dest);
+            destHash = hashBuffer(fs.readFileSync(dest));
         } catch {
             // Missing destination: copy below.
         }
-        if (destHash === srcHash) {
-            if (manifest[name] !== srcHash) {
-                manifest[name] = srcHash;
-                manifestChanged = true;
-            }
-            continue;
+        const decision = mirrorDecision(srcHash, destHash, manifest[name]);
+        if (decision.action === "copy") fs.copyFileSync(src, dest);
+        if (decision.recordHash !== null) {
+            manifest[name] = decision.recordHash;
+            manifestChanged = true;
         }
-        const lastMirrored = manifest[name];
-        if (destHash !== null && lastMirrored !== destHash) {
-            // User-edited (or legacy unknown): preserve. Record the
-            // bundle hash once so later bundle updates still
-            // preserve instead of flip-flopping.
-            if (lastMirrored === undefined) {
-                manifest[name] = srcHash;
-                manifestChanged = true;
-            }
-            continue;
-        }
-        fs.copyFileSync(src, dest);
-        manifest[name] = srcHash;
-        manifestChanged = true;
     }
     if (manifestChanged) {
         fs.writeFileSync(path.join(destDir, MANIFEST_NAME), JSON.stringify(manifest, null, 2));
     }
 }
 
-module.exports = { mirrorAssets, MANIFEST_NAME };
+async function mirrorAssetsAsync(srcDir, destDir) {
+    await fs.promises.mkdir(destDir, { recursive: true });
+    let manifest = {};
+    try {
+        manifest = parseManifest(await fs.promises.readFile(path.join(destDir, MANIFEST_NAME), "utf-8"));
+    } catch {
+        // No manifest yet.
+    }
+    let manifestChanged = false;
+    const names = await fs.promises.readdir(srcDir);
+    await Promise.all(
+        names.map(async (name) => {
+            const src = path.join(srcDir, name);
+            const dest = path.join(destDir, name);
+            let srcStat;
+            try {
+                srcStat = await fs.promises.stat(src);
+            } catch {
+                return;
+            }
+            if (!srcStat.isFile()) return;
+            const srcHash = hashBuffer(await fs.promises.readFile(src));
+            /** @type {string | null} */
+            let destHash = null;
+            try {
+                destHash = hashBuffer(await fs.promises.readFile(dest));
+            } catch {
+                // Missing destination: copy below.
+            }
+            const decision = mirrorDecision(srcHash, destHash, manifest[name]);
+            if (decision.action === "copy") await fs.promises.copyFile(src, dest);
+            if (decision.recordHash !== null) {
+                manifest[name] = decision.recordHash;
+                manifestChanged = true;
+            }
+        })
+    );
+    if (manifestChanged) {
+        await fs.promises.writeFile(path.join(destDir, MANIFEST_NAME), JSON.stringify(manifest, null, 2));
+    }
+}
+
+module.exports = { mirrorAssets, mirrorAssetsAsync, mirrorDecision, MANIFEST_NAME };
