@@ -64,6 +64,7 @@ const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/va
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities, displayOnlyEntries } = require("./lib/fsCapabilities.js");
 const { registerApp } = require("./bridge/app.js");
+const { registerLog } = require("./bridge/log.js");
 const { registerTerminal, terminalRegistry } = require("./bridge/terminal.js");
 const { registerAssets } = require("./bridge/assets.js");
 const { registerSettings } = require("./bridge/settings.js");
@@ -337,30 +338,7 @@ registerSettings(ctx);
 
 registerAssets(ctx);
 
-// log
-// Unknown type → signale.warn + drop; content truncated to 4096 chars (§2.4).
-const LOG_TYPES = [
-    "fatal",
-    "error",
-    "warn",
-    "info",
-    "debug",
-    "note",
-    "success",
-    "pending",
-    "watch",
-    "complete",
-    "start",
-    "time",
-    "timeEnd",
-];
-on(ipc, "edex:log:log", (e, type, content) => {
-    if (typeof type !== "string" || !LOG_TYPES.includes(type)) {
-        signale.warn(`Bridge validation: unknown log type: ${String(type)}`);
-        return;
-    }
-    signale[type](String(content).slice(0, 4096));
-});
+registerLog(ctx);
 
 registerTerminal(ctx);
 
