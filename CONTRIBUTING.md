@@ -24,6 +24,7 @@ Notes:
 - The repo has **two** `package.json` files (`/` and `/src`); install both. Do not merge them — the split is load-bearing for electron-builder.
 - Node 24 is pinned (`.nvmrc`, `engines`). The app runs on Electron 45; the `electron-rebuild` step above recompiles the native `node-pty` module against Electron's ABI. Skipping it (or installing only the root manifest) is the most common "won't start" cause.
 - Arch/Omarchy equivalents of the Ubuntu CI packages are untested; the README says so honestly instead of guessing `pacman` commands.
+- Disk weight: the two `node_modules` trees are large (root ~440MB with the Electron binary, `src/` ~200MB). For the **`src/` tree only**, `npm ci --prefix src --omit=optional` is safe and saves ~65MB (measured 177 → 112MB in a scratch install): it skips pdfjs-dist's `@napi-rs/canvas` (Node-side PDF rendering; the app renders PDFs on Chromium canvas) and `osx-temperature-sensor` (macOS-only; without it macOS CPU temperature readings are empty). Nothing in `src/` requires either. Do **not** use `--omit=optional` for the root tree: TypeScript 7's platform binary (`@typescript/typescript-<platform>`) and `postject` (used by `@electron/fuses` at packaging time) are optional dependencies there, so omitting them breaks `npm run typecheck` and the packaged build's fuse flipping (both verified in a scratch install).
 
 ## Checks your PR must pass
 

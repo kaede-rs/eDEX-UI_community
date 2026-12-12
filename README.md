@@ -154,7 +154,7 @@ electron-rebuild step recompiles node-pty against Electron's ABI.
 
 The repo has two `package.json` files (`/` and `/src`); install both. The file-icon assets are committed as plain files (`src/assets/icons/file-icons.json`), so no submodule checkout is needed; `tools/file-icons-generator.js` regenerates those assets (needs the upstream file-icons repos cloned alongside; see its header). Arch/Omarchy equivalents of the Ubuntu CI packages are untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Upstream's `npm run install-linux` / `install-windows` scripts still exist but are deprecated in this fork; use `npm ci` as above instead.
+Upstream's `npm run install-linux` / `install-windows` scripts still exist but are deprecated in this fork; use `npm ci` as above instead. To save ~65MB of disk, the `src/` install may use `npm ci --prefix src --omit=optional` (skips pdfjs-dist's Node-only `@napi-rs/canvas` and the macOS-only temperature sensor); never omit optional deps in the root install — TypeScript's platform binary and `postject` are optional there and typecheck/packaging break without them. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 #### Building
 
