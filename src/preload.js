@@ -119,6 +119,7 @@ contextBridge.exposeInMainWorld("edex", {
         unwatch: () => invoke("fs", "unwatch"),
         exists: (path) => invoke("fs", "exists", path),
         readFile: (path, encoding) => invoke("fs", "readFile", path, encoding),
+        readFileBytes: (path) => invoke("fs", "readFileBytes", path),
         writeFile: (path, content) => invoke("fs", "writeFile", path, content),
         getParentDir: (path) => invoke("fs", "getParentDir", path),
         resolvePath: (base, ...parts) => invoke("fs", "resolvePath", base, ...parts),

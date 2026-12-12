@@ -622,6 +622,13 @@ ipc.handle("edex:fs:readFile", async (e, targetPath, encoding) => {
         reject("readFile encoding must be utf-8, ascii or latin1");
     return fs.promises.readFile(resolved, enc);
 });
+ipc.handle("edex:fs:readFileBytes", async (e, targetPath) => {
+    // Phase 6 (pdf.js 6): binary read for getDocument({ data }). The
+    // Buffer is structured-cloned to a Uint8Array in the renderer.
+    // Same path validation as readFile; no encoding, no text allowlist.
+    const resolved = requireAbsolutePath(targetPath, "readFileBytes path");
+    return fs.promises.readFile(resolved);
+});
 ipc.handle("edex:fs:writeFile", async (e, targetPath, content) => {
     const resolved = requireAbsolutePath(targetPath, "writeFile path");
     if (typeof content !== "string") reject("writeFile content must be a string");

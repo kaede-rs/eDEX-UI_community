@@ -1,97 +1,147 @@
+// DocReader — PDF viewer on pdf.js 6 (legacy build), Phase 6.
+// The v2 code called getDocument(path) with a bare string twice (two
+// loading tasks, one leaked) and called a bare renderPage() that does
+// not exist as a binding. v6 requires getDocument({ data | url }) and
+// removed PDFDocumentProxy.destroy() — the loading task owns destroy().
+// The file bytes come from main via the bridge (edex.fs.readFileBytes)
+// so the same path works in dev and inside the packaged ASAR; the
+// worker / standard-font / cMap assets resolve as file: URLs relative
+// to the ui.html document base. The pdf.js module is imported lazily
+// (dynamic import) so the ~1 MB parse cost is only paid when a PDF is
+// actually opened; the ui.html classic <script> tag is gone.
 class DocReader {
     constructor(opts) {
-        pdfjsLib.GlobalWorkerOptions.workerSrc = "./node_modules/pdfjs-dist/build/pdf.worker.js";
-        const modalElementId = "modal_" + opts.modalId;
-        const path = opts.path;
-        const scale = 1;
-        const canvas = document.getElementById(modalElementId).querySelector(".pdf_canvas");
-        const context = canvas.getContext("2d");
-        const loadingTask = pdfjsLib.getDocument(path);
-        let pdfDoc = null,
-            pageNum = 1,
-            pageRendering = false,
-            pageNumPending = null,
-            zoom = 100;
+        this.modalElementId = "modal_" + opts.modalId;
+        this.path = opts.path;
+        this.scale = 1;
+        this.pdfDoc = null;
+        this.loadingTask = null;
+        this.pageNum = 1;
+        this.pageRendering = false;
+        this.pageNumPending = null;
+        this.zoom = 100;
+        this.destroyed = false;
 
-        this.renderPage = (num) => {
-            pageRendering = true;
-            loadingTask.promise.then(function (pdf) {
-                pdfDoc.getPage(num).then(function (page) {
-                    const viewport = page.getViewport({ scale: scale });
-                    canvas.height = viewport.height;
-                    canvas.width = viewport.width;
+        const modalElement = document.getElementById(this.modalElementId);
+        this.canvas = modalElement.querySelector(".pdf_canvas");
+        this.context = this.canvas.getContext("2d");
 
-                    const renderContext = {
-                        canvasContext: context,
-                        viewport: viewport,
-                    };
-                    const renderTask = page.render(renderContext);
-                    renderTask.promise.then(function () {
-                        pageRendering = false;
-                        if (pageNumPending !== null) {
-                            this.renderPage(pageNumPending);
-                            pageNumPending = null;
-                        }
-                    });
-                });
-            });
-            document.getElementById(modalElementId).querySelector(".page_num").textContent = num;
-        };
+        modalElement.querySelector(".previous_page").addEventListener("click", this.onPrevPage);
+        modalElement.querySelector(".next_page").addEventListener("click", this.onNextPage);
+        modalElement.querySelector(".zoom_in").addEventListener("click", this.zoomIn);
+        modalElement.querySelector(".zoom_out").addEventListener("click", this.zoomOut);
 
-        this.queueRenderPage = (num) => {
-            if (pageRendering) {
-                pageNumPending = num;
-            } else {
-                this.renderPage(num);
-            }
-        };
-
-        this.onPrevPage = () => {
-            if (pageNum <= 1) {
-                return;
-            }
-            pageNum--;
-            this.queueRenderPage(pageNum);
-        };
-
-        this.onNextPage = () => {
-            if (pageNum >= pdfDoc.numPages) {
-                return;
-            }
-            pageNum++;
-            this.queueRenderPage(pageNum);
-        };
-
-        this.zoomIn = () => {
-            if (zoom >= 200) {
-                return;
-            }
-            zoom = zoom + 10;
-            canvas.style.zoom = zoom + "%";
-        };
-
-        this.zoomOut = () => {
-            if (zoom <= 50) {
-                return;
-            }
-            zoom = zoom - 10;
-            canvas.style.zoom = zoom + "%";
-        };
-
-        document
-            .getElementById(modalElementId)
-            .querySelector(".previous_page")
-            .addEventListener("click", this.onPrevPage);
-        document.getElementById(modalElementId).querySelector(".next_page").addEventListener("click", this.onNextPage);
-        document.getElementById(modalElementId).querySelector(".zoom_in").addEventListener("click", this.zoomIn);
-        document.getElementById(modalElementId).querySelector(".zoom_out").addEventListener("click", this.zoomOut);
-
-        pdfjsLib.getDocument(path).promise.then((pdfDoc_) => {
-            pdfDoc = pdfDoc_;
-            document.getElementById(modalElementId).querySelector(".page_count").textContent = pdfDoc.numPages;
-            this.renderPage(pageNum);
+        // Fire-and-forget: the constructor stays synchronous (the
+        // filesystem caller does not await it). Load errors are shown
+        // in the modal instead of hanging it — see _load's catch.
+        this._load().catch((err) => {
+            console.warn("DocReader: failed to load PDF", err);
+            const count = modalElement.querySelector(".page_count");
+            if (count) count.textContent = "error";
         });
     }
+
+    async _load() {
+        // Resolves against THIS script's URL (src/classes/), not the
+        // document base — hence "../node_modules/...".
+        const pdfjsLib = await import("../node_modules/pdfjs-dist/legacy/build/pdf.mjs");
+        if (this.destroyed) return;
+        const base = document.baseURI;
+        const assetUrl = (relPath) => new URL("./node_modules/pdfjs-dist/" + relPath, base).href;
+        pdfjsLib.GlobalWorkerOptions.workerSrc = assetUrl("legacy/build/pdf.worker.min.mjs");
+        const data = await window.edex.fs.readFileBytes(this.path);
+        if (this.destroyed) return;
+        this.loadingTask = pdfjsLib.getDocument({
+            data,
+            standardFontDataUrl: assetUrl("standard_fonts/"),
+            cMapUrl: assetUrl("cmaps/"),
+            cMapPacked: true,
+        });
+        this.pdfDoc = await this.loadingTask.promise;
+        if (this.destroyed) return;
+        document.getElementById(this.modalElementId).querySelector(".page_count").textContent = this.pdfDoc.numPages;
+        this.renderPage(this.pageNum);
+    }
+
+    // Called when the modal closes (wired in filesystem.class.js via
+    // Modal.onclose). Safe to call before the load finishes or twice:
+    // destroy() on an already-destroyed task throws, so it is guarded,
+    // and a load aborted mid-flight rejects its promise, which the
+    // render code tolerates (see renderPage's catch).
+    async destroy() {
+        this.destroyed = true;
+        if (this.loadingTask && !this.loadingTask.destroyed) {
+            try {
+                await this.loadingTask.destroy();
+            } catch {
+                // Aborted load / already-destroyed worker: nothing to do.
+            }
+        }
+    }
+
+    renderPage = async (num) => {
+        if (this.destroyed || !this.pdfDoc) return;
+        this.pageRendering = true;
+        try {
+            const page = await this.pdfDoc.getPage(num);
+            const viewport = page.getViewport({ scale: this.scale });
+            this.canvas.height = viewport.height;
+            this.canvas.width = viewport.width;
+            await page.render({ canvasContext: this.context, viewport }).promise;
+        } catch (err) {
+            // Loading aborted (modal closed mid-render) — not an error.
+            if (!this.destroyed) console.warn("DocReader: render failed", err);
+        } finally {
+            this.pageRendering = false;
+        }
+        const numEl = document.getElementById(this.modalElementId);
+        if (numEl) numEl.querySelector(".page_num").textContent = num;
+        if (this.pageNumPending !== null) {
+            const pending = this.pageNumPending;
+            this.pageNumPending = null;
+            this.renderPage(pending);
+        }
+    };
+
+    queueRenderPage = (num) => {
+        if (this.pageRendering) {
+            this.pageNumPending = num;
+        } else {
+            this.renderPage(num);
+        }
+    };
+
+    onPrevPage = () => {
+        if (this.pageNum <= 1) {
+            return;
+        }
+        this.pageNum--;
+        this.queueRenderPage(this.pageNum);
+    };
+
+    onNextPage = () => {
+        if (this.pageNum >= this.pdfDoc.numPages) {
+            return;
+        }
+        this.pageNum++;
+        this.queueRenderPage(this.pageNum);
+    };
+
+    zoomIn = () => {
+        if (this.zoom >= 200) {
+            return;
+        }
+        this.zoom = this.zoom + 10;
+        this.canvas.style.zoom = this.zoom + "%";
+    };
+
+    zoomOut = () => {
+        if (this.zoom <= 50) {
+            return;
+        }
+        this.zoom = this.zoom - 10;
+        this.canvas.style.zoom = this.zoom + "%";
+    };
 }
 
 // Guarded: after the bridge flip the renderer has no `module` global

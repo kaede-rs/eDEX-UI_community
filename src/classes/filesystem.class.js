@@ -648,10 +648,14 @@ class FilesystemDisplay {
                         title: _escapeHtml(name),
                         html: html,
                     });
-                    new DocReader({
+                    const reader = new DocReader({
                         modalId: newModal.id,
                         path: block.path,
                     });
+                    // Phase 6: destroy the pdf.js loading task (and its
+                    // worker) when the modal closes; Modal.close() calls
+                    // onclose synchronously at close start.
+                    newModal.onclose = () => reader.destroy();
                     break;
                 }
                 default:

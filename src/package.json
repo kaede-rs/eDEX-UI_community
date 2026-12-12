@@ -35,7 +35,7 @@
         "maxmind": "4.3.2",
         "mime-types": "^3.0.2",
         "node-pty": "1.1.0",
-        "pdfjs-dist": "2.11.338",
+        "pdfjs-dist": "^6.5.438",
         "pretty-bytes": "7.2.0",
         "shell-env": "4.0.3",
         "signale": "1.4.0",
