@@ -56,9 +56,6 @@ const fs = require("fs");
 const https = require("https");
 const net = require("net");
 const mime = require("mime-types");
-// color 5 is ESM-only: require(esm) on Node 22.12+ returns the module
-// namespace, so the callable constructor lives on `.default`.
-const Color = require("color").default;
 const which = require("which");
 const geoLookup = require("./lib/geoLookup.js");
 const { isPublicIp } = require("./lib/ipAddress.js");
@@ -67,13 +64,13 @@ const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/va
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities, displayOnlyEntries } = require("./lib/fsCapabilities.js");
 const { registerApp } = require("./bridge/app.js");
+const { registerTerminal, terminalRegistry } = require("./bridge/terminal.js");
 const { registerAssets } = require("./bridge/assets.js");
 const { registerSettings } = require("./bridge/settings.js");
 const { shellShortcutsConfirmationDetail } = require("./lib/confirmPolicy.js");
 const { mirrorAssetsAsync } = require("./lib/assetMirror.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
-const { computeTerminalColors } = require("./lib/terminalColors.js");
 const { defaultSettings } = require("./lib/bootDefaults.js");
 const { writeFileAtomicSync, writeFileAtomic } = require("./lib/atomicWrite.js");
 const { reserveExtraTerminalSlot, releaseExtraTerminalSlot } = require("./lib/terminalSlots.js");
@@ -365,47 +362,7 @@ on(ipc, "edex:log:log", (e, type, content) => {
     signale[type](String(content).slice(0, 4096));
 });
 
-// terminal
-handle(ipc, "edex:terminal:computeColors", (e, colorFilter, themeColor) =>
-    computeTerminalColors(Color, colorFilter, themeColor)
-);
-// Per-launch terminal socket token, delivered only through this
-// bridge (Phase 10a). The registry is populated when terminals are
-// created in app.whenReady(); unknown ports are rejected.
-const terminalRegistry = new Map();
-handle(ipc, "edex:terminal:getConnection", (e, port) => {
-    if (!Number.isInteger(port)) reject("terminal port must be an integer");
-    const term = terminalRegistry.get(port);
-    if (!term) reject(`no terminal on port ${port}`);
-    return { port, token: term.token };
-});
-// Forward renderer -> terminal-server messages. The server registered
-// on(ipc, "terminal_channel-<port>") and expects the real IpcMainEvent
-// (it stores e.sender as its renderer), so re-emit with the same event.
-// Validated (§2.6): port is an integer, the command is "Renderer startup"
-// or "Resize", and Resize cols/rows are the zero-padded 3-digit strings
-// the client sends.
-on(ipc, "edex:terminal:send", (e, port, ...args) => {
-    if (!Number.isInteger(port)) {
-        signale.warn(`Bridge validation: terminal.send port must be an integer, got ${String(port)}`);
-        return;
-    }
-    if (args[0] !== "Renderer startup" && args[0] !== "Resize") {
-        signale.warn(`Bridge validation: unknown terminal command: ${String(args[0])}`);
-        return;
-    }
-    if (
-        args[0] === "Resize" &&
-        (typeof args[1] !== "string" ||
-            !/^\d{3}$/.test(args[1]) ||
-            typeof args[2] !== "string" ||
-            !/^\d{3}$/.test(args[2]))
-    ) {
-        signale.warn("Bridge validation: Resize cols/rows must be 3-digit numeric strings");
-        return;
-    }
-    ipc.emit(`terminal_channel-${port}`, e, ...args);
-});
+registerTerminal(ctx);
 
 // window
 handle(ipc, "edex:window:toggleFullscreen", () => {
