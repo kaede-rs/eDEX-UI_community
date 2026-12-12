@@ -45,6 +45,7 @@ const geoLookup = require("./lib/geoLookup.js");
 const { isPublicIp } = require("./lib/ipAddress.js");
 const { compareUpdateStatus } = require("./lib/updateStatus.js");
 const { validateSettings, validateWindowState } = require("./lib/validateSettings.js");
+const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const matchIcon = require("./assets/misc/file-icons-match.js");
 const fileIcons = require("./assets/icons/file-icons.json");
 const Terminal = require("./classes/terminal.class.js").Terminal;
@@ -307,8 +308,11 @@ ipc.handle("edex:window:minimize", () => {
 });
 ipc.handle("edex:window:setSize", (e, w, h) => {
     if (!Number.isInteger(w) || !Number.isInteger(h)) reject("setSize arguments must be integers");
-    // Clamp to sane bounds (§2.7).
-    getWin().setSize(Math.min(7680, Math.max(320, w)), Math.min(7680, Math.max(320, h)));
+    // Clamp to sane bounds (§2.7) and to the current display's work
+    // area, so the renderer's 16:9 resize loop can never grow the
+    // window past the output (Phase 8).
+    const workArea = screen.getDisplayMatching(getWin().getBounds()).workArea;
+    getWin().setSize(Math.min(workArea.width, Math.max(320, w)), Math.min(workArea.height, Math.max(320, h)));
     return true;
 });
 ipc.handle("edex:window:getSize", () => getWin().getSize());
@@ -909,27 +913,28 @@ function createWindow(settings) {
     } else {
         display = electron.screen.getPrimaryDisplay();
     }
-    // Size from the work area (DIP), not bounds+1: on Wayland with
-    // fractional scaling, bounds can report physical pixels while the
-    // window is sized in DIP, so a bounds-sized frameless window
-    // overflows the logical screen — right panel and keyboard cropped,
-    // vh-based text oversized (real-machine report, Phase 7). The
-    // work area is the logical size the compositor will actually give
-    // us; fullscreen lets the compositor decide entirely.
+    // Phase 8: do not derive the fullscreen size from reported
+    // display geometry at all. bounds+1 (upstream) and workArea
+    // (Phase 7) both overflowed the maintainer's Hyprland output — the
+    // reported geometry there does not match the logical size the
+    // compositor gives the window. For forced fullscreen, pass no
+    // explicit geometry and let the compositor size the window; the
+    // CSS layout then works from the real innerWidth/innerHeight.
+    // Explicit workArea geometry remains for windowed modes only.
+    // See src/lib/windowGeometry.js.
     signale.info(
-        `Display bounds ${JSON.stringify(display.bounds)} workArea ${JSON.stringify(display.workArea)} scaleFactor ${display.scaleFactor}`
+        `Display bounds ${JSON.stringify(display.bounds)} workArea ${JSON.stringify(display.workArea)} ` +
+            `size ${JSON.stringify(display.size)} workAreaSize ${JSON.stringify(display.workAreaSize)} ` +
+            `scaleFactor ${display.scaleFactor}`
     );
-    const { x, y, width, height } = display.workArea;
+    const geometry = planWindowGeometry(settings, display);
     win = new BrowserWindow({
         title: "eDEX-UI",
-        x,
-        y,
-        width,
-        height,
+        ...(geometry.bounds || {}),
         show: false,
         resizable: true,
         movable: settings.allowWindowed || false,
-        fullscreen: settings.forceFullscreen || false,
+        fullscreen: geometry.fullscreen,
         autoHideMenuBar: true,
         frame: settings.allowWindowed || false,
         backgroundColor: "#000000",
@@ -960,10 +965,45 @@ function createWindow(settings) {
 
     signale.complete("Frontend window created!");
     win.show();
-    if (!settings.allowWindowed) {
-        win.setResizable(false);
-    } else if (!require(lastWindowStateFile)["useFullscreen"]) {
+    if (settings.allowWindowed && !require(lastWindowStateFile)["useFullscreen"]) {
         win.setFullScreen(false);
+    }
+
+    // Phase 8: give the compositor a moment to configure the
+    // fullscreen window before locking resizability — setResizable(false)
+    // pins min/max size hints, which can freeze a not-yet-configured
+    // window at the wrong size. Then log the actual geometry (hard
+    // evidence for real-machine runs) and apply the no-WM fallback:
+    // without a window manager, no-geometry fullscreen stays at
+    // Electron's 800x600 default, so size from the work area then.
+    const settleWindowGeometry = async () => {
+        if (win.isDestroyed()) return;
+        if (needsGeometryFallback(settings, display, win.getBounds())) {
+            signale.warn(
+                `Fullscreen window stuck at ${JSON.stringify(win.getBounds())} (no WM?); ` +
+                    `sizing from workArea ${JSON.stringify(display.workArea)}`
+            );
+            win.setBounds(display.workArea);
+        }
+        if (!settings.allowWindowed) win.setResizable(false);
+        let inner = "unavailable";
+        try {
+            inner = JSON.stringify(
+                await win.webContents.executeJavaScript("[innerWidth, innerHeight, devicePixelRatio]")
+            );
+        } catch {
+            // Renderer not ready yet; the bounds line still counts.
+        }
+        signale.info(
+            `Window bounds ${JSON.stringify(win.getBounds())} contentBounds ${JSON.stringify(win.getContentBounds())} ` +
+                `fullscreen ${win.isFullScreen()} inner [width,height,devicePixelRatio] ${inner}`
+        );
+    };
+    if (settings.forceFullscreen && !settings.allowWindowed) {
+        setTimeout(settleWindowGeometry, 1200);
+    } else {
+        if (!settings.allowWindowed) win.setResizable(false);
+        win.webContents.once("did-finish-load", settleWindowGeometry);
     }
 
     // Forward window events the renderer listens to via window.edex
