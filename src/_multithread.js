@@ -18,7 +18,7 @@
     // Windows installs never build it; without it macOS temperature
     // readings are empty, nothing else changes.
 
-    // Phase 10b: at most two workers, forked lazily on the first
+    // At most two workers, forked lazily on the first
     // systeminformation call. The old code forked up to seven workers
     // before the window existed; each is a full Node process.
     const MAX_WORKERS = Math.max(1, Math.min(2, os.cpus().length - 1));
@@ -46,7 +46,7 @@
         cpuCurrentSpeed: 900,
         cpuTemperature: 4900,
         networkStats: 900,
-        networkConnections: 2900,
+        networkConnections: 4900,
         mem: 1400,
     };
     // Cache is bounded: keys are method+args, args are allowlisted
@@ -71,7 +71,7 @@
     let siInvokes = 0;
     let siPushes = 0;
     let lastCallAt = Date.now();
-    // Respawn backoff/fallback policy (Phase 12a): a worker crashing
+    // Respawn backoff/fallback policy : a worker crashing
     // on startup must not fork-loop; after repeated rapid exits the
     // pool stops forking for a cooldown and dispatch runs si in the
     // main process. Intentional (idle) stops are per-worker flags.
@@ -103,10 +103,12 @@
             intentionalStop: false,
             stopping: false,
             firstResponseLogged: false,
+            lastPendingAt: Date.now(),
+            busySince: 0,
         });
         worker.on("message", (parsed) => {
             if (!parsed || typeof parsed !== "object") return;
-            // Respawn cost evidence (Phase 12b): fork -> first
+            // Respawn cost evidence : fork -> first
             // answered call, the latency a panel sees after the
             // pool idle-stopped while hidden.
             const self = workers.get(worker.id);
@@ -121,7 +123,10 @@
             queue.delete(parsed.id);
             clearTimeout(pending.timer);
             const entry = workers.get(pending.workerId);
-            if (entry) entry.pending.delete(parsed.id);
+            if (entry) {
+                entry.pending.delete(parsed.id);
+                entry.lastPendingAt = Date.now();
+            }
             if (parsed.error) pending.reject(new Error(parsed.error));
             else pending.resolve(parsed.res);
         });
@@ -138,7 +143,7 @@
                     }
                 }
             }
-            // Respawn per backoff policy (Phase 12a). Idle-stop sets
+            // Respawn per backoff policy . Idle-stop sets
             // intentionalStop on the entry before killing, so it never
             // counts as a crash and never triggers a respawn — even if
             // a new call lands between kill() and this exit event.
@@ -178,6 +183,23 @@
         if (liveWorkers().length === 0 && backoff.canFork(Date.now())) forkWorker();
     }
     setInterval(() => {
+        // Per-worker retirement: a second worker forked for a
+        // burst must not linger for the whole session just
+        // because the pool as a whole never goes idle while
+        // visible (measured: steady state was 2 workers /
+        // ~240MB, not the intended 1). Retire surplus workers
+        // with no pending work for WORKER_IDLE_MS; intentional
+        // stop, so no crash backoff.
+        const surplus = liveWorkers()
+            .filter((entry) => entry.pending.size === 0 && Date.now() - entry.lastPendingAt > WORKER_IDLE_MS)
+            .sort((a, b) => a.lastPendingAt - b.lastPendingAt);
+        while (liveWorkers().length > 1 && surplus.length) {
+            const entry = surplus.shift();
+            entry.intentionalStop = true;
+            entry.stopping = true;
+            entry.worker.kill();
+            signale.info("systeminformation surplus worker retired (steady state is one worker)");
+        }
         const live = liveWorkers();
         if (live.length && Date.now() - lastCallAt > WORKER_IDLE_MS && queue.size === 0) {
             for (const entry of live) {
@@ -186,7 +208,7 @@
                 entry.worker.kill();
             }
             // Entries stay in the map until their exit event reads
-            // intentionalStop (Phase 12b bugfix): clearing the map
+            // intentionalStop (earlier bugfix): clearing the map
             // here made every idle-stop look like a crash, so the
             // backoff respawned the pool and this interval killed
             // it again — a fork/kill loop for as long as the window
@@ -207,9 +229,22 @@
     function dispatch(type, arg) {
         ensureWorkers();
         let entry = leastBusyWorker();
-        if (entry && entry.pending.size >= 8 && liveWorkers().length < MAX_WORKERS && backoff.canFork(Date.now())) {
-            forkWorker();
-            entry = leastBusyWorker();
+        // Second worker only under sustained load: the startup
+        // burst queues >=8 briefly and used to fork a worker
+        // that then stayed for the session. Queue absorbs
+        // bursts; fork only if still saturated after 2s.
+        if (entry && entry.pending.size >= 8) {
+            if (!entry.busySince) entry.busySince = Date.now();
+            if (
+                Date.now() - entry.busySince > 2000 &&
+                liveWorkers().length < MAX_WORKERS &&
+                backoff.canFork(Date.now())
+            ) {
+                forkWorker();
+                entry = leastBusyWorker();
+            }
+        } else if (entry) {
+            entry.busySince = 0;
         }
         if (!entry) return si[type](...(arg === undefined ? [] : [arg]));
         const id = ++requestID;
@@ -223,6 +258,7 @@
             timer.unref();
             queue.set(id, { resolve, reject, timer, workerId: entry.worker.id });
             entry.pending.add(id);
+            entry.lastPendingAt = Date.now();
             entry.worker.postMessage({ id, type, arg });
         });
     }
@@ -232,7 +268,7 @@
     // recurring IPC transfer). processesAggTop is the toplist's
     // excludeThreads view (same-name cpu/mem merged, the default
     // setting) computed here instead of shipping the full list to
-    // the renderer every 2s for it to merge (Phase 12b).
+    // the renderer every 2s for it to merge .
     function transformResult(type, value) {
         if (type === "processesCount") return { all: value.all };
         if (type === "processesTop" || type === "processesAggTop") {
@@ -299,7 +335,7 @@
         return callSysinfo(type, normalizedArgs);
     });
 
-    // Aggregated polling + diff push (Phase 12b): while subscribed
+    // Aggregated polling + diff push : while subscribed
     // and visible, main polls SI_POLL_SCHEDULE and pushes changed
     // values in one message per tick; the renderer proxy answers
     // panel polls from those values instead of invoking per poll
@@ -314,7 +350,7 @@
         iface: null,
         timer: null,
         lastRunAt: new Map(),
-        lastPushedJson: new Map(),
+        lastPushedValue: new Map(),
         lastPushedAt: new Map(),
         ticking: false,
     };
@@ -361,14 +397,14 @@
             );
             const changed = {};
             for (const [key, update] of Object.entries(updates)) {
-                const diff = diffPushValue(poller.lastPushedJson.get(key), update.value);
+                const diff = diffPushValue(poller.lastPushedValue.get(key), update.value);
                 // Heartbeat: unchanged values re-push at most every
                 // 30s so the renderer's staleness expiry (which
                 // falls back to invoke if the poller dies) does not
                 // fire for legitimately static data.
                 const heartbeat = Date.now() - (poller.lastPushedAt.get(key) || 0) >= 30000;
                 if (diff.changed || heartbeat) {
-                    poller.lastPushedJson.set(key, diff.json);
+                    poller.lastPushedValue.set(key, diff.value);
                     poller.lastPushedAt.set(key, Date.now());
                     changed[key] = update;
                 }
@@ -397,7 +433,7 @@
         poller.subscribed = true;
         // Fresh values immediately, not at the next panel poll.
         poller.lastRunAt.clear();
-        poller.lastPushedJson.clear();
+        poller.lastPushedValue.clear();
         setPollerActive(poller.active);
         pollTick();
     });

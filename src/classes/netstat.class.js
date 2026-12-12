@@ -29,6 +29,7 @@ class Netstat {
         this.iface = null;
         this.failedAttempts = {};
         this.runsBeforeGeoIPUpdate = 0;
+        this._pollCount = 0;
 
         // Init updaters
         this.updateInfo();
@@ -138,9 +139,22 @@ class Netstat {
                     this.runsBeforeGeoIPUpdate = this.runsBeforeGeoIPUpdate - 1;
                 }
 
-                const p = await window.edex.net.ping(window.settings.pingAddr || "1.1.1.1", 80, net.ip4).catch(() => {
-                    offline = true;
-                });
+                // Ping at 4s, not every 2s poll: it is a TCP
+                // connect + IPC round trip for a label that
+                // changes slowly. Offline state still refreshes
+                // on the ping cadence; interface/IP at 2s.
+                this._pollCount++;
+                let p;
+                if (this._pollCount % 2 === 0 && this._lastPing !== undefined) {
+                    offline = this._lastPingOffline === true;
+                    p = this._lastPing;
+                } else {
+                    p = await window.edex.net.ping(window.settings.pingAddr || "1.1.1.1", 80, net.ip4).catch(() => {
+                        offline = true;
+                    });
+                    this._lastPing = p;
+                    this._lastPingOffline = offline;
+                }
 
                 this.offline = offline;
                 if (offline) {

@@ -59,7 +59,7 @@ class Cpuinfo {
             for (let i = 0; i < 2; i++) {
                 this.charts.push(
                     new SmoothieChart({
-                        limitFPS: 30,
+                        limitFPS: 15,
                         responsive: true,
                         millisPerPixel: 50,
                         grid: {

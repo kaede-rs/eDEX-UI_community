@@ -1,3 +1,26 @@
+// Shared 1s tick for server terminals: one timer for all tabs
+// instead of one interval per terminal (max 5). Each server
+// instance registers its probe callback; the timer stops when
+// the last one unregisters.
+const _terminalTickers = new Set();
+let _terminalTickTimer = null;
+function _registerTerminalTicker(fn) {
+    _terminalTickers.add(fn);
+    if (!_terminalTickTimer) {
+        _terminalTickTimer = setInterval(() => {
+            for (const tick of [..._terminalTickers]) tick();
+        }, 1000);
+        if (_terminalTickTimer.unref) _terminalTickTimer.unref();
+    }
+    return () => {
+        _terminalTickers.delete(fn);
+        if (_terminalTickers.size === 0 && _terminalTickTimer) {
+            clearInterval(_terminalTickTimer);
+            _terminalTickTimer = null;
+        }
+    };
+}
+
 class Terminal {
     constructor(opts) {
         if (opts.role === "client") {
@@ -83,7 +106,7 @@ class Terminal {
             // on top with a DOM-renderer fallback — a failed context
             // must not throw at terminal construction. The ligatures
             // addon ships ESM-only; dynamic import() from the file://
-            // page loads it sandboxed (Phase 11a). Failure is a quiet
+            // page loads it sandboxed . Failure is a quiet
             // no-op, not a warning on every terminal creation.
             (async () => {
                 try {
@@ -109,7 +132,7 @@ class Terminal {
                 return true;
             });
             // Prevent soft-keyboard on touch devices #733. Scoped to
-            // this terminal's own textarea (Phase 12a): the old
+            // this terminal's own textarea : the old
             // document-wide query hit every tab's textarea on each
             // construction, and the F11 handler below only ever bound
             // to the first tab's.
@@ -153,11 +176,12 @@ class Terminal {
             };
 
             // The terminal socket requires a per-launch token that
-            // main delivers only through the bridge (Phase 10a); the
+            // main delivers only through the bridge ; the
             // server binds loopback and rejects tokenless handshakes,
             // so other local processes / web pages cannot get a shell.
             this.socket = null;
             this._socketQueue = [];
+            this._socketQueueBytes = 0;
             // onclose fires exactly once: the socket close event and
             // a failed connect attempt both lead here, and the tab
             // teardown behind onclose is not idempotent.
@@ -169,7 +193,7 @@ class Terminal {
             };
             this._connectOnce = async () => {
                 const connection = await window.edex.terminal.getConnection(this.port);
-                // Token in the subprotocol header, not the URL (Phase 11a).
+                // Token in the subprotocol header, not the URL .
                 const socket = new WebSocket(`ws://127.0.0.1:${connection.port}/`, ["edex-terminal", connection.token]);
                 this.socket = socket;
                 socket.addEventListener("message", this._onSocketMessage);
@@ -181,6 +205,7 @@ class Terminal {
                         this.term.loadAddon(attachAddon);
                         for (const queued of this._socketQueue) socket.send(queued);
                         this._socketQueue = [];
+                        this._socketQueueBytes = 0;
                         this.fit();
                         resolve();
                     };
@@ -309,7 +334,7 @@ class Terminal {
 
                 // Custom fixes based on window ratio, see #302.
                 // Window inner size, not screen.width/height
-                // (Phase 12a): multi-monitor/windowed terminals are
+                // : multi-monitor/windowed terminals are
                 // not the size of the display they sit on.
                 const { x, y } = window.terminalFitCorrection(
                     window.innerWidth,
@@ -335,14 +360,14 @@ class Terminal {
                     this.socket.send(cmd);
                 } else {
                     // Bounded queue: input typed while disconnected
-                    // must not accumulate without limit (Phase 11a).
+                    // must not accumulate without limit .
                     // Oldest entries drop first; there is no
                     // auto-reconnect — a closed tab is recreated by
                     // the tab UI, which re-reads the connection.
                     this._socketQueue.push(cmd);
-                    let queuedBytes = this._socketQueue.reduce((sum, entry) => sum + entry.length, 0);
-                    while (this._socketQueue.length > 100 || queuedBytes > 1024 * 1024) {
-                        queuedBytes -= this._socketQueue.shift().length;
+                    this._socketQueueBytes += cmd.length;
+                    while (this._socketQueue.length > 100 || this._socketQueueBytes > 1024 * 1024) {
+                        this._socketQueueBytes -= this._socketQueue.shift().length;
                     }
                 }
             };
@@ -360,7 +385,7 @@ class Terminal {
                 },
                 paste: async () => {
                     // Strip bracketed-paste escapes/control chars
-                    // before typing into the shell (Phase 12a): a
+                    // before typing into the shell : a
                     // pasted ESC[201~ must not end bracketed paste
                     // early and execute the rest as keystrokes.
                     const text = window.sanitizePasteText(await window.edex.clipboard.readText());
@@ -393,7 +418,7 @@ class Terminal {
             this.renderer = null;
             this.port = opts.port || 3000;
 
-            // Separate flags (Phase 11a): _ttyExited is set by
+            // Separate flags : _ttyExited is set by
             // onExit, _tornDown by close(). Sharing one flag made
             // close() early-return after shell exit, leaking the
             // interval/wss/IPC listener and colliding on respawn.
@@ -421,7 +446,7 @@ class Terminal {
                         case "Darwin":
                             // execFile with an argv array: pid is a
                             // number from node-pty, but no shell ever
-                            // parses this command (Phase 10a).
+                            // parses this command .
                             require("child_process").execFile(
                                 "lsof",
                                 ["-a", "-d", "cwd", "-p", String(pid), "-Fn"],
@@ -471,8 +496,9 @@ class Terminal {
             this._nextTickUpdateProcess = false;
             this._lastCwdProbe = 0;
             this._lastProcessProbe = 0;
-            this._tick = setInterval(() => {
-                // Phase 10b: cwd/process probes spawn lsof/ps; run
+            this._processProbeWanted = true;
+            this._unregisterTick = _registerTerminalTicker(() => {
+                // cwd/process probes spawn lsof/ps; run
                 // each at most every 2s and only after terminal data.
                 if (
                     this._nextTickUpdateTtyCWD &&
@@ -485,6 +511,7 @@ class Terminal {
                         .then((cwd) => {
                             if (this.tty._cwd === cwd) return;
                             this.tty._cwd = cwd;
+                            this._processProbeWanted = true;
                             if (typeof opts.onCwdChange === "function") opts.onCwdChange(cwd);
                             if (this.renderer) {
                                 this.renderer.send("terminal_channel-" + this.port, "New cwd", cwd);
@@ -507,8 +534,14 @@ class Terminal {
                         });
                 }
 
-                if (this.renderer && this._nextTickUpdateProcess && Date.now() - this._lastProcessProbe >= 2000) {
+                if (
+                    this.renderer &&
+                    this._nextTickUpdateProcess &&
+                    (this._processProbeWanted || Date.now() - this._lastProcessProbe >= 10000) &&
+                    Date.now() - this._lastProcessProbe >= 2000
+                ) {
                     this._nextTickUpdateProcess = false;
+                    this._processProbeWanted = false;
                     this._lastProcessProbe = Date.now();
                     this._getTtyProcess(this.tty)
                         .then((process) => {
@@ -529,7 +562,7 @@ class Terminal {
                             }
                         });
                 }
-            }, 1000);
+            });
 
             this.tty = this.Pty.spawn(
                 opts.shell || "bash",
@@ -551,7 +584,7 @@ class Terminal {
                 this.onclosed(exitCode, signal);
             });
 
-            // Loopback-only bind + per-launch token (Phase 10a):
+            // Loopback-only bind + per-launch token :
             // this socket is a shell, so it must not be reachable
             // from the LAN or by other local processes/web pages.
             this.token = generateTerminalToken();
@@ -585,7 +618,7 @@ class Terminal {
             this.wss.once("listening", () => this._resolveListening());
             this.wss.on("error", (err) => {
                 // e.g. EADDRINUSE on respawn: log, never crash main
-                // via uncaughtException (Phase 11a).
+                // via uncaughtException .
                 console.error(`Terminal websocket error on port ${this.port}:`, err.message);
                 this._rejectListening(err);
             });
@@ -655,7 +688,7 @@ class Terminal {
             this.close = () => {
                 if (this._tornDown) return;
                 this._tornDown = true;
-                clearInterval(this._tick);
+                if (this._unregisterTick) this._unregisterTick();
                 if (this._dataDisposable) {
                     this._dataDisposable.dispose();
                     this._dataDisposable = null;

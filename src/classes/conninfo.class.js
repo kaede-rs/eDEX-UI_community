@@ -34,7 +34,7 @@ class Conninfo {
         // Set chart options
         const chartOptions = [
             {
-                limitFPS: 40,
+                limitFPS: 15,
                 responsive: true,
                 millisPerPixel: 70,
                 interpolation: "linear",

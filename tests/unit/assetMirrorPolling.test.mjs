@@ -80,8 +80,12 @@ test("duePollEntries: never-run is due, interval gates, iface gates networkStats
 test("diffPushValue: unchanged static data does not push", () => {
     const first = diffPushValue(undefined, { percent: 80 });
     assert.equal(first.changed, true);
-    assert.equal(diffPushValue(first.json, { percent: 80 }).changed, false);
-    assert.equal(diffPushValue(first.json, { percent: 79 }).changed, true);
+    assert.equal(diffPushValue(first.value, { percent: 80 }).changed, false);
+    assert.equal(diffPushValue(first.value, { percent: 79 }).changed, true);
+    // Structural, not JSON: key order and nesting.
+    assert.equal(diffPushValue({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] }).changed, false);
+    assert.equal(diffPushValue({ a: [1, { b: 2 }] }, { a: [1, { b: 3 }] }).changed, true);
+    assert.equal(diffPushValue([1, 2], [1, 2, 3]).changed, true);
 });
 
 test("sysinfo policy allows processesAggTop view, still rejects unknown", () => {
