@@ -33,15 +33,39 @@
         }
         return loaded.get(src);
     }
+    const loadedCss = new Map();
+    function loadCssOnce(href) {
+        if (!loadedCss.has(href)) {
+            loadedCss.set(
+                href,
+                new Promise((resolve) => {
+                    const link = document.createElement("link");
+                    link.rel = "stylesheet";
+                    link.href = href;
+                    // Stylesheet load events are unreliable for
+                    // file:// in some Chromium builds (observed:
+                    // never fired, initUI hung). CSS applies when
+                    // it arrives regardless; never gate boot on it.
+                    const done = () => resolve();
+                    link.onload = done;
+                    link.onerror = done;
+                    setTimeout(done, 1500);
+                    document.head.appendChild(link);
+                })
+            );
+        }
+        return loadedCss.get(href);
+    }
     if (typeof window !== "undefined") {
         const w = /** @type {any} */ (window);
         w.edexState = w.edexState || {};
         w.pollWhileVisible = pollWhileVisible;
         w.stopChartsWhenHidden = stopChartsWhenHidden;
         w.loadScriptOnce = loadScriptOnce;
+        w.loadCssOnce = loadCssOnce;
         w.edexState.pollWhileVisible = pollWhileVisible;
     }
     if (typeof module !== "undefined" && module.exports) {
-        module.exports = { pollWhileVisible, stopChartsWhenHidden, loadScriptOnce };
+        module.exports = { pollWhileVisible, stopChartsWhenHidden, loadScriptOnce, loadCssOnce };
     }
 })();

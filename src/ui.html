@@ -21,29 +21,16 @@
         <!-- Load dependency css -->
         <!-- augmented-ui 2.0.0 renamed its bundle augmented.css ->
              augmented-ui.css (Phase 6) -->
-        <link rel="stylesheet" href="node_modules/augmented-ui/augmented-ui.css" />
+        <link rel="stylesheet" href="node_modules/augmented-ui/augmented-ui.min.css" />
         <!-- Load main css -->
         <link rel="stylesheet" href="assets/css/main.css" />
         <link rel="stylesheet" href="assets/css/modal.css" />
         <link rel="stylesheet" href="assets/css/boot_screen.css" />
-        <link rel="stylesheet" href="assets/css/media_player.css" />
-        <!-- Load main modules css -->
+        <!-- Panel/filesystem/keyboard CSS loads lazily with the
+             panel classes (loadPanelClasses in _renderer.js):
+             ~150KB of CSS that first paint (boot screen) does
+             not need. main/modal/boot/main_shell stay here. -->
         <link rel="stylesheet" href="assets/css/main_shell.css" />
-        <link rel="stylesheet" href="assets/css/filesystem.css" />
-        <link rel="stylesheet" href="assets/css/keyboard.css" />
-        <!-- Load secondary modules css -->
-        <link rel="stylesheet" href="assets/css/mod_column.css" />
-        <link rel="stylesheet" href="assets/css/mod_clock.css" />
-        <link rel="stylesheet" href="assets/css/mod_sysinfo.css" />
-        <link rel="stylesheet" href="assets/css/mod_hardwareInspector.css" />
-        <link rel="stylesheet" href="assets/css/mod_cpuinfo.css" />
-        <link rel="stylesheet" href="assets/css/mod_netstat.css" />
-        <link rel="stylesheet" href="assets/css/mod_conninfo.css" />
-        <link rel="stylesheet" href="assets/css/mod_globe.css" />
-        <link rel="stylesheet" href="assets/css/mod_ramwatcher.css" />
-        <link rel="stylesheet" href="assets/css/mod_toplist.css" />
-        <link rel="stylesheet" href="assets/css/mod_fuzzyFinder.css" />
-        <link rel="stylesheet" href="assets/css/mod_processlist.css" />
         <!-- Load extra CSS -->
         <link rel="stylesheet" href="assets/css/extra_ratios.css" />
 
@@ -51,7 +38,9 @@
         <!-- pdf.js 6 is ESM-only (Phase 6): no classic <script> tag.
              docReader.class.js lazy-imports
              pdfjs-dist/legacy/build/pdf.mjs when a PDF is opened. -->
-        <!-- UMD browser builds: xterm + attach/fit addons only.
+        <!-- UMD browser builds: xterm + attach/fit addons load
+             lazily from _renderer.js (parallel with boot IPC), so
+             the boot screen paints before ~490KB of xterm parses.
              howler, smoothie and the webgl addon load lazily at
              first use via loadScriptOnce (lib/pollWhileVisible.js)
              and the vendored globe set window globals the classes use now
@@ -59,9 +48,6 @@
              as @xterm/* (the xterm / xterm-addon-* packages are deprecated).
              The ligatures addon ships ESM-only; terminal.class.js
              dynamic-imports it (Phase 11a). -->
-        <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
-        <script src="node_modules/@xterm/addon-attach/lib/addon-attach.js"></script>
-        <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
         <!-- Load shared libs (classic scripts: window.generateId, etc.) -->
         <script src="lib/generateId.js"></script>
         <script src="lib/formatBytes.js"></script>

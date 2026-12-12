@@ -657,11 +657,6 @@ async function initApp() {
             return { ...process.env };
         });
 
-    // Support for multithreaded systeminformation calls (workers fork
-    // lazily on first use, so this no longer blocks startup).
-    signale.pending("Starting multithreaded calls controller...");
-    require("./_multithread.js");
-
     // settings.port may be taken by another process:
     // probe before the window exists so getAppInfo carries the
     // actual port, and fall back to the next free one instead of a
@@ -682,6 +677,13 @@ async function initApp() {
     }
 
     createWindow(settings);
+
+    // Multithreaded systeminformation controller: required after
+    // window creation (its systeminformation tree is ~720KB of
+    // lib code) but synchronously, before the page can subscribe.
+    // Workers fork lazily on first use.
+    signale.pending("Starting multithreaded calls controller...");
+    require("./_multithread.js");
 
     // Deferred pre-window work: asset mirror + version
     // history run async now that the window exists; the renderer's

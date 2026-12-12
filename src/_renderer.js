@@ -418,10 +418,30 @@ const PANEL_CLASS_SCRIPTS = [
     "classes/updateChecker.class.js",
     "settingsEditor.js",
 ];
+const PANEL_CSS = [
+    "assets/css/media_player.css",
+    "assets/css/filesystem.css",
+    "assets/css/keyboard.css",
+    "assets/css/mod_column.css",
+    "assets/css/mod_clock.css",
+    "assets/css/mod_sysinfo.css",
+    "assets/css/mod_hardwareInspector.css",
+    "assets/css/mod_cpuinfo.css",
+    "assets/css/mod_netstat.css",
+    "assets/css/mod_conninfo.css",
+    "assets/css/mod_globe.css",
+    "assets/css/mod_ramwatcher.css",
+    "assets/css/mod_toplist.css",
+    "assets/css/mod_fuzzyFinder.css",
+    "assets/css/mod_processlist.css",
+];
 let panelClassesPromise = null;
 function loadPanelClasses() {
     if (!panelClassesPromise) {
-        panelClassesPromise = Promise.all(PANEL_CLASS_SCRIPTS.map((src) => loadScriptOnce(src)));
+        panelClassesPromise = Promise.all([
+            ...PANEL_CLASS_SCRIPTS.map((src) => loadScriptOnce(src)),
+            ...PANEL_CSS.map((href) => loadCssOnce(href)),
+        ]);
         // boot() starts this long before initUI awaits it; keep an
         // early failure from surfacing as an unhandled rejection.
         // Awaiting the original promise still throws into initUI.
@@ -452,8 +472,18 @@ window.openSettings = openSettingsStub;
 
 // Build the tab strip + main terminal client. Called at the very
 // start of initUI so connection overlaps the intro animation.
+// xterm UMD bundles (~490KB) load in parallel with boot IPC /
+// intro instead of blocking first paint in ui.html head.
+// createMainTerminal waits for this via prepareEarlyTerminal.
+const xtermReady = Promise.all([
+    loadScriptOnce("node_modules/@xterm/xterm/lib/xterm.js"),
+    loadScriptOnce("node_modules/@xterm/addon-attach/lib/addon-attach.js"),
+    loadScriptOnce("node_modules/@xterm/addon-fit/lib/addon-fit.js"),
+]);
+xtermReady.catch(() => {}); // awaited in prepareEarlyTerminal
+let mainTerminalReady = null;
 function prepareEarlyTerminal() {
-    if (document.getElementById("main_shell")) return;
+    if (document.getElementById("main_shell")) return mainTerminalReady;
     document.body.insertAdjacentHTML(
         "beforeend",
         `<section id="main_shell" style="height:0%;width:0%;opacity:0;margin-bottom:30vh;" data-augmented-ui="bl-clip tr-clip border">
@@ -461,7 +491,8 @@ function prepareEarlyTerminal() {
         <h1 id="main_shell_greeting"></h1>
     </section>`
     );
-    createMainTerminal();
+    mainTerminalReady = xtermReady.then(() => createMainTerminal());
+    return mainTerminalReady;
 }
 
 function createMainTerminal() {
@@ -675,6 +706,7 @@ async function initUI() {
 
     document.getElementById("main_shell").setAttribute("style", "opacity: 0;");
     await keyboardReady;
+    await prepareEarlyTerminal();
 
     await _delay(10);
 

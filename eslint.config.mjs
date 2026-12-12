@@ -72,6 +72,7 @@ export default [
                 pollWhileVisible: "readonly",
                 stopChartsWhenHidden: "readonly",
                 loadScriptOnce: "readonly",
+                loadCssOnce: "readonly",
                 _escapeHtml: "readonly",
                 _loadTheme: "readonly",
                 settings: "readonly",

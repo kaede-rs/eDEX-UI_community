@@ -1,5 +1,5 @@
 // Mirror bundled assets (themes/keyboards/fonts) into userData
-// without clobbering user edits (Phase 12a). A manifest in the
+// without clobbering user edits . A manifest in the
 // destination dir records the sha256 of each file as last mirrored
 // from the bundle:
 // - dest missing            -> copy, record hash
@@ -12,7 +12,7 @@
 // The old size+mtime heuristic overwrote any same-name theme whose
 // size changed, user edit or not.
 //
-// mirrorAssetsAsync (Phase 12b) is the boot path: the sync mirror
+// mirrorAssetsAsync is the boot path: the sync mirror
 // hashed ~750KB on both sides before the window existed (~98ms
 // fresh install, ~6ms warm, measured), so it now runs after window
 // creation and the theme/keyboard bridge handlers await it. The
@@ -57,6 +57,23 @@ function parseManifest(raw) {
     }
 }
 
+// Manifest v2 entries carry stat fingerprints alongside the
+// hash: when src and dest size+mtime both match the recorded
+// values, the files are unchanged since the last mirror and
+// hashing (~750KB both sides) is skipped entirely. Legacy
+// string entries (hash only) hash once and upgrade in place.
+function manifestEntry(raw) {
+    if (typeof raw === "string") return { hash: raw };
+    if (raw && typeof raw === "object" && typeof raw.hash === "string") return raw;
+    return {};
+}
+function statFingerprint(stat) {
+    return stat ? { size: stat.size, mtimeMs: Math.round(stat.mtimeMs) } : null;
+}
+function fingerprintMatches(recorded, stat) {
+    return recorded && stat && recorded.size === stat.size && recorded.mtimeMs === Math.round(stat.mtimeMs);
+}
+
 function mirrorAssets(srcDir, destDir) {
     let manifest = {};
     try {
@@ -75,18 +92,43 @@ function mirrorAssets(srcDir, destDir) {
             continue;
         }
         if (!srcStat.isFile()) continue;
-        const srcHash = hashBuffer(fs.readFileSync(src));
-        /** @type {string | null} */
-        let destHash = null;
+        const entry = manifestEntry(manifest[name]);
+        /** @type {import("fs").Stats | null} */
+        let destStat = null;
         try {
-            destHash = hashBuffer(fs.readFileSync(dest));
+            destStat = fs.statSync(dest);
         } catch {
             // Missing destination: copy below.
         }
-        const decision = mirrorDecision(srcHash, destHash, manifest[name]);
-        if (decision.action === "copy") copyFileAtomicSync(src, dest);
-        if (decision.recordHash !== null) {
-            manifest[name] = decision.recordHash;
+        if (fingerprintMatches(entry.src, srcStat) && fingerprintMatches(entry.dest, destStat)) {
+            continue; // Unchanged since last mirror: no hashing.
+        }
+        const srcHash = hashBuffer(fs.readFileSync(src));
+        /** @type {string | null} */
+        let destHash = null;
+        if (destStat) {
+            try {
+                destHash = hashBuffer(fs.readFileSync(dest));
+            } catch {
+                destStat = null;
+            }
+        }
+        const decision = mirrorDecision(srcHash, destHash, entry.hash);
+        if (decision.action === "copy") {
+            copyFileAtomicSync(src, dest);
+            try {
+                destStat = fs.statSync(dest);
+            } catch {
+                destStat = null;
+            }
+        }
+        const recordHash = decision.recordHash !== null ? decision.recordHash : entry.hash;
+        if (recordHash) {
+            manifest[name] = {
+                hash: recordHash,
+                src: statFingerprint(srcStat),
+                dest: statFingerprint(destStat),
+            };
             manifestChanged = true;
         }
     }
@@ -116,18 +158,43 @@ async function mirrorAssetsAsync(srcDir, destDir) {
                 return;
             }
             if (!srcStat.isFile()) return;
-            const srcHash = hashBuffer(await fs.promises.readFile(src));
-            /** @type {string | null} */
-            let destHash = null;
+            const entry = manifestEntry(manifest[name]);
+            /** @type {import("fs").Stats | null} */
+            let destStat = null;
             try {
-                destHash = hashBuffer(await fs.promises.readFile(dest));
+                destStat = await fs.promises.stat(dest);
             } catch {
                 // Missing destination: copy below.
             }
-            const decision = mirrorDecision(srcHash, destHash, manifest[name]);
-            if (decision.action === "copy") await copyFileAtomic(src, dest);
-            if (decision.recordHash !== null) {
-                manifest[name] = decision.recordHash;
+            if (fingerprintMatches(entry.src, srcStat) && fingerprintMatches(entry.dest, destStat)) {
+                return; // Unchanged since last mirror: no hashing.
+            }
+            const srcHash = hashBuffer(await fs.promises.readFile(src));
+            /** @type {string | null} */
+            let destHash = null;
+            if (destStat) {
+                try {
+                    destHash = hashBuffer(await fs.promises.readFile(dest));
+                } catch {
+                    destStat = null;
+                }
+            }
+            const decision = mirrorDecision(srcHash, destHash, entry.hash);
+            if (decision.action === "copy") {
+                await copyFileAtomic(src, dest);
+                try {
+                    destStat = await fs.promises.stat(dest);
+                } catch {
+                    destStat = null;
+                }
+            }
+            const recordHash = decision.recordHash !== null ? decision.recordHash : entry.hash;
+            if (recordHash) {
+                manifest[name] = {
+                    hash: recordHash,
+                    src: statFingerprint(srcStat),
+                    dest: statFingerprint(destStat),
+                };
                 manifestChanged = true;
             }
         })

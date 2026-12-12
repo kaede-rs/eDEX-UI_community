@@ -446,7 +446,7 @@ class FilesystemDisplay {
 
         this.render = async (originBlockList, isDiskView) => {
             // Work on a clone of the blocklist to avoid altering fsDisp.cwd
-            const blockList = JSON.parse(JSON.stringify(originBlockList));
+            const blockList = originBlockList.map((e) => ({ ...e }));
 
             if (this.failed === true) return false;
 
@@ -456,7 +456,7 @@ class FilesystemDisplay {
             await this._ensureIcons();
             // One round-trip for all icon matches (main owns the
             // matcher), skipped when the name list is unchanged.
-            const namesKey = JSON.stringify(blockList.map((e) => e.name));
+            const namesKey = blockList.map((e) => e.name).join("\0");
             let iconNames;
             if (this._iconNamesCache.key === namesKey) {
                 iconNames = this._iconNamesCache.names;
@@ -619,8 +619,19 @@ class FilesystemDisplay {
                 rows.push({
                     // Identity across renders: action + path (name
                     // for the path-less showDisks/up entries).
+                    // Signature is the field tuple, not the built
+                    // HTML (which embeds the whole icon SVG).
                     key: `${action}:${e.path || e.name}`,
-                    html: `${className}|${action}|${innerHTML}`,
+                    html: [
+                        className,
+                        action,
+                        e.name,
+                        type,
+                        e.size,
+                        e.lastAccessed,
+                        iconNames[blockIndex] || "",
+                        this.iconcolor,
+                    ].join("\0"),
                     className,
                     action,
                     innerHTML,
@@ -649,7 +660,7 @@ class FilesystemDisplay {
             }
             const nextSigs = new Map();
             const toReveal = [];
-            for (const row of rows) {
+            rows.forEach((row, rowIndex) => {
                 nextSigs.set(row.key, row.html);
                 let el = this._rowEls.get(row.key);
                 if (!el) {
@@ -663,9 +674,13 @@ class FilesystemDisplay {
                 }
                 if (el.dataset.fsIndex !== String(row.blockIndex)) el.dataset.fsIndex = row.blockIndex;
                 if (el.dataset.fsAction !== row.action) el.dataset.fsAction = row.action;
-                // appendChild moves existing rows into display order.
-                this.filesContainer.appendChild(el);
-            }
+                // Only move rows that are not already in place:
+                // appendChild on every row forces layout work on
+                // large listings even when nothing moved.
+                if (this.filesContainer.children[rowIndex] !== el) {
+                    this.filesContainer.insertBefore(el, this.filesContainer.children[rowIndex] || null);
+                }
+            });
             this._rowSigs = nextSigs;
 
             // Reveal animation for new/changed rows only, capped:

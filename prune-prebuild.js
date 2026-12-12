@@ -93,6 +93,64 @@ for (const name of ["quickjs-eval.js", "quickjs-eval.wasm", "LICENSE_QUICKJS", "
     remove(path.join("pdfjs-dist", "wasm", name));
 }
 removeMatching((rel) => rel.endsWith(".map"));
+// Type declarations / TS sources: never loaded at runtime
+// (~2.4MB / 318 files measured in the ASAR).
+removeMatching((rel) => rel.endsWith(".ts"));
+// Package source trees whose entry point is a dist/lib bundle:
+// howler (dist/), opentype.js (dist/), font-finder/font-ligatures
+// (dist/), @xterm/* (lib/), node-pty (lib/ + build/Release).
+for (const rel of [
+    "howler/src",
+    "opentype.js/src",
+    "opentype.js/examples",
+    "opentype.js/bin",
+    "opentype.js/externs",
+    "font-finder/src",
+    "font-ligatures/src",
+    "node-pty/src",
+    // Build-time headers only; node-pty does not require it at
+    // runtime (electron-rebuild resolves its own copy).
+    "node-addon-api",
+]) {
+    remove(rel);
+}
+for (const pkg of [
+    "@xterm/xterm",
+    "@xterm/addon-fit",
+    "@xterm/addon-attach",
+    "@xterm/addon-webgl",
+    "@xterm/addon-ligatures",
+]) {
+    remove(`${pkg}/src`);
+    remove(`${pkg}/typings`);
+    // Duplicate ESM builds: the renderer loads the UMD .js builds,
+    // except addon-ligatures which is ESM-only and dynamic-imported.
+    if (pkg !== "@xterm/addon-ligatures") {
+        removeMatching((rel) => rel.startsWith(`${pkg}/lib/`) && rel.endsWith(".mjs"));
+    }
+}
+remove("@xterm/xterm/css");
+// augmented-ui: ui.html loads augmented-ui.min.css only.
+for (const name of [
+    "augmented-ui.css",
+    "aug-core.min.css",
+    "border-inlay-mixins.min.css",
+    "region-mixins.min.css",
+    "shape-mixins.min.css",
+]) {
+    remove(`augmented-ui/${name}`);
+}
+// macOS icon bundle is dead weight in Linux/Windows packages.
+if (process.platform !== "darwin") {
+    const icns = path.join(__dirname, "prebuild-src", "assets", "icons", "icon.icns");
+    try {
+        removedBytes += fs.statSync(icns).size;
+        fs.rmSync(icns, { force: true });
+        console.log("pruned assets/icons/icon.icns (non-macOS)");
+    } catch {
+        // Not present.
+    }
+}
 const keepPrebuild = `${process.platform}-${process.arch}`;
 const prebuildsDir = path.join(root, "node-pty", "prebuilds");
 try {

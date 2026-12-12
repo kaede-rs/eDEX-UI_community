@@ -41,6 +41,7 @@ interface Window {
 declare const pollWhileVisible: (fn: () => void, ms: number) => number;
 declare const stopChartsWhenHidden: (charts: any[]) => void;
 declare const loadScriptOnce: (src: string) => Promise<unknown>;
+declare const loadCssOnce: (href: string) => Promise<unknown>;
 declare const Modal: any;
 declare const Terminal: any;
 declare const Keyboard: any;

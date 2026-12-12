@@ -72,8 +72,17 @@ class LocationGlobe {
             container.append(this.globe.domElement);
 
             // Init animations
+            // Occlusion: stop ticking when the globe canvas is
+            // not intersecting the viewport (panel scrolled/
+            // covered), not only when the document is hidden.
+            this._globeVisible = true;
+            if (typeof IntersectionObserver !== "undefined") {
+                new IntersectionObserver((entries) => {
+                    this._globeVisible = entries.some((e) => e.isIntersecting);
+                }).observe(container);
+            }
             this._animate = () => {
-                if (document.hidden) {
+                if (document.hidden || !this._globeVisible) {
                     // Phase 10b: don't tick the globe while hidden;
                     // re-check shortly so it resumes on visible.
                     setTimeout(() => requestAnimationFrame(window.mods.globe._animate), 500);
