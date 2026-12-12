@@ -34,10 +34,10 @@ It might or might not be a joke taken too seriously.
 ## Features
 
 - Fully featured terminal emulator with tabs, colors, mouse events, and support for `curses` and `curses`-like applications.
-- Real-time system (CPU, RAM, swap, processes) and network (GeoIP, active connections, transfer rates) monitoring.
+- Real-time system (CPU, RAM, swap, processes) and network (GeoIP, active connections, transfer rates) monitoring. The external-IP lookup and the GeoIP database download can each be disabled in settings (`externalIpLookup`, `geoIpLookup`).
 - Full support for touch-enabled displays, including an on-screen keyboard.
 - Directory viewer that follows the CWD (current working directory) of the terminal.
-- Advanced customization using themes, on-screen keyboard layouts, CSS injections. Theme files are user-installed trusted customization: values are schema-validated and CSS is purified of breakout/@import/url(), but only install themes you trust.
+- Advanced customization using themes, on-screen keyboard layouts, CSS injections. Theme files are user-installed trusted customization: color/font values are validated and overwritten with their safe form at load, CSS is purified of breakout/@import/url(), but only install themes you trust. Editing a bundled-name theme/keyboard/font in the config dir is preserved across updates (hash-manifest mirror); delete the file to receive the bundled version again.
 - Optional sound effects made by a talented sound designer for maximum hollywood hacking vibe.
 
 ## Screenshots
