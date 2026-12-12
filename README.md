@@ -213,7 +213,10 @@ Huge thanks to [Rob "Arscan" Scanlon](https://github.com/arscan) for making the 
 
 ## Licensing
 
-Licensed under the [GPL-3.0](LICENSE), same as upstream.
+Licensed under the [GPL-3.0-only](LICENSE). Upstream stated only
+"GPL-3.0" without an only/or-later grant; this fork adopts the
+conservative `GPL-3.0-only` identifier so it never claims rights
+upstream may not have granted (see THIRD-PARTY-NOTICES.md).
 
 ## Third-party
 

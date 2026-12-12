@@ -81,20 +81,21 @@ state (README says so).
       one step removes United Sans from published history, the
       `development` commit authorship, and personal-name
       mentions in phase reports. Do not push the current history.
-- [ ] Sound effects (`src/assets/audio/*.wav`, credited to
-      IceWolf): no license grant found. License confirmation is
-      being researched separately; confirm permission or replace
-      before publishing.
-- [ ] DevOpicons icons: original Devicons is MIT, but the
+- [x] Sound effects (`src/assets/audio/*.wav`, credited to
+      IceWolf): no license grant found (checked Phase 16: composed
+      for eDEX-UI v2.1, credit only). Owner decision: keep with
+      attribution + UNVERIFIED note in THIRD-PARTY-NOTICES.md,
+      accepting the residual risk.
+- [x] DevOpicons icons: original Devicons is MIT, but the
       DevOpicons repo has no license file for the optimisation
-      work. Confirmation is being researched separately; accept
-      that residual risk or regenerate those icons from a licensed
-      source.
-- [ ] SPDX: both manifests keep ambiguous `GPL-3.0` because
-      only-vs-or-later is indeterminate from the tree (see
-      `THIRD-PARTY-NOTICES.md`). A comparison is being researched
-      separately; decide `GPL-3.0-only` vs `GPL-3.0-or-later`
-      with upstream intent; do not guess.
+      work (geometry cleanup). Owner decision (Phase 16): keep
+      under the original MIT modification permission with
+      attribution recorded in THIRD-PARTY-NOTICES.md.
+- [x] SPDX: both manifests now say `GPL-3.0-only` (Phase 16).
+      Upstream intent is indeterminate from the tree, so the fork
+      adopts the conservative only identifier and will follow an
+      upstream or-later statement if one appears (see
+      `THIRD-PARTY-NOTICES.md`).
 - [ ] GeoIP mirror SPOF: the GeoLite2-City DB is downloaded at
       runtime from the upstream author's
       `GitSquared/node-geolite2-redist` mirror (same-origin

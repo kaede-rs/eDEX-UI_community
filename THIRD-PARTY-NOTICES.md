@@ -1,19 +1,20 @@
 # Third-party notices
 
-This fork's own code is licensed under GPL-3.0 (see `LICENSE`). The
+This fork's own code is licensed under GPL-3.0-only (see `LICENSE`). The
 bundled assets below are **not** all covered by that license; each
 keeps its own terms. This file is the attribution record for them.
 It is not legal advice, and items marked **UNVERIFIED** or
 **BLOCKER** need a fork-owner decision before public release (see
 `docs/FORK-PUBLICATION-CHECKLIST.md`).
 
-SPDX note: both `package.json` manifests say `"license": "GPL-3.0"`.
-`LICENSE` is the unmodified GPLv3 text and no source file carries a
-per-file grant saying "version 3 only" or "version 3 or any later
-version", so only-vs-or-later is indeterminate from the tree. The
-ambiguous `GPL-3.0` identifier is kept deliberately rather than
-guessing `GPL-3.0-only` or `GPL-3.0-or-later`; resolving it is an
-owner/upstream-intent decision.
+SPDX note: both `package.json` manifests say
+`"license": "GPL-3.0-only"`. `LICENSE` is the unmodified GPLv3 text
+and no source file carries a per-file grant saying "version 3 only"
+or "version 3 or any later version", so upstream's only-vs-or-later
+intent is indeterminate from the tree (checked Phase 16). The fork
+adopts `GPL-3.0-only` as the conservative choice: it never claims
+later-version rights upstream may not have granted. If the upstream
+author states an or-later intent, the fork will follow it.
 
 ## Fonts: IBM Plex Sans Condensed (SIL OFL 1.1)
 
@@ -127,17 +128,19 @@ project's sets. Verified against each upstream repo's license file:
   Brand logos remain trademarks of their owners.
 - Bytesize Icons (<https://github.com/danklammer/bytesize-icons>):
   MIT, Copyright (c) 2016 Dan Klammer.
-- DevOpicons (<https://github.com/file-icons/DevOpicons>):
-  **partially UNVERIFIED.** It is a heavily optimised version of
+- DevOpicons (<https://github.com/file-icons/DevOpicons>): a
+  heavily optimised version (geometry cleanup and rescaling) of
   Devicons by Theodore Vorillas
-  (<https://github.com/vorillaz/devicons>, MIT). The DevOpicons
-  repo itself has no LICENSE file and its README states no license
-  for the optimisation work, so the original MIT grant is the only
-  verified term; the optimiser's own grant is not recorded.
+  (<https://github.com/vorillaz/devicons>), which is MIT-licensed.
+  The DevOpicons repo itself has no LICENSE file and its README
+  states no separate license for the optimisation work; the icons
+  are used here under the original MIT grant's modification and
+  redistribution permission, with this attribution. Owner decision
+  (Phase 16): keep with attribution.
 - A handful of eDEX-specific icons (`showDisks`, `up`, `dir`,
   `symlink`, `file`, `other`, `disk`, `rom`, `usb`) are defined in
   `tools/file-icons-generator.js` itself and fall under this
-  project's GPL-3.0.
+  project's GPL-3.0-only.
 
 Many icons depict third-party product logos; those marks belong to
 their owners and are used for file-type identification only.
@@ -148,12 +151,17 @@ Files: `src/assets/audio/*.wav` (13 files: alarm, denied, error,
 expand, folder, granted, info, keyboard, panels, scan, stdin,
 stdout, theme). The README credits IceWolf
 (<https://soundcloud.com/iamicewolf>) with composing the sound
-effects for v2.1.x and above. No license terms, grant, or
-permission record for these files was found in this tree or in
-upstream material checked, and the wav files carry no embedded
-copyright metadata. Provenance is therefore: contributed to
-upstream eDEX-UI by IceWolf, terms unverified. Confirming a grant
-(or replacing the sounds) is an owner decision before publishing.
+effects for v2.1.x and above; they were composed for eDEX-UI
+specifically (introduced in upstream commit `16a1fe0`, "Reworked
+sound effects and intro animation", with the README credit added in
+the same commit) and have shipped in upstream releases since. No
+license terms, grant, or permission record for these files was
+found in this tree or in upstream material checked (Phase 16), and
+the wav files carry no embedded copyright metadata. Provenance is
+therefore: contributed to upstream eDEX-UI by IceWolf, terms
+unverified. Owner decision (Phase 16): keep the sounds with this
+UNVERIFIED note and the README credit, accepting the residual risk
+rather than replacing the UI's sound.
 
 ## GeoLite2 database (runtime download, not bundled)
 
@@ -187,7 +195,7 @@ Themes (`src/assets/themes/*.json`, 21 files), keyboard layouts
 (`src/assets/icons/icon.icns`, `media/icon.*`,
 `media/linuxIcons/`), logo and screenshots (`media/`) carry no
 separate third-party license notice in the tree and are treated as
-part of upstream eDEX-UI under GPL-3.0. Two caveats: some keyboard
+part of upstream eDEX-UI under GPL-3.0-only. Two caveats: some keyboard
 layouts and themes were community-contributed upstream (e.g. the
 DVORAK layout credited in the README) with no per-file grant
 recorded, and `media/sponsor-uidev-bytes.jpg` is a third-party
