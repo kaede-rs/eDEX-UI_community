@@ -297,6 +297,7 @@ function registerFs(ctx) {
             if (!fsCaps.canWrite(resolved)) {
                 reject("writeFile denied: file changed since it was opened in the editor");
             }
+            /** @type {string | null} */
             let tmp = null;
             try {
                 tmp = await writeSaveTemp(resolved, content);
@@ -331,6 +332,7 @@ function registerFs(ctx) {
                 if (preserveInode) {
                     await writeThroughHandle(handle, content);
                 } else {
+                    /** @type {string | null} */
                     let tmp = null;
                     try {
                         tmp = await writeSaveTemp(resolved, content, stat.mode & 0o777);
