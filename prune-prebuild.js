@@ -107,10 +107,10 @@ for (const rel of [
     "opentype.js/externs",
     "font-finder/src",
     "font-ligatures/src",
-    "node-pty/src",
-    // Build-time headers only; node-pty does not require it at
-    // runtime (electron-rebuild resolves its own copy).
-    "node-addon-api",
+    // node-pty/src and node-addon-api stay in prebuild-src:
+    // electron-builder's npmRebuild recompiles node-pty after
+    // pruning and needs both. They are excluded from the ASAR
+    // via build.files negations in package.json instead.
 ]) {
     remove(rel);
 }
