@@ -108,8 +108,13 @@ class Terminal {
                 if (window.keyboard) window.keyboard.keydownHandler(e);
                 return true;
             });
-            // Prevent soft-keyboard on touch devices #733
-            document
+            // Prevent soft-keyboard on touch devices #733. Scoped to
+            // this terminal's own textarea (Phase 12a): the old
+            // document-wide query hit every tab's textarea on each
+            // construction, and the F11 handler below only ever bound
+            // to the first tab's.
+            const parent = document.getElementById(opts.parentId);
+            parent
                 .querySelectorAll(".xterm-helper-textarea")
                 .forEach((textarea) => textarea.setAttribute("readonly", "readonly"));
             this.term.focus();
@@ -149,7 +154,9 @@ class Terminal {
                 // Token in the subprotocol header, not the URL (Phase 11a).
                 const socket = new WebSocket(`ws://127.0.0.1:${connection.port}/`, ["edex-terminal", connection.token]);
                 this.socket = socket;
+                let opened = false;
                 socket.onopen = () => {
+                    opened = true;
                     const attachAddon = new AttachAddon(socket);
                     this.term.loadAddon(attachAddon);
                     for (const queued of this._socketQueue) socket.send(queued);
@@ -160,6 +167,11 @@ class Terminal {
                     console.warn("Terminal socket error", e);
                 };
                 socket.onclose = (e) => {
+                    if (!opened) {
+                        this.term.writeln(
+                            `\x1b[1m[terminal disconnected: could not connect on port ${connection.port}]\x1b[0m`
+                        );
+                    }
                     if (this.onclose) {
                         this.onclose(e);
                     }
@@ -196,9 +208,12 @@ class Terminal {
                     });
                 }
             };
-            this._connectSocket().catch((e) => console.warn("Terminal socket connect failed", e));
+            this._connectSocket().catch((e) => {
+                console.warn("Terminal socket connect failed", e);
+                this.term.writeln(`\x1b[1m[terminal disconnected: ${e.message}]\x1b[0m`);
+                if (this.onclose) this.onclose(e);
+            });
 
-            const parent = document.getElementById(opts.parentId);
             parent.addEventListener("wheel", (e) => {
                 this.term.scrollLines(Math.round(e.deltaY / 10));
             });
@@ -215,13 +230,13 @@ class Terminal {
                 }
             });
             parent.addEventListener("touchend", () => {
-                this._lastTouch = null;
+                this._lastTouchY = null;
             });
             parent.addEventListener("touchcancel", () => {
-                this._lastTouch = null;
+                this._lastTouchY = null;
             });
 
-            document.querySelector(".xterm-helper-textarea").addEventListener("keydown", (e) => {
+            parent.querySelector(".xterm-helper-textarea").addEventListener("keydown", (e) => {
                 if (e.key === "F11" && window.settings.allowWindowed) {
                     e.preventDefault();
                     window.toggleFullScreen();
@@ -240,25 +255,15 @@ class Terminal {
                 if (!proposed) return;
                 let { cols, rows } = proposed;
 
-                // Apply custom fixes based on screen ratio, see #302
-                const w = screen.width;
-                const h = screen.height;
-                let x = 1;
-                let y = 0;
-
-                function gcd(a, b) {
-                    return b === 0 ? a : gcd(b, a % b);
-                }
-                const d = gcd(w, h);
-
-                if (d === 100) {
-                    y = 1;
-                    x = 3;
-                }
-                // if (d === 120) y = 1;
-                if (d === 256) x = 2;
-
-                if (window.settings.termFontSize < 15) y = y - 1;
+                // Custom fixes based on window ratio, see #302.
+                // Window inner size, not screen.width/height
+                // (Phase 12a): multi-monitor/windowed terminals are
+                // not the size of the display they sit on.
+                const { x, y } = window.terminalFitCorrection(
+                    window.innerWidth,
+                    window.innerHeight,
+                    window.settings.termFontSize
+                );
 
                 cols = cols + x;
                 rows = rows + y;

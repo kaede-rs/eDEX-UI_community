@@ -38,6 +38,15 @@ if (!gotLock) {
     app.exit(1);
 }
 
+// Second launch: focus/restore the existing window instead of the
+// new process dying silently behind it (Phase 12a).
+app.on("second-instance", () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+});
+
 signale.time("Startup");
 
 const path = require("path");
@@ -63,6 +72,13 @@ const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeome
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 const { computeTerminalColors } = require("./lib/terminalColors.js");
 const { defaultSettings } = require("./lib/bootDefaults.js");
+const { writeFileAtomicSync, writeFileAtomic } = require("./lib/atomicWrite.js");
+const { reserveExtraTerminalSlot, releaseExtraTerminalSlot } = require("./lib/terminalSlots.js");
+const { isPortFree, findFreePort } = require("./lib/portProbe.js");
+// Actual main-terminal port after the availability probe/fallback
+// (Phase 12a); null until initApp chooses it, before createWindow,
+// so the renderer's getAppInfo always carries the real port.
+let actualTerminalPort = null;
 // file-icons.json is 3.1MB: load lazily on first use, not at boot.
 let matchIcon = null;
 let fileIcons = null;
@@ -246,6 +262,7 @@ handle(ipc, "edex:app:getAppInfo", () => {
             nocursor: process.argv.includes("--nocursor"),
         },
         isArch,
+        terminalPort: actualTerminalPort,
     };
 });
 handle(ipc, "edex:app:getPaths", () => ({
@@ -297,7 +314,7 @@ handle(ipc, "edex:settings:saveSettings", async (e, settings) => {
     ) {
         reject("settings save cancelled by user");
     }
-    fs.writeFileSync(settingsFile, JSON.stringify(settings, "", 4));
+    writeFileAtomicSync(settingsFile, JSON.stringify(settings, "", 4));
     return true;
 });
 handle(ipc, "edex:settings:getShortcuts", () => {
@@ -458,7 +475,7 @@ handle(ipc, "edex:window:toggleFullscreen", () => {
     // Persist via the same window-state file the renderer used to write
     // itself (§2.7) — main owns the file now.
     try {
-        fs.writeFileSync(lastWindowStateFile, JSON.stringify({ useFullscreen: next }, "", 4));
+        writeFileAtomicSync(lastWindowStateFile, JSON.stringify({ useFullscreen: next }, "", 4));
     } catch (err) {
         signale.warn(`Could not persist window state: ${err.message}`);
     }
@@ -1118,12 +1135,12 @@ try {
 }
 // Create default settings file
 if (!fs.existsSync(settingsFile)) {
-    fs.writeFileSync(settingsFile, JSON.stringify(defaultSettings(), "", 4));
+    writeFileAtomicSync(settingsFile, JSON.stringify(defaultSettings(), "", 4));
     signale.info(`Default settings written to ${settingsFile}`);
 }
 // Create default shortcuts file
 if (!fs.existsSync(shortcutsFile)) {
-    fs.writeFileSync(
+    writeFileAtomicSync(
         shortcutsFile,
         JSON.stringify(
             [
@@ -1150,7 +1167,7 @@ if (!fs.existsSync(shortcutsFile)) {
 }
 //Create default window state file
 if (!fs.existsSync(lastWindowStateFile)) {
-    fs.writeFileSync(
+    writeFileAtomicSync(
         lastWindowStateFile,
         JSON.stringify(
             {
@@ -1212,7 +1229,7 @@ if (!versionHistory[version] || typeof versionHistory[version] !== "object") {
     versionHistory[version].lastSeen = Date.now();
 }
 // Async: version history must not block window creation.
-fs.writeFile(versionHistoryPath, JSON.stringify(versionHistory, 0, 2), { encoding: "utf-8" }, () => {});
+writeFileAtomic(versionHistoryPath, JSON.stringify(versionHistory, 0, 2)).catch(() => {});
 
 function createWindow(settings) {
     signale.info("Creating window...");
@@ -1348,7 +1365,7 @@ async function initApp() {
     // to an absolute path, so the write-back keeps the user's shell
     // name. A deliberately set cwd is never touched.
     if (migrateSettingsCwd(settings, app.getPath("userData"), os.homedir())) {
-        fs.writeFileSync(settingsFile, JSON.stringify(settings, "", 4));
+        writeFileAtomicSync(settingsFile, JSON.stringify(settings, "", 4));
         signale.info(`Migrated settings cwd from config dir to home directory: ${settings.cwd}`);
     }
     signale.pending(`Resolving shell path...`);
@@ -1387,6 +1404,25 @@ async function initApp() {
     signale.pending("Starting multithreaded calls controller...");
     require("./_multithread.js");
 
+    // settings.port may be taken by another process (Phase 12a):
+    // probe before the window exists so getAppInfo carries the
+    // actual port, and fall back to the next free one instead of a
+    // silently dead terminal. settings.json keeps the user's port.
+    const configuredPort = Number(settings.port) || 3000;
+    actualTerminalPort = await findFreePort(configuredPort);
+    if (actualTerminalPort === null) {
+        throw new Error(
+            `No free terminal port in ${configuredPort}-${configuredPort + 99}; ` +
+                'free one or change "port" in settings.json.'
+        );
+    }
+    if (actualTerminalPort !== configuredPort) {
+        signale.warn(
+            `Terminal port ${configuredPort} is in use; using ${actualTerminalPort} for this session ` +
+                "(settings.json unchanged)."
+        );
+    }
+
     createWindow(settings);
 
     const cleanEnv = await cleanEnvPromise;
@@ -1402,14 +1438,14 @@ async function initApp() {
         settings.env
     );
 
-    signale.pending(`Creating new terminal process on port ${settings.port || "3000"}`);
+    signale.pending(`Creating new terminal process on port ${actualTerminalPort}`);
     tty = new Terminal({
         role: "server",
         shell: settings.shell,
         params: settings.shellArgs,
         cwd: settings.cwd,
         env: cleanEnv,
-        port: settings.port || 3000,
+        port: actualTerminalPort,
         onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
     });
     terminalRegistry.set(tty.port, tty);
@@ -1435,36 +1471,47 @@ async function initApp() {
 
     // Support for more terminals, used for creating tabs (currently limited to 4 extra terms)
     extraTtys = {};
-    let basePort = settings.port || 3000;
-    basePort = Number(basePort) + 2;
+    const basePort = actualTerminalPort + 2;
 
     for (let i = 0; i < 4; i++) {
         extraTtys[basePort + i] = null;
     }
 
     handle(ipc, "edex:terminal:spawn", async () => {
-        let port = null;
-        Object.keys(extraTtys).forEach((key) => {
-            if (extraTtys[key] === null && port === null) {
-                extraTtys[key] = {};
-                port = key;
+        // Reserve a slot, probe its port, spawn. Any failure gives
+        // the slot back (Phase 12a): a synchronous Terminal throw or
+        // a busy port used to leak the {} placeholder, and four
+        // failures permanently killed tab creation.
+        const triedBusy = new Set();
+        for (;;) {
+            const port = reserveExtraTerminalSlot(extraTtys, triedBusy);
+            if (port === null) {
+                signale.error("TTY spawn denied (Reason: exceeded max TTYs number)");
+                return { ok: false, error: "max number of ttys reached" };
             }
-        });
-
-        if (port === null) {
-            signale.error("TTY spawn denied (Reason: exceeded max TTYs number)");
-            return { ok: false, error: "max number of ttys reached" };
-        } else {
+            if (!(await isPortFree(port))) {
+                releaseExtraTerminalSlot(extraTtys, port);
+                triedBusy.add(port);
+                signale.warn(`Extra TTY port ${port} is in use; trying the next slot.`);
+                continue;
+            }
             signale.pending(`Creating new TTY process on port ${port}`);
-            let term = new Terminal({
-                role: "server",
-                shell: settings.shell,
-                params: settings.shellArgs,
-                cwd: tty.tty._cwd || settings.cwd,
-                env: cleanEnv,
-                port: Number(port),
-                onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
-            });
+            let term;
+            try {
+                term = new Terminal({
+                    role: "server",
+                    shell: settings.shell,
+                    params: settings.shellArgs,
+                    cwd: tty.tty._cwd || settings.cwd,
+                    env: cleanEnv,
+                    port,
+                    onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
+                });
+            } catch (err) {
+                releaseExtraTerminalSlot(extraTtys, port);
+                signale.error(`TTY spawn failed on port ${port}: ${err.message}`);
+                return { ok: false, error: `terminal spawn failed: ${err.message}` };
+            }
             terminalRegistry.set(term.port, term);
             signale.success(`New terminal back-end initialized at ${port}`);
             term.onclosed = (code, signal) => {
@@ -1488,7 +1535,7 @@ async function initApp() {
             };
 
             extraTtys[port] = term;
-            return { ok: true, port: Number(port) };
+            return { ok: true, port };
         }
     });
 

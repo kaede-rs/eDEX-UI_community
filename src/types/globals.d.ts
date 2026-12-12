@@ -17,6 +17,7 @@ interface Window {
     _delay: (ms: number) => Promise<void>;
     formatBytes: any;
     terminalFontSize: any;
+    terminalFitCorrection: any;
     shellQuote: any;
     generateId: any;
     TimeSeries: any;

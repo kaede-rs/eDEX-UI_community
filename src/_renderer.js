@@ -148,9 +148,11 @@ async function boot() {
         initSystemInformationProxy();
         document.getElementById("boot_screen").remove();
         document.body.setAttribute("class", "");
-        waitForFonts().then(() => initUI().catch(reportBootFailure));
+        waitForFonts()
+            .then(() => initUI())
+            .catch(reportBootFailure);
     } else {
-        displayLine();
+        displayLine().catch(reportBootFailure);
     }
 }
 
@@ -346,6 +348,10 @@ function initSystemInformationProxy() {
                 throw new Error("Cannot set a property on the sysinfo proxy");
             },
             get: (target, prop) => {
+                // Not thenable, no symbol traps (Phase 12a): awaiting
+                // window.si or inspecting it must not invoke a fake
+                // sysinfo method named "then"/Symbol.*.
+                if (prop === "then" || typeof prop === "symbol") return undefined;
                 return function (...args) {
                     // Trailing-callback compatibility: the callback is NOT
                     // sent over the bridge (functions cannot be cloned);
@@ -402,7 +408,7 @@ async function displayLine() {
     }
 
     if (typeof log[i] === "undefined") {
-        setTimeout(displayTitleScreen, 300);
+        setTimeout(() => displayTitleScreen().catch(reportBootFailure), 300);
         return;
     }
 
@@ -423,30 +429,30 @@ async function displayLine() {
             );
         // falls through
         case i === 4:
-            setTimeout(displayLine, 500);
+            setTimeout(() => displayLine().catch(reportBootFailure), 500);
             break;
         case i > 4 && i < 25:
-            setTimeout(displayLine, 30);
+            setTimeout(() => displayLine().catch(reportBootFailure), 30);
             break;
         case i === 25:
-            setTimeout(displayLine, 400);
+            setTimeout(() => displayLine().catch(reportBootFailure), 400);
             break;
         case i === 42:
-            setTimeout(displayLine, 300);
+            setTimeout(() => displayLine().catch(reportBootFailure), 300);
             break;
         case i > 42 && i < 82:
-            setTimeout(displayLine, 25);
+            setTimeout(() => displayLine().catch(reportBootFailure), 25);
             break;
         case i === 83:
             if (isArchUser())
                 bootScreen.append(document.createTextNode("btw i use arch"), document.createElement("br"));
-            setTimeout(displayLine, 25);
+            setTimeout(() => displayLine().catch(reportBootFailure), 25);
             break;
         case i >= log.length - 2 && i < log.length:
-            setTimeout(displayLine, 300);
+            setTimeout(() => displayLine().catch(reportBootFailure), 300);
             break;
         default:
-            setTimeout(displayLine, Math.pow(1 - i / 1000, 3) * 25);
+            setTimeout(() => displayLine().catch(reportBootFailure), Math.pow(1 - i / 1000, 3) * 25);
     }
 }
 
@@ -502,10 +508,12 @@ async function displayTitleScreen() {
     }
     initGraphicalErrorHandling();
     initSystemInformationProxy();
-    waitForFonts().then(() => {
-        bootScreen.remove();
-        initUI().catch(reportBootFailure);
-    });
+    waitForFonts()
+        .then(() => {
+            bootScreen.remove();
+            return initUI();
+        })
+        .catch(reportBootFailure);
 }
 
 // Returns the user's desired display name
@@ -565,7 +573,7 @@ function createMainTerminal() {
         0: new Terminal({
             role: "client",
             parentId: "terminal0",
-            port: window.settings.port || 3000,
+            port: edexAppInfo.terminalPort || window.settings.port || 3000,
         }),
     };
     window.currentTerm = 0;
@@ -785,9 +793,16 @@ window.focusShellTab = async (number) => {
         window.term[number] = null;
 
         document.getElementById("shell_tab" + number).innerHTML = "<p>LOADING...</p>";
-        const res = await window.edex.terminal.spawn();
+        let res;
+        try {
+            res = await window.edex.terminal.spawn();
+        } catch (err) {
+            res = { ok: false, error: err.message };
+        }
         if (!res.ok) {
+            console.warn(`Extra terminal spawn failed: ${res.error || "unknown error"}`);
             document.getElementById("shell_tab" + number).innerHTML = "<p>ERROR</p>";
+            delete window.term[number]; // allow retry on next click
         } else {
             const port = res.port;
 

@@ -98,6 +98,10 @@ export default [
             "src/lib/bootDefaults.js",
             "src/lib/ipcGuard.js",
             "src/lib/sysinfoPolicy.js",
+            "src/lib/atomicWrite.js",
+            "src/lib/terminalSlots.js",
+            "src/lib/portProbe.js",
+            "src/lib/workerBackoff.js",
             "src/classes/terminal.class.js",
         ],
         languageOptions: {

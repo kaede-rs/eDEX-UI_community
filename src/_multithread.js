@@ -10,6 +10,12 @@
     const si = require("systeminformation");
     const { handle } = require("./lib/ipcGuard.js");
     const { validateSysinfoCall } = require("./lib/sysinfoPolicy.js");
+    const { createWorkerBackoff } = require("./lib/workerBackoff.js");
+    // osx-temperature-sensor (src/package.json optionalDependencies)
+    // is systeminformation's own optional native module: it loads it
+    // lazily for cpuTemperature() on macOS only. Optional so Linux/
+    // Windows installs never build it; without it macOS temperature
+    // readings are empty, nothing else changes.
 
     // Phase 10b: at most two workers, forked lazily on the first
     // systeminformation call. The old code forked up to seven workers
@@ -57,7 +63,12 @@
     let siExecutions = 0;
     let siInvokes = 0;
     let lastCallAt = Date.now();
-    let intentionalShutdown = false;
+    // Respawn backoff/fallback policy (Phase 12a): a worker crashing
+    // on startup must not fork-loop; after repeated rapid exits the
+    // pool stops forking for a cooldown and dispatch runs si in the
+    // main process. Intentional (idle) stops are per-worker flags.
+    const backoff = createWorkerBackoff();
+    let respawnTimer = null;
 
     if (process.env.EDEX_SI_STATS) {
         let last = 0;
@@ -75,7 +86,8 @@
             serviceName: "edex-sysinfo",
         });
         worker.id = ++workerSeq;
-        workers.set(worker.id, { worker, pending: new Set() });
+        backoff.noteFork(Date.now());
+        workers.set(worker.id, { worker, pending: new Set(), startedAt: Date.now(), intentionalStop: false });
         worker.on("message", (parsed) => {
             if (!parsed || typeof parsed !== "object") return;
             const pending = queue.get(parsed.id);
@@ -100,27 +112,48 @@
                     }
                 }
             }
-            // Respawn to keep the pool at strength (only once the pool
-            // has been started; never during shutdown or idle-stop).
-            if (!intentionalShutdown && workers.size < MAX_WORKERS) {
-                signale.warn(`systeminformation worker exited (${code}); respawning`);
-                forkWorker();
+            // Respawn per backoff policy (Phase 12a). Idle-stop sets
+            // intentionalStop on the entry before killing, so it never
+            // counts as a crash and never triggers a respawn — even if
+            // a new call lands between kill() and this exit event.
+            const verdict = backoff.noteExit({
+                now: Date.now(),
+                uptimeMs: entry ? Date.now() - entry.startedAt : 0,
+                intentional: Boolean(entry && entry.intentionalStop),
+            });
+            if (verdict.action === "fallback") {
+                signale.error(
+                    `systeminformation worker exited (${code}) ${verdict.rapidExits} times in a row; ` +
+                        "running systeminformation in the main process for 60s instead of respawning."
+                );
+            } else if (verdict.action === "respawn" && workers.size === 0 && !respawnTimer) {
+                // Only restore an empty pool; a surviving worker plus
+                // dispatch's under-load fork covers the second slot.
+                signale.warn(`systeminformation worker exited (${code}); respawning in ${verdict.delayMs}ms`);
+                respawnTimer = setTimeout(() => {
+                    respawnTimer = null;
+                    if (workers.size === 0 && backoff.canFork(Date.now())) forkWorker();
+                }, verdict.delayMs);
+                respawnTimer.unref();
             }
         });
         return worker;
     }
 
     function ensureWorkers() {
-        intentionalShutdown = false;
         // Fork one worker up front; the second only when the first
         // is busy (dispatch calls ensureWorkers again then). Steady
-        // state is one ~115MB worker, not two.
-        if (workers.size === 0) forkWorker();
+        // state is one ~115MB worker, not two. During backoff/
+        // fallback no fork happens: dispatch then runs si directly
+        // in the main process for that call.
+        if (workers.size === 0 && backoff.canFork(Date.now())) forkWorker();
     }
     setInterval(() => {
         if (workers.size && Date.now() - lastCallAt > WORKER_IDLE_MS && queue.size === 0) {
-            intentionalShutdown = true;
-            for (const { worker } of workers.values()) worker.kill();
+            for (const entry of workers.values()) {
+                entry.intentionalStop = true;
+                entry.worker.kill();
+            }
             workers.clear();
             signale.info("systeminformation workers idle-stopped (will re-fork on demand)");
         }
@@ -137,7 +170,7 @@
     function dispatch(type, arg) {
         ensureWorkers();
         let entry = leastBusyWorker();
-        if (entry && entry.pending.size >= 8 && workers.size < MAX_WORKERS) {
+        if (entry && entry.pending.size >= 8 && workers.size < MAX_WORKERS && backoff.canFork(Date.now())) {
             forkWorker();
             entry = leastBusyWorker();
         }
