@@ -97,6 +97,10 @@ jobs:
     # (continue-on-error): per the test-harness plan it must first prove
     # itself with 5 consecutive green runs plus one deliberately-broken
     # run that goes red, before it is promoted to a required check.
+    # The equivalent local run (xvfb-run, fresh HOME, --nointro) passes:
+    # "Connected to frontend", terminal usable, no crash. That proves
+    # the steps below are sound, not that CI is green — promotion still
+    # needs the 5-green + 1-red evidence from actual GitHub runs.
     launch-smoke:
         name: Launch smoke (non-gating)
         runs-on: ubuntu-24.04
@@ -116,10 +120,19 @@ jobs:
                   sudo apt-get install -y xvfb imagemagick libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libdrm2 libgbm1 libasound2t64
             - run: npm ci
             - run: npm ci --prefix src
+            # node-pty ships a Node-ABI prebuild; without rebuilding
+            # it against Electron's ABI the terminal server dies at
+            # startup and the frontend never connects.
+            - name: Rebuild node-pty for Electron ABI
+              run: cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty
             - name: Launch under Xvfb, wait for frontend connection
               run: |
                   Xvfb :99 -screen 0 1920x1080x24 &
                   export DISPLAY=:99
+                  # Fresh HOME: first-run defaults + asset mirror are
+                  # part of what this smoke proves; a cached userData
+                  # must not mask a first-run crash.
+                  export HOME="$(mktemp -d)"
                   ./node_modules/.bin/electron --no-sandbox src --nointro > launch.log 2>&1 &
                   APP_PID=$!
                   for i in $(seq 1 45); do
