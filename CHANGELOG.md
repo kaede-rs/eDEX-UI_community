@@ -5,6 +5,25 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 12a — Security + correctness hardening (third grading)
+
+- Mount grants outside existing roots require main confirmation
+  (renderer can no longer self-grant `/`); settings/shortcuts
+  are unreachable via the FS bridge on every platform; symlink
+  traversal cannot escape granted roots; sensitive-file denylist
+  expanded and case-insensitive; control characters in filenames
+  cannot inject terminal commands; confirmation dialogs show
+  the actual diff; bracketed-paste escape sequences stripped;
+  CodeQL actions SHA-pinned and build gated on audit; theme
+  colors sanitized in place; ancestor listings leak no metadata;
+  GeoIP opt-out setting; asset mirror preserves user-edited
+  themes.
+- Extra-terminal spawn failures no longer leak tab slots; sysinfo
+  worker respawn backs off with main-process fallback; intro
+  boot failures are caught; terminal port conflicts fall back to
+  a free port; config writes are atomic. Fork publication
+  checklist added. Details: docs/PHASE-12a.md.
+
 ### Phase 11b — Performance + quality hardening (re-grading)
 
 - Terminal connects during the boot intro instead of after it
