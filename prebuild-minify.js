@@ -29,6 +29,11 @@ async function recursiveMinify(dirPath) {
     if (files.length > 0) {
         for (let i = 0; i < files.length; i++) {
             const filePath = dirPath + "/" + files[i];
+            // Dependencies are not ours to minify. Normally absent at
+            // this step (npm ci runs after), but a prebuild rerun over
+            // an existing prebuild-src would otherwise walk into it
+            // and die on e.g. which/bin/which.js top-level return.
+            if (files[i] === "node_modules") continue;
             if (fs.statSync(filePath).isFile()) {
                 // Do not process grid.json because it's heavy and pre-minified, and themes and keyboard files to leave them in a human-readable state
                 if (filePath.endsWith(".json") && !filePath.endsWith("icons.json")) continue;
