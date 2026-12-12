@@ -1,6 +1,6 @@
 const cluster = require("cluster");
 
-if (cluster.isMaster) {
+if (cluster.isPrimary) {
     const electron = require("electron");
     const ipc = electron.ipcMain;
     const signale = require("signale");
@@ -10,8 +10,10 @@ if (cluster.isMaster) {
     const numCPUs = osCPUs > 7 ? 7 : osCPUs;
 
     const si = require("systeminformation");
+    const { handle } = require("./lib/ipcGuard.js");
+    const { validateSysinfoCall } = require("./lib/sysinfoPolicy.js");
 
-    cluster.setupMaster({
+    cluster.setupPrimary({
         exec: require("path").join(__dirname, "_multithread.js"),
     });
 
@@ -26,7 +28,7 @@ if (cluster.isMaster) {
 
     signale.success("Multithreaded controller ready");
 
-    var lastID = 0;
+    let lastID = 0;
 
     function dispatch(type, id, arg) {
         let selectedID = lastID + 1;
@@ -43,54 +45,67 @@ if (cluster.isMaster) {
         lastID = selectedID;
     }
 
-    var queue = {};
-    var requestID = 0;
+    const queue = {};
+    let requestID = 0;
     // Bridge (Phase 5a): the renderer calls window.edex.sysinfo.call(type,
-    // ...args) and awaits the result. Main generates the request id now
-    // (the renderer no longer supplies one), and the worker reply resolves
-    // the invoke promise directly instead of sending to a webContents.
-    ipc.handle("edex:sysinfo:call", async (e, type, ...args) => {
-        if (!si[type]) {
-            // Keep the existing allowlist check: it is the trust boundary
-            // for this method. Warn and resolve undefined (the old code
-            // never replied at all, hanging the caller).
-            signale.warn("Illegal request for systeminformation");
-            return undefined;
+    // ...args) and awaits the result. Phase 10a: explicit allowlist +
+    // argument schemas (lib/sysinfoPolicy.js) — the old check
+    // `if (!si[type])` happily called inherited properties such as
+    // "constructor". Sender validation comes from lib/ipcGuard.js.
+    handle(ipc, "edex:sysinfo:call", async (e, type, ...args) => {
+        let normalizedArgs;
+        try {
+            normalizedArgs = validateSysinfoCall(type, args);
+        } catch (err) {
+            signale.warn(`Illegal request for systeminformation: ${err.message}`);
+            throw err;
         }
 
-        if (args.length > 1 || workers.length <= 0) {
-            return si[type](...args);
+        if (workers.length <= 0) {
+            return si[type](...normalizedArgs);
         }
         const id = ++requestID;
-        return new Promise((resolve) => {
-            queue[id] = resolve;
-            dispatch(type, id, args[0]);
+        return new Promise((resolve, reject) => {
+            queue[id] = { resolve, reject };
+            dispatch(type, id, normalizedArgs[0]);
         });
     });
 
     cluster.on("message", (worker, msg) => {
-        msg = JSON.parse(msg);
-        const resolve = queue[msg.id];
-        if (resolve) {
-            delete queue[msg.id];
-            resolve(msg.res);
+        let parsed;
+        try {
+            parsed = JSON.parse(msg);
+        } catch {
+            return;
+        }
+        const pending = queue[parsed.id];
+        if (pending) {
+            delete queue[parsed.id];
+            if (parsed.error) pending.reject(new Error(parsed.error));
+            else pending.resolve(parsed.res);
         }
     });
 } else if (cluster.isWorker) {
     const signale = require("signale");
     const si = require("systeminformation");
+    const { validateSysinfoCall } = require("./lib/sysinfoPolicy.js");
 
     signale.info("Multithread worker started at " + process.pid);
 
-    process.on("message", (msg) => {
-        msg = JSON.parse(msg);
-        si[msg.type](msg.arg).then((res) => {
-            process.send(
-                JSON.stringify({
-                    id: msg.id,
-                    res,
-                })
-            );
-        });
+    process.on("message", async (msg) => {
+        let parsed;
+        try {
+            parsed = JSON.parse(msg);
+            // Defense in depth: re-validate in the worker so a
+            // compromised primary message cannot call arbitrary si
+            // properties either.
+            const args = validateSysinfoCall(parsed.type, parsed.arg === undefined ? [] : [parsed.arg]);
+            const res = await si[parsed.type](...args);
+            process.send(JSON.stringify({ id: parsed.id, res }));
+        } catch (err) {
+            if (parsed && parsed.id !== undefined) {
+                process.send(JSON.stringify({ id: parsed.id, error: String(err && err.message ? err.message : err) }));
+            }
+        }
     });
 }

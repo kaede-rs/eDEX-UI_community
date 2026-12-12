@@ -4,10 +4,10 @@ const { app, BrowserWindow, dialog, shell, clipboard, globalShortcut, screen } =
 process.on("uncaughtException", (e) => {
     signale.fatal(e);
     dialog.showErrorBox("eDEX-UI crashed", e.message || "Cannot retrieve error message.");
-    if (tty) {
+    if (typeof tty !== "undefined" && tty) {
         tty.close();
     }
-    if (extraTtys) {
+    if (typeof extraTtys !== "undefined" && extraTtys) {
         Object.keys(extraTtys).forEach((key) => {
             if (extraTtys[key] !== null) {
                 extraTtys[key].close();
@@ -32,7 +32,8 @@ signale.time("Startup");
 const electron = require("electron");
 const ipc = electron.ipcMain;
 const path = require("path");
-const url = require("url");
+const os = require("os");
+const { pathToFileURL } = require("url");
 const fs = require("fs");
 const https = require("https");
 const net = require("net");
@@ -44,7 +45,9 @@ const which = require("which");
 const geoLookup = require("./lib/geoLookup.js");
 const { isPublicIp } = require("./lib/ipAddress.js");
 const { compareUpdateStatus } = require("./lib/updateStatus.js");
-const { validateSettings, validateWindowState } = require("./lib/validateSettings.js");
+const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/validateSettings.js");
+const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
+const { FsCapabilities } = require("./lib/fsCapabilities.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 const matchIcon = require("./assets/misc/file-icons-match.js");
@@ -63,16 +66,7 @@ function readJsonFile(filePath) {
 }
 
 function readSettingsSync() {
-    try {
-        return readJsonFile(settingsFile);
-    } catch {
-        return {};
-    }
-}
-
-function isPathWithin(child, parent) {
-    const rel = path.relative(path.resolve(parent), path.resolve(child));
-    return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+    return loadSettings();
 }
 
 // Bridge rule (§1.2 rule 4): validation failures are rejected with a plain
@@ -96,13 +90,112 @@ function requireName(value, label) {
     return value;
 }
 
+// Semantic settings checks that need the filesystem (Phase 10a):
+// shell must resolve to an existing executable, cwd must be an
+// existing directory. Pure shape/range checks live in
+// lib/validateSettings.js.
+async function validateSettingsSemantics(settings) {
+    if (settings.shell !== undefined) {
+        if (typeof settings.shell !== "string" || settings.shell.length === 0) {
+            throw new Error("settings.shell must be a non-empty string");
+        }
+        const resolved = await which(settings.shell).catch(() => null);
+        if (!resolved) throw new Error(`settings.shell is not an existing executable: ${settings.shell}`);
+        const stat = await fs.promises.stat(resolved).catch(() => null);
+        if (!stat || !stat.isFile()) throw new Error(`settings.shell is not a file: ${settings.shell}`);
+        if (process.platform !== "win32" && (stat.mode & 0o111) === 0) {
+            throw new Error(`settings.shell is not executable: ${settings.shell}`);
+        }
+    }
+    if (settings.cwd !== undefined) {
+        if (typeof settings.cwd !== "string" || !path.isAbsolute(settings.cwd)) {
+            throw new Error("settings.cwd must be an absolute path");
+        }
+        const stat = await fs.promises.stat(settings.cwd).catch(() => null);
+        if (!stat || !stat.isDirectory()) {
+            throw new Error(`settings.cwd is not an existing directory: ${settings.cwd}`);
+        }
+    }
+}
+
+function defaultSettings() {
+    return {
+        shell: process.platform === "win32" ? "powershell.exe" : "bash",
+        shellArgs: "",
+        // Phase 8: start in the home directory, not the config dir
+        // (upstream default). Existing installs are migrated on load;
+        // see lib/migrateCwd.js.
+        cwd: os.homedir(),
+        keyboard: "en-US",
+        theme: "tron",
+        termFontSize: 15,
+        audio: true,
+        audioVolume: 1.0,
+        disableFeedbackAudio: false,
+        clockHours: 24,
+        pingAddr: "1.1.1.1",
+        port: 3000,
+        nointro: false,
+        nocursor: false,
+        forceFullscreen: true,
+        allowWindowed: false,
+        excludeThreadsFromToplist: true,
+        hideDotfiles: false,
+        fsListView: false,
+        experimentalGlobeFeatures: false,
+        experimentalFeatures: false,
+    };
+}
+
+// Load settings.json without ever hanging startup (Phase 10a): a
+// missing/broken/non-object file falls back to defaults with a
+// warning (the broken file is left untouched for the user to fix),
+// unknown/invalid values fall back per-field, and env/shellArgs are
+// normalized to the shapes the terminal spawn needs.
+function loadSettings() {
+    const defaults = defaultSettings();
+    let parsed;
+    try {
+        parsed = readJsonFile(settingsFile);
+    } catch (err) {
+        signale.warn(`Could not read settings file (${err.message}); using default settings.`);
+        return defaults;
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        signale.warn("Settings file is not a JSON object; using default settings.");
+        return defaults;
+    }
+    const settings = { ...defaults };
+    for (const [key, value] of Object.entries(parsed)) {
+        try {
+            validateSettings({ [key]: value });
+            settings[key] = value;
+        } catch (err) {
+            signale.warn(`Ignoring invalid setting ${key}: ${err.message}`);
+        }
+    }
+    try {
+        settings.env = normalizeEnv(settings.env);
+    } catch (err) {
+        signale.warn(`Ignoring invalid settings.env: ${err.message}`);
+        settings.env = {};
+    }
+    try {
+        settings.shellArgs = normalizeShellArgs(settings.shellArgs);
+    } catch (err) {
+        signale.warn(`Ignoring invalid settings.shellArgs: ${err.message}`);
+        settings.shellArgs = [];
+    }
+    return settings;
+}
+
 function getWin() {
     if (!win || win.isDestroyed()) throw new Error("window not created yet");
     return win;
 }
 
 // app
-ipc.handle("edex:app:getAppInfo", () => {
+handle(ipc, "edex:app:getAppInfo", () => {
     let isArch = false;
     try {
         isArch =
@@ -125,7 +218,7 @@ ipc.handle("edex:app:getAppInfo", () => {
         isArch,
     };
 });
-ipc.handle("edex:app:getPaths", () => ({
+handle(ipc, "edex:app:getPaths", () => ({
     userData: app.getPath("userData"),
     themesDir,
     // The const is named kblayoutsDir in _boot.js; the bridge property
@@ -134,14 +227,13 @@ ipc.handle("edex:app:getPaths", () => ({
     fontsDir,
     geoIPCacheDir: path.join(app.getPath("userData"), "geoIPcache"),
 }));
-ipc.handle("edex:app:getUptime", () => require("os").uptime());
-ipc.handle("edex:app:getPlatform", () => process.platform);
-ipc.handle("edex:app:getAllDisplays", () => screen.getAllDisplays());
-ipc.on("edex:app:focus", () => {
+handle(ipc, "edex:app:getUptime", () => require("os").uptime());
+handle(ipc, "edex:app:getAllDisplays", () => screen.getAllDisplays());
+on(ipc, "edex:app:focus", () => {
     if (win && !win.isDestroyed()) win.focus();
 });
-ipc.on("edex:app:quit", () => app.quit());
-ipc.on("edex:app:relaunch", () => {
+on(ipc, "edex:app:quit", () => app.quit());
+on(ipc, "edex:app:relaunch", () => {
     app.relaunch();
     app.exit(0);
 });
@@ -150,56 +242,65 @@ ipc.on("edex:app:relaunch", () => {
 // Strict validation (§2.2) lives in lib/validateSettings.js (pure,
 // unit-tested); here it is only wired to the signale.warn + reject
 // behaviour the bridge rules require.
-ipc.handle("edex:settings:getSettings", () => readSettingsSync());
-ipc.handle("edex:settings:saveSettings", (e, settings) => {
+handle(ipc, "edex:settings:getSettings", () => readSettingsSync());
+handle(ipc, "edex:settings:saveSettings", async (e, settings) => {
     try {
         validateSettings(settings);
+        await validateSettingsSemantics(settings);
     } catch (err) {
         reject(err.message);
     }
+    if (JSON.stringify(settings).length > 256 * 1024) reject("settings payload too large");
     fs.writeFileSync(settingsFile, JSON.stringify(settings, "", 4));
     return true;
 });
-ipc.handle("edex:settings:getShortcuts", () => readJsonFile(shortcutsFile));
-ipc.handle("edex:settings:getWindowState", () => readJsonFile(lastWindowStateFile));
-ipc.handle("edex:settings:saveWindowState", (e, state) => {
+handle(ipc, "edex:settings:getShortcuts", () => {
     try {
-        validateWindowState(state);
+        const shortcuts = readJsonFile(shortcutsFile);
+        return Array.isArray(shortcuts) ? shortcuts : [];
     } catch (err) {
-        reject(err.message);
+        signale.warn(`Could not read shortcuts file, using none: ${err.message}`);
+        return [];
     }
-    fs.writeFileSync(lastWindowStateFile, JSON.stringify(state, "", 4));
-    return true;
+});
+handle(ipc, "edex:settings:getWindowState", () => {
+    try {
+        const state = readJsonFile(lastWindowStateFile);
+        return state && typeof state.useFullscreen === "boolean" ? state : { useFullscreen: true };
+    } catch (err) {
+        signale.warn(`Could not read window state file, using defaults: ${err.message}`);
+        return { useFullscreen: true };
+    }
 });
 
 // assets
-ipc.handle("edex:assets:listThemes", () =>
+handle(ipc, "edex:assets:listThemes", () =>
     fs
         .readdirSync(themesDir)
         .filter((f) => f.endsWith(".json"))
         .map((f) => f.replace(".json", ""))
 );
-ipc.handle("edex:assets:listKeyboards", () =>
+handle(ipc, "edex:assets:listKeyboards", () =>
     fs
         .readdirSync(kblayoutsDir)
         .filter((f) => f.endsWith(".json"))
         .map((f) => f.replace(".json", ""))
 );
-ipc.handle("edex:assets:getTheme", (e, name) => {
+handle(ipc, "edex:assets:getTheme", (e, name) => {
     requireName(name, "theme name");
     return readJsonFile(path.join(themesDir, `${name}.json`));
 });
-ipc.handle("edex:assets:getKeyboardLayout", (e, name) => {
+handle(ipc, "edex:assets:getKeyboardLayout", (e, name) => {
     requireName(name, "keyboard layout name");
     return readJsonFile(path.join(kblayoutsDir, `${name}.json`));
 });
-ipc.handle("edex:assets:getBootLog", () =>
+handle(ipc, "edex:assets:getBootLog", () =>
     fs.readFileSync(path.join(__dirname, "assets", "misc", "boot_log.txt"), "utf-8").split("\n")
 );
 // No display_name.txt exists: the display name comes from settings.username
 // or the `username` package (see _renderer.js getDisplayName). Main owns
 // the package call; the renderer checks settings.username first.
-ipc.handle("edex:assets:getDisplayName", async () => {
+handle(ipc, "edex:assets:getDisplayName", async () => {
     try {
         // username 7 is ESM-only with named exports only (no default
         // export): `username`, not the 5.x default call.
@@ -209,7 +310,7 @@ ipc.handle("edex:assets:getDisplayName", async () => {
         return null;
     }
 });
-ipc.handle("edex:assets:readBundledAsset", (e, relPath) => {
+handle(ipc, "edex:assets:readBundledAsset", (e, relPath) => {
     // Allowlist only (§2.3): bundled assets under misc/vendor/icons, one
     // level deep, no "..", no absolute paths.
     if (typeof relPath !== "string" || !/^assets\/(misc|vendor|icons)\/[A-Za-z0-9._-]+$/.test(relPath)) {
@@ -217,11 +318,11 @@ ipc.handle("edex:assets:readBundledAsset", (e, relPath) => {
     }
     return fs.readFileSync(path.join(__dirname, relPath), "utf-8");
 });
-ipc.handle("edex:assets:getFileIcons", () => fileIcons);
-ipc.handle("edex:assets:matchIcons", (e, names) => {
-    if (!Array.isArray(names)) reject("names must be an array");
+handle(ipc, "edex:assets:getFileIcons", () => fileIcons);
+handle(ipc, "edex:assets:matchIcons", (e, names) => {
+    if (!Array.isArray(names) || names.length > 10000) reject("names must be an array of at most 10000 entries");
     return names.map((n) => {
-        if (typeof n !== "string") reject("icon names must be strings");
+        if (typeof n !== "string" || n.length > 512) reject("icon names must be strings of at most 512 characters");
         return matchIcon(n);
     });
 });
@@ -243,7 +344,7 @@ const LOG_TYPES = [
     "time",
     "timeEnd",
 ];
-ipc.on("edex:log:log", (e, type, content) => {
+on(ipc, "edex:log:log", (e, type, content) => {
     if (typeof type !== "string" || !LOG_TYPES.includes(type)) {
         signale.warn(`Bridge validation: unknown log type: ${String(type)}`);
         return;
@@ -252,16 +353,26 @@ ipc.on("edex:log:log", (e, type, content) => {
 });
 
 // terminal
-ipc.handle("edex:terminal:computeColors", (e, colorFilter, themeColor) =>
+handle(ipc, "edex:terminal:computeColors", (e, colorFilter, themeColor) =>
     computeTerminalColors(colorFilter, themeColor)
 );
+// Per-launch terminal socket token, delivered only through this
+// bridge (Phase 10a). The registry is populated when terminals are
+// created in app.whenReady(); unknown ports are rejected.
+const terminalRegistry = new Map();
+handle(ipc, "edex:terminal:getConnection", (e, port) => {
+    if (!Number.isInteger(port)) reject("terminal port must be an integer");
+    const term = terminalRegistry.get(port);
+    if (!term) reject(`no terminal on port ${port}`);
+    return { port, token: term.token };
+});
 // Forward renderer -> terminal-server messages. The server registered
-// ipc.on("terminal_channel-<port>") and expects the real IpcMainEvent
+// on(ipc, "terminal_channel-<port>") and expects the real IpcMainEvent
 // (it stores e.sender as its renderer), so re-emit with the same event.
 // Validated (§2.6): port is an integer, the command is "Renderer startup"
 // or "Resize", and Resize cols/rows are the zero-padded 3-digit strings
 // the client sends.
-ipc.on("edex:terminal:send", (e, port, ...args) => {
+on(ipc, "edex:terminal:send", (e, port, ...args) => {
     if (!Number.isInteger(port)) {
         signale.warn(`Bridge validation: terminal.send port must be an integer, got ${String(port)}`);
         return;
@@ -284,7 +395,7 @@ ipc.on("edex:terminal:send", (e, port, ...args) => {
 });
 
 // window
-ipc.handle("edex:window:toggleFullscreen", () => {
+handle(ipc, "edex:window:toggleFullscreen", () => {
     const w = getWin();
     const next = !w.isFullScreen();
     w.setFullScreen(next);
@@ -297,17 +408,17 @@ ipc.handle("edex:window:toggleFullscreen", () => {
     }
     return next;
 });
-ipc.handle("edex:window:setFullscreen", (e, on) => {
+handle(ipc, "edex:window:setFullscreen", (e, on) => {
     if (typeof on !== "boolean") reject("setFullscreen argument must be a boolean");
     getWin().setFullScreen(on);
     return on;
 });
-ipc.handle("edex:window:isFullscreen", () => getWin().isFullScreen());
-ipc.handle("edex:window:minimize", () => {
+handle(ipc, "edex:window:isFullscreen", () => getWin().isFullScreen());
+handle(ipc, "edex:window:minimize", () => {
     getWin().minimize();
     return true;
 });
-ipc.handle("edex:window:setSize", (e, w, h) => {
+handle(ipc, "edex:window:setSize", (e, w, h) => {
     if (!Number.isInteger(w) || !Number.isInteger(h)) reject("setSize arguments must be integers");
     // Clamp to sane bounds (§2.7) and to the current display's work
     // area, so the renderer's 16:9 resize loop can never grow the
@@ -316,13 +427,13 @@ ipc.handle("edex:window:setSize", (e, w, h) => {
     getWin().setSize(Math.min(workArea.width, Math.max(320, w)), Math.min(workArea.height, Math.max(320, h)));
     return true;
 });
-ipc.handle("edex:window:getSize", () => getWin().getSize());
-ipc.handle("edex:window:isMaximized", () => getWin().isMaximized());
-ipc.handle("edex:window:unmaximize", () => {
+handle(ipc, "edex:window:getSize", () => getWin().getSize());
+handle(ipc, "edex:window:isMaximized", () => getWin().isMaximized());
+handle(ipc, "edex:window:unmaximize", () => {
     getWin().unmaximize();
     return true;
 });
-ipc.handle("edex:window:toggleDevTools", () => {
+handle(ipc, "edex:window:toggleDevTools", () => {
     getWin().webContents.toggleDevTools();
     return true;
 });
@@ -357,13 +468,26 @@ const APP_SHORTCUT_ACTIONS = [
     "DEV_DEBUG",
     "DEV_RELOAD",
 ];
-ipc.handle("edex:shortcuts:registerAll", (e, shortcuts) => {
-    if (!Array.isArray(shortcuts)) reject("shortcuts must be an array");
+handle(ipc, "edex:shortcuts:registerAll", (e, shortcuts) => {
+    if (!Array.isArray(shortcuts) || shortcuts.length > 1024) {
+        reject("shortcuts must be an array of at most 1024 entries");
+    }
     globalShortcut.unregisterAll();
     const registered = [];
     const failed = [];
     for (const s of shortcuts) {
-        if (!s || typeof s !== "object" || typeof s.trigger !== "string" || s.enabled === false) continue;
+        if (
+            !s ||
+            typeof s !== "object" ||
+            typeof s.trigger !== "string" ||
+            s.trigger.length > 64 ||
+            s.enabled === false
+        )
+            continue;
+        if (typeof s.action === "string" && s.action.length > 4096) {
+            failed.push(s.trigger);
+            continue;
+        }
         if (s.type !== "app" && s.type !== "shell") {
             failed.push(s.trigger);
             continue;
@@ -400,53 +524,171 @@ ipc.handle("edex:shortcuts:registerAll", (e, shortcuts) => {
     }
     return { registered, failed };
 });
-ipc.handle("edex:shortcuts:unregisterAll", () => {
+handle(ipc, "edex:shortcuts:unregisterAll", () => {
     globalShortcut.unregisterAll();
     return true;
 });
 
 // clipboard
-ipc.handle("edex:clipboard:readText", () => clipboard.readText());
-ipc.handle("edex:clipboard:writeText", (e, text) => {
-    if (typeof text !== "string") reject("clipboard text must be a string");
+handle(ipc, "edex:clipboard:readText", () => clipboard.readText());
+handle(ipc, "edex:clipboard:writeText", (e, text) => {
+    if (typeof text !== "string" || text.length > 1024 * 1024) {
+        reject("clipboard text must be a string of at most 1 MiB");
+    }
     clipboard.writeText(text);
     return true;
 });
 
 // shell
-ipc.handle("edex:shell:openExternal", async (e, urlString) => {
-    if (typeof urlString !== "string" || !/^https?:\/\//.test(urlString)) {
+// Only http(s) ever reaches shell.openExternal — arbitrary schemes
+// (file:, ms-*, app-specific protocol handlers) are an execution
+// vector from renderer content (Phase 10a).
+function requireHttpUrl(urlString) {
+    if (typeof urlString !== "string" || urlString.length > 4096) {
         reject("openExternal only allows http(s) URLs");
     }
-    await shell.openExternal(urlString);
+    let parsed;
+    try {
+        parsed = new URL(urlString);
+    } catch {
+        reject("openExternal only allows http(s) URLs");
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        reject("openExternal only allows http(s) URLs");
+    }
+    return parsed.href;
+}
+handle(ipc, "edex:shell:openExternal", async (e, urlString) => {
+    await shell.openExternal(requireHttpUrl(urlString));
     return true;
 });
-ipc.handle("edex:shell:openPath", async (e, targetPath) => {
-    requireAbsolutePath(targetPath, "openPath path");
-    return shell.openPath(targetPath);
+
+// Filesystem capabilities (Phase 10a, lib/fsCapabilities.js): main
+// tracks seed roots (home, userData, configured/terminal cwd), browsed
+// dirs, listed entries and read files. Renderer-chosen roots no
+// longer grant anything by themselves.
+const fsCaps = new FsCapabilities({
+    seedRoots: [os.homedir(), app.getPath("userData")],
+});
+fsCaps.grantFile(path.join(app.getPath("userData"), "settings.json"));
+fsCaps.grantFile(path.join(app.getPath("userData"), "shortcuts.json"));
+
+function refreshMountRoots() {
+    if (process.platform === "win32") {
+        const drives = [];
+        for (let i = 65; i <= 90; i++) {
+            const drive = `${String.fromCharCode(i)}:\\`;
+            if (fs.existsSync(drive)) drives.push(drive);
+        }
+        fsCaps.setMountRoots(drives);
+        return;
+    }
+    try {
+        const mounts = fs
+            .readFileSync("/proc/mounts", "utf-8")
+            .split("\n")
+            .map((line) => line.split(" ")[1])
+            .filter(Boolean)
+            .map((mount) => mount.replace(/\\040/g, " ").replace(/\\011/g, "\t"));
+        fsCaps.setMountRoots(mounts);
+    } catch {
+        fsCaps.setMountRoots(["/"]);
+    }
+}
+refreshMountRoots();
+
+const EXECUTABLE_EXTENSIONS = new Set([
+    ".exe",
+    ".bat",
+    ".cmd",
+    ".com",
+    ".scr",
+    ".ps1",
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".desktop",
+    ".appimage",
+    ".msi",
+    ".jar",
+    ".run",
+    ".bin",
+]);
+handle(ipc, "edex:shell:openPath", async (e, targetPath) => {
+    const resolved = requireAbsolutePath(targetPath, "openPath path");
+    if (!fsCaps.canOpen(resolved)) {
+        reject("openPath denied: path was not listed in the file browser");
+    }
+    const stat = await fs.promises.stat(resolved).catch(() => null);
+    if (!stat) reject("openPath denied: path does not exist");
+    if (!stat.isDirectory()) {
+        if (EXECUTABLE_EXTENSIONS.has(path.extname(resolved).toLowerCase())) {
+            reject("openPath denied: executable file types are not opened");
+        }
+        if (process.platform !== "win32" && (stat.mode & 0o111) !== 0) {
+            reject("openPath denied: executable files are not opened");
+        }
+    }
+    return shell.openPath(resolved);
 });
 
-// update: mirrors UpdateChecker (renderer) — same host, path, UA — but the
-// version comparison lives here, in the pure lib/updateStatus.js function
-// (§2.11), so it is unit-testable. The renderer only renders the Modal.
-// Logging goes through signale directly in main.
-ipc.handle("edex:update:checkForUpdate", async () => {
+// update: the fork has no release repository yet. Checking upstream
+// GitSquared/edex-ui would offer upstream binaries as "updates" to
+// this fork, so the check is disabled until the fork owner sets
+// UPDATE_REPOSITORY (Phase 10a; see docs/PHASE-10a.md). When set, the
+// fetch is pinned to api.github.com/repos/<repo>, with status,
+// timeout and size validation, and the release URL must stay on
+// github.com/<repo>.
+const UPDATE_REPOSITORY = null; // TODO(fork owner): "owner/repo"
+handle(ipc, "edex:update:checkForUpdate", async () => {
+    if (!UPDATE_REPOSITORY) {
+        signale.info("UpdateChecker: no fork release repository configured; update check disabled.");
+        return { status: "failed", error: "update check disabled: no fork repository configured" };
+    }
     const current = app.getVersion();
     const options = {
         protocol: "https:",
         host: "api.github.com",
-        path: "/repos/GitSquared/edex-ui/releases/latest",
-        headers: { "User-Agent": "eDEX-UI UpdateChecker" },
+        path: `/repos/${UPDATE_REPOSITORY}/releases/latest`,
+        headers: { "User-Agent": "eDEX-UI UpdateChecker", Accept: "application/vnd.github+json" },
+        timeout: 5000,
     };
     return new Promise((resolve) => {
+        const fail = (err) => {
+            signale.note("UpdateChecker: Could not fetch latest release from GitHub's API.");
+            signale.debug(`Error: ${err}`);
+            resolve({ status: "failed", error: String(err && err.message ? err.message : err) });
+        };
         const req = https.get(options, (res) => {
-            let rawData = "";
+            if (res.statusCode !== 200) {
+                res.resume();
+                fail(new Error(`GitHub API returned HTTP ${res.statusCode}`));
+                return;
+            }
+            const chunks = [];
+            let size = 0;
             res.on("data", (chunk) => {
-                rawData += chunk;
+                size += chunk.length;
+                if (size > 1024 * 1024) {
+                    req.destroy(new Error("GitHub API response too large"));
+                    return;
+                }
+                chunks.push(chunk);
             });
             res.on("end", () => {
                 try {
-                    const release = JSON.parse(rawData);
+                    const release = JSON.parse(Buffer.concat(chunks).toString("utf-8"));
+                    if (typeof release.tag_name !== "string" || !/^v?\d+\.\d+\.\d+$/.test(release.tag_name)) {
+                        throw new Error("GitHub release has no valid version tag");
+                    }
+                    const releaseUrl = new URL(release.html_url);
+                    if (
+                        releaseUrl.protocol !== "https:" ||
+                        releaseUrl.host !== "github.com" ||
+                        !releaseUrl.pathname.startsWith(`/${UPDATE_REPOSITORY}/releases/`)
+                    ) {
+                        throw new Error("GitHub release URL is outside the configured repository");
+                    }
                     const status = compareUpdateStatus(current, release.tag_name);
                     if (status === "latest") signale.info("UpdateChecker: Running latest version.");
                     else if (status === "dev") {
@@ -454,26 +696,21 @@ ipc.handle("edex:update:checkForUpdate", async () => {
                     } else {
                         signale.info(`UpdateChecker: New version ${release.tag_name} available.`);
                     }
-                    resolve({ status, tag: release.tag_name, url: release.html_url });
+                    resolve({ status, tag: release.tag_name, url: releaseUrl.href });
                 } catch (err) {
-                    signale.note("UpdateChecker: Could not fetch latest release from GitHub's API.");
-                    signale.debug(`Error: ${err}`);
-                    resolve({ status: "failed", error: String(err && err.message ? err.message : err) });
+                    fail(err);
                 }
             });
         });
-        req.on("error", (err) => {
-            signale.note("UpdateChecker: Could not fetch latest release from GitHub's API.");
-            signale.debug(`Error: ${err}`);
-            resolve({ status: "failed", error: String(err && err.message ? err.message : err) });
-        });
+        req.on("timeout", () => req.destroy(new Error("GitHub API request timed out")));
+        req.on("error", fail);
     });
 });
 
 // geo: the MaxMind reader lives in lib/geoLookup.js (main side). The
 // lookup returns the record's location (or null), exactly what the
 // renderer consumed via `lookup.get(ip).location` (§2.12).
-ipc.handle("edex:geo:lookup", async (e, ip) => {
+handle(ipc, "edex:geo:lookup", async (e, ip) => {
     // IPv4 and IPv6 both occur (the external-IP service returns
     // whichever family the connection used). Private/invalid input
     // has no MaxMind record: return null quietly instead of rejecting
@@ -483,14 +720,28 @@ ipc.handle("edex:geo:lookup", async (e, ip) => {
     const record = await geoLookup.lookup(ip).catch(() => null);
     return record && record.location ? record.location : null;
 });
-ipc.handle("edex:geo:ready", () => geoLookup.isReady());
+handle(ipc, "edex:geo:ready", () => geoLookup.isReady());
 
 // net: mirrors Netstat (renderer) — same myexternalip.com request and
 // TCP-connect ping with process.hrtime(), same 1900ms timeout.
+// Phase 10a: localAddress must be one of this machine's interface
+// addresses, the external-IP response is status/size validated, and
+// ping may only target the configured pingAddr (or the default) on
+// port 80 — it is a connectivity check, not a LAN probe.
 const netHttpsAgent = new https.Agent({ keepAlive: false, maxSockets: 10 });
-ipc.handle("edex:net:getExternalIp", async (e, localAddress) => {
-    if (typeof localAddress !== "string") reject("localAddress must be a string");
-    return new Promise((resolve, reject) => {
+function requireLocalAddress(localAddress) {
+    if (typeof localAddress !== "string" || net.isIP(localAddress) === 0) {
+        reject("localAddress must be an IP address");
+    }
+    const known = Object.values(os.networkInterfaces())
+        .flat()
+        .some((iface) => iface && iface.address === localAddress);
+    if (!known) reject("localAddress is not a local interface address");
+    return localAddress;
+}
+handle(ipc, "edex:net:getExternalIp", async (e, localAddress) => {
+    requireLocalAddress(localAddress);
+    return new Promise((resolve, rejectPromise) => {
         const req = https.get(
             {
                 host: "myexternalip.com",
@@ -498,62 +749,87 @@ ipc.handle("edex:net:getExternalIp", async (e, localAddress) => {
                 path: "/json",
                 localAddress,
                 agent: netHttpsAgent,
+                timeout: 5000,
             },
             (res) => {
-                let rawData = "";
+                if (res.statusCode !== 200) {
+                    res.resume();
+                    rejectPromise(new Error(`myexternalip.com returned HTTP ${res.statusCode}`));
+                    return;
+                }
+                const chunks = [];
+                let size = 0;
                 res.on("data", (chunk) => {
-                    rawData += chunk;
+                    size += chunk.length;
+                    if (size > 64 * 1024) {
+                        req.destroy(new Error("external IP response too large"));
+                        return;
+                    }
+                    chunks.push(chunk);
                 });
                 res.on("end", () => {
                     try {
-                        // Returns the IP string (§2.12); parse failure
-                        // rejects so the renderer keeps its failedAttempts
-                        // counting and the 2-strike drop.
-                        resolve(JSON.parse(rawData).ip);
+                        const ip = JSON.parse(Buffer.concat(chunks).toString("utf-8")).ip;
+                        if (typeof ip !== "string" || net.isIP(ip) === 0) {
+                            throw new Error("external IP response is not an IP address");
+                        }
+                        resolve(ip);
                     } catch (err) {
-                        reject(err);
+                        rejectPromise(err);
                     }
                 });
             }
         );
-        req.on("error", reject);
+        req.on("timeout", () => req.destroy(new Error("external IP request timed out")));
+        req.on("error", rejectPromise);
     });
 });
-ipc.handle("edex:net:ping", async (e, target, port, localAddress) => {
-    if (typeof target !== "string") reject("ping target must be a string");
-    if (!Number.isInteger(port) || port < 1 || port > 65535) reject("ping port must be an integer 1-65535");
-    if (typeof localAddress !== "string") reject("ping localAddress must be a string");
-    return new Promise((resolve, reject) => {
+handle(ipc, "edex:net:ping", async (e, target, port, localAddress) => {
+    const configured = readSettingsSync().pingAddr || "1.1.1.1";
+    if (target !== configured && target !== "1.1.1.1") {
+        reject("ping target must be the configured pingAddr");
+    }
+    if (port !== 80) reject("ping port must be 80");
+    requireLocalAddress(localAddress);
+    const family = net.isIP(target) || net.isIP(localAddress);
+    return new Promise((resolve, rejectPromise) => {
         const s = new net.Socket();
         const start = process.hrtime();
-        s.connect({ port, host: target, localAddress, family: 4 }, () => {
+        s.connect({ port, host: target, localAddress, family }, () => {
             const timeArr = process.hrtime(start);
             resolve((timeArr[0] * 1e9 + timeArr[1]) / 1e6);
             s.destroy();
         });
         s.on("error", (err) => {
             s.destroy();
-            reject(err);
+            rejectPromise(err);
         });
         s.setTimeout(1900, () => {
             s.destroy();
-            reject(new Error("Socket timeout"));
+            rejectPromise(new Error("Socket timeout"));
         });
     });
 });
 
 // fs: directory listing / watching / read / write for the filesystem
-// browser. Writes are deliberately narrowed (§2.13): only inside the
-// directory the file browser last listed (tracked here in main) or under
-// userData. The renderer used to write anywhere via raw fs; a save after
-// navigating away from the file's directory is now denied — recorded
-// narrowing, not a silent widening.
+// browser, capability-checked in main (lib/fsCapabilities.js).
+// Reads/opens are limited to entries a listing displayed (or granted
+// config files); writes only to the exact file previously read as
+// text (the editor save). Size caps keep a huge file from freezing
+// the renderer or main.
+const MAX_LIST_ENTRIES = 20000;
+const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_BINARY_FILE_BYTES = 256 * 1024 * 1024;
 let fsWatcher = null;
-let lastListedDir = null;
-ipc.handle("edex:fs:listDir", async (e, dirPath) => {
+handle(ipc, "edex:fs:listDir", async (e, dirPath) => {
     const resolved = requireAbsolutePath(dirPath, "listDir dirPath");
-    lastListedDir = resolved;
+    refreshMountRoots();
+    const verdict = fsCaps.canList(resolved);
+    if (!verdict.ok) reject("listDir denied: directory was not opened in the file browser");
     const entries = await fs.promises.readdir(resolved, { withFileTypes: true });
+    if (entries.length > MAX_LIST_ENTRIES) {
+        reject(`listDir denied: directory has more than ${MAX_LIST_ENTRIES} entries`);
+    }
     const out = [];
     for (const entry of entries) {
         const full = path.join(resolved, entry.name);
@@ -561,16 +837,16 @@ ipc.handle("edex:fs:listDir", async (e, dirPath) => {
         try {
             lstat = await fs.promises.lstat(full);
         } catch {
-            // lstat failed (EPERM/EBUSY, ...): the entry still shows up
-            // as a hidden "system" entry in the renderer, exactly as the
-            // old per-file lstat failure did — it is not dropped.
             out.push({ name: entry.name, path: full, lstatFailed: true });
             continue;
         }
         let targetIsDirectory = false;
+        let targetIsFile = false;
         if (entry.isSymbolicLink()) {
             try {
-                targetIsDirectory = (await fs.promises.stat(full)).isDirectory();
+                const targetStat = await fs.promises.stat(full);
+                targetIsDirectory = targetStat.isDirectory();
+                targetIsFile = targetStat.isFile();
             } catch {
                 // Dangling symlink: keep lstat facts only.
             }
@@ -579,18 +855,19 @@ ipc.handle("edex:fs:listDir", async (e, dirPath) => {
             name: entry.name,
             path: full,
             isDirectory: entry.isDirectory(),
-            isFile: entry.isFile(),
+            isFile: entry.isFile() || targetIsFile,
             isSymbolicLink: entry.isSymbolicLink(),
             targetIsDirectory,
             size: lstat.size,
             mtimeMs: lstat.mtimeMs,
         });
     }
+    fsCaps.recordListing(resolved, out, verdict.grant);
     return out;
 });
-ipc.handle("edex:fs:watchDir", (e, dirPath) => {
+handle(ipc, "edex:fs:watchDir", (e, dirPath) => {
     const resolved = requireAbsolutePath(dirPath, "watchDir dirPath");
-    lastListedDir = resolved;
+    if (!fsCaps.canList(resolved).ok) reject("watchDir denied: directory was not opened in the file browser");
     if (fsWatcher) {
         try {
             fsWatcher.close();
@@ -600,11 +877,28 @@ ipc.handle("edex:fs:watchDir", (e, dirPath) => {
         fsWatcher = null;
     }
     fsWatcher = fs.watch(resolved, (eventType, filename) => {
-        if (win && !win.isDestroyed()) win.webContents.send("edex:fs:changed", eventType, filename);
+        if (win && !win.isDestroyed()) {
+            win.webContents.send("edex:fs:changed", eventType, filename ? String(filename).slice(0, 512) : null);
+        }
+    });
+    // A watched directory being deleted/renamed emits 'error' on the
+    // watcher; without a listener that crashes main. Notify the
+    // renderer (it re-lists on the next tick) and drop the watcher.
+    fsWatcher.on("error", (err) => {
+        signale.warn(`Filesystem watcher error: ${err.message}`);
+        if (fsWatcher) {
+            try {
+                fsWatcher.close();
+            } catch {
+                // Already closed.
+            }
+            fsWatcher = null;
+        }
+        if (win && !win.isDestroyed()) win.webContents.send("edex:fs:changed", "rename", null);
     });
     return true;
 });
-ipc.handle("edex:fs:unwatch", () => {
+handle(ipc, "edex:fs:unwatch", () => {
     if (fsWatcher) {
         try {
             fsWatcher.close();
@@ -615,56 +909,70 @@ ipc.handle("edex:fs:unwatch", () => {
     }
     return true;
 });
-ipc.handle("edex:fs:exists", async (e, targetPath) => {
+handle(ipc, "edex:fs:exists", async (e, targetPath) => {
+    const resolved = requireAbsolutePath(targetPath, "exists path");
+    refreshMountRoots();
+    if (!fsCaps.canExists(resolved)) return false;
     try {
-        await fs.promises.access(requireAbsolutePath(targetPath, "exists path"));
+        await fs.promises.access(resolved);
         return true;
     } catch {
         return false;
     }
 });
-ipc.handle("edex:fs:readFile", async (e, targetPath, encoding) => {
+async function readCappedFile(resolved, maxBytes, encoding) {
+    const stat = await fs.promises.stat(resolved);
+    if (!stat.isFile()) reject("readFile denied: not a regular file");
+    if (stat.size > maxBytes) reject(`readFile denied: file is larger than ${maxBytes} bytes`);
+    return encoding ? fs.promises.readFile(resolved, encoding) : fs.promises.readFile(resolved);
+}
+handle(ipc, "edex:fs:readFile", async (e, targetPath, encoding) => {
     const resolved = requireAbsolutePath(targetPath, "readFile path");
-    // Encoding allowlist (§2.13); the editor is text-only today.
     const enc = encoding === undefined ? "utf-8" : encoding;
     if (enc !== "utf-8" && enc !== "ascii" && enc !== "latin1")
         reject("readFile encoding must be utf-8, ascii or latin1");
-    return fs.promises.readFile(resolved, enc);
+    if (!fsCaps.canRead(resolved)) reject("readFile denied: file was not listed in the file browser");
+    const data = await readCappedFile(resolved, MAX_TEXT_FILE_BYTES, enc);
+    fsCaps.recordRead(resolved);
+    return data;
 });
-ipc.handle("edex:fs:readFileBytes", async (e, targetPath) => {
-    // Phase 6 (pdf.js 6): binary read for getDocument({ data }). The
-    // Buffer is structured-cloned to a Uint8Array in the renderer.
-    // Same path validation as readFile; no encoding, no text allowlist.
+handle(ipc, "edex:fs:readFileBytes", async (e, targetPath) => {
     const resolved = requireAbsolutePath(targetPath, "readFileBytes path");
-    return fs.promises.readFile(resolved);
+    if (!fsCaps.canRead(resolved)) reject("readFileBytes denied: file was not listed in the file browser");
+    return readCappedFile(resolved, MAX_BINARY_FILE_BYTES, null);
 });
-ipc.handle("edex:fs:writeFile", async (e, targetPath, content) => {
+handle(ipc, "edex:fs:writeFile", async (e, targetPath, content) => {
     const resolved = requireAbsolutePath(targetPath, "writeFile path");
     if (typeof content !== "string") reject("writeFile content must be a string");
-    const allowedRoots = [path.resolve(app.getPath("userData"))];
-    if (lastListedDir !== null) allowedRoots.push(lastListedDir);
-    if (!allowedRoots.some((root) => isPathWithin(resolved, root))) {
-        reject("writeFile denied: path is outside the last listed directory and userData");
+    if (Buffer.byteLength(content, "utf-8") > MAX_TEXT_FILE_BYTES) {
+        reject(`writeFile denied: content is larger than ${MAX_TEXT_FILE_BYTES} bytes`);
+    }
+    if (!fsCaps.canWrite(resolved)) {
+        reject("writeFile denied: only a file previously opened in the editor can be saved");
     }
     await fs.promises.writeFile(resolved, content, "utf-8");
     return true;
 });
-ipc.handle("edex:fs:getParentDir", (e, targetPath) =>
+handle(ipc, "edex:fs:getParentDir", (e, targetPath) =>
     path.dirname(requireAbsolutePath(targetPath, "getParentDir path"))
 );
-ipc.handle("edex:fs:resolvePath", (e, base, ...parts) => {
+handle(ipc, "edex:fs:resolvePath", (e, base, ...parts) => {
     requireAbsolutePath(base, "resolvePath base");
+    if (parts.length > 16) reject("resolvePath accepts at most 16 parts");
     for (const part of parts) {
-        if (typeof part !== "string") reject("resolvePath parts must be strings");
+        if (typeof part !== "string" || part.length > 4096) {
+            reject("resolvePath parts must be strings of at most 4096 characters");
+        }
     }
     return path.resolve(base, ...parts);
 });
-ipc.handle("edex:fs:lookupMime", (e, ext) => {
-    if (typeof ext !== "string") reject("lookupMime ext must be a string");
+handle(ipc, "edex:fs:lookupMime", (e, ext) => {
+    if (typeof ext !== "string" || ext.length > 64) reject("lookupMime ext must be a string of at most 64 characters");
     return mime.lookup(ext) || false;
 });
-ipc.handle("edex:fs:getMimeCharset", (e, type) => {
-    if (typeof type !== "string") reject("getMimeCharset type must be a string");
+handle(ipc, "edex:fs:getMimeCharset", (e, type) => {
+    if (typeof type !== "string" || type.length > 1024)
+        reject("getMimeCharset type must be a string of at most 128 characters");
     return mime.charset(type) || false;
 });
 
@@ -695,12 +1003,13 @@ const TERMINAL_BASE_COLORS = {
     brightWhite: "#eeeeec",
 };
 function computeTerminalColors(colorFilter, themeColor) {
-    if (typeof themeColor !== "string" || !/^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(themeColor)) {
-        reject("themeColor must be an rgb(r, g, b) string");
+    const themeMatch = typeof themeColor === "string" && /^rgb\((\d{1,3}), (\d{1,3}), (\d{1,3})\)$/.exec(themeColor);
+    if (!themeMatch || themeMatch.slice(1).some((part) => Number(part) > 255)) {
+        reject("themeColor must be an rgb(r, g, b) string with components 0-255");
     }
     let doCustomFilter = false;
     let steps = [];
-    if (Array.isArray(colorFilter) && colorFilter.length > 0) {
+    if (Array.isArray(colorFilter) && colorFilter.length > 0 && colorFilter.length <= 16) {
         const parsed = colorFilter.slice();
         doCustomFilter = parsed.every((step, i, a) => {
             if (typeof step !== "string") return false;
@@ -725,8 +1034,12 @@ function computeTerminalColors(colorFilter, themeColor) {
                     return false;
             }
             const arg = step.slice(step.indexOf("(") + 1, step.indexOf(")"));
-            if (typeof Number(arg) === "number") {
-                a[i] = { func, arg: [Number(arg)] };
+            // Number("") is 0 and typeof NaN is "number": both used to
+            // pass here and poison the palette with NaN (Phase 10a).
+            const value = Number(arg);
+            const inRange = func === "rotate" ? value >= -360 && value <= 360 : value >= 0 && value <= 1;
+            if (arg.trim() !== "" && Number.isFinite(value) && inRange) {
+                a[i] = { func, arg: [value] };
                 return true;
             }
             return false;
@@ -787,39 +1100,7 @@ try {
 }
 // Create default settings file
 if (!fs.existsSync(settingsFile)) {
-    fs.writeFileSync(
-        settingsFile,
-        JSON.stringify(
-            {
-                shell: process.platform === "win32" ? "powershell.exe" : "bash",
-                shellArgs: "",
-                // Phase 8: start in the home directory, not the
-                // config dir (upstream default). Existing installs
-                // are migrated on load; see lib/migrateCwd.js.
-                cwd: require("os").homedir(),
-                keyboard: "en-US",
-                theme: "tron",
-                termFontSize: 15,
-                audio: true,
-                audioVolume: 1.0,
-                disableFeedbackAudio: false,
-                clockHours: 24,
-                pingAddr: "1.1.1.1",
-                port: 3000,
-                nointro: false,
-                nocursor: false,
-                forceFullscreen: true,
-                allowWindowed: false,
-                excludeThreadsFromToplist: true,
-                hideDotfiles: false,
-                fsListView: false,
-                experimentalGlobeFeatures: false,
-                experimentalFeatures: false,
-            },
-            "",
-            4
-        )
-    );
+    fs.writeFileSync(settingsFile, JSON.stringify(defaultSettings(), "", 4));
     signale.info(`Default settings written to ${settingsFile}`);
 }
 // Create default shortcuts file
@@ -896,8 +1177,16 @@ fs.readdirSync(innerFontsDir).forEach((e) => {
 
 // Version history logging
 const versionHistoryPath = path.join(electron.app.getPath("userData"), "versions_log.json");
-var versionHistory = fs.existsSync(versionHistoryPath) ? require(versionHistoryPath) : {};
-var version = app.getVersion();
+let versionHistory = {};
+try {
+    const parsedHistory = readJsonFile(versionHistoryPath);
+    if (parsedHistory && typeof parsedHistory === "object" && !Array.isArray(parsedHistory)) {
+        versionHistory = parsedHistory;
+    }
+} catch {
+    // Missing/broken history file: start fresh, never hang startup.
+}
+const version = app.getVersion();
 if (typeof versionHistory[version] === "undefined") {
     versionHistory[version] = {
         firstSeen: Date.now(),
@@ -959,17 +1248,18 @@ function createWindow(settings) {
         },
     });
 
-    win.loadURL(
-        url.format({
-            pathname: path.join(__dirname, "ui.html"),
-            protocol: "file:",
-            slashes: true,
-        })
-    );
+    setAppWindow(win, signale);
+    win.loadURL(pathToFileURL(path.join(__dirname, "ui.html")).href);
 
     signale.complete("Frontend window created!");
     win.show();
-    if (settings.allowWindowed && !require(lastWindowStateFile)["useFullscreen"]) {
+    let lastUseFullscreen = true;
+    try {
+        lastUseFullscreen = readJsonFile(lastWindowStateFile).useFullscreen !== false;
+    } catch {
+        // Broken window-state file: default to fullscreen.
+    }
+    if (settings.allowWindowed && !lastUseFullscreen) {
         win.setFullScreen(false);
     }
 
@@ -1023,31 +1313,39 @@ function createWindow(settings) {
     signale.watch("Waiting for frontend connection...");
 }
 
-app.whenReady().then(async () => {
+async function initApp() {
     signale.pending(`Loading settings file...`);
-    const settings = require(settingsFile);
+    const settings = loadSettings();
     // Phase 8: one-time migration of the old config-dir cwd default
     // to the home directory. Runs before settings.shell is resolved
     // to an absolute path, so the write-back keeps the user's shell
     // name. A deliberately set cwd is never touched.
-    if (migrateSettingsCwd(settings, electron.app.getPath("userData"), require("os").homedir())) {
+    if (migrateSettingsCwd(settings, electron.app.getPath("userData"), os.homedir())) {
         fs.writeFileSync(settingsFile, JSON.stringify(settings, "", 4));
         signale.info(`Migrated settings cwd from config dir to home directory: ${settings.cwd}`);
     }
     signale.pending(`Resolving shell path...`);
-    settings.shell = await which(settings.shell).catch((e) => {
-        throw e;
+    settings.shell = await which(settings.shell).catch(async () => {
+        const fallback = process.platform === "win32" ? "powershell.exe" : "bash";
+        signale.warn(`Configured shell not found; falling back to ${fallback}.`);
+        return which(fallback);
     });
     signale.info(`Shell found at ${settings.shell}`);
     signale.success(`Settings loaded!`);
 
-    if (!require("fs").existsSync(settings.cwd)) throw new Error("Configured cwd path does not exist.");
+    const cwdStat = await fs.promises.stat(settings.cwd).catch(() => null);
+    if (!cwdStat || !cwdStat.isDirectory()) {
+        signale.warn(`Configured cwd ${settings.cwd} is not an existing directory; starting in home directory.`);
+        settings.cwd = os.homedir();
+    }
+    fsCaps.grantRoot(settings.cwd);
 
     // See #366. shell-env 4 is ESM-only with named exports only
     // (no default export): `shellEnv`, not the 3.x default call.
     const { shellEnv } = await import("shell-env");
-    const cleanEnv = await shellEnv(settings.shell).catch((e) => {
-        throw e;
+    const cleanEnv = await shellEnv(settings.shell).catch((err) => {
+        signale.warn(`Could not read shell environment (${err.message}); using process environment.`);
+        return { ...process.env };
     });
 
     Object.assign(
@@ -1065,11 +1363,13 @@ app.whenReady().then(async () => {
     tty = new Terminal({
         role: "server",
         shell: settings.shell,
-        params: settings.shellArgs || "",
+        params: settings.shellArgs,
         cwd: settings.cwd,
         env: cleanEnv,
         port: settings.port || 3000,
+        onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
     });
+    terminalRegistry.set(tty.port, tty);
     signale.success(`Terminal back-end initialized!`);
     tty.onclosed = (code, signal) => {
         tty.ondisconnected = () => {};
@@ -1103,7 +1403,7 @@ app.whenReady().then(async () => {
         extraTtys[basePort + i] = null;
     }
 
-    ipc.handle("edex:terminal:spawn", async () => {
+    handle(ipc, "edex:terminal:spawn", async () => {
         let port = null;
         Object.keys(extraTtys).forEach((key) => {
             if (extraTtys[key] === null && port === null) {
@@ -1120,15 +1420,18 @@ app.whenReady().then(async () => {
             let term = new Terminal({
                 role: "server",
                 shell: settings.shell,
-                params: settings.shellArgs || "",
+                params: settings.shellArgs,
                 cwd: tty.tty._cwd || settings.cwd,
                 env: cleanEnv,
-                port: port,
+                port: Number(port),
+                onCwdChange: (cwd) => fsCaps.grantRoot(cwd),
             });
+            terminalRegistry.set(term.port, term);
             signale.success(`New terminal back-end initialized at ${port}`);
             term.onclosed = (code, signal) => {
                 term.ondisconnected = () => {};
-                term.wss.close();
+                term.close();
+                terminalRegistry.delete(term.port);
                 signale.complete(`TTY exited at ${port}`, code, signal);
                 extraTtys[term.port] = null;
                 term = null;
@@ -1140,7 +1443,7 @@ app.whenReady().then(async () => {
             term.ondisconnected = () => {
                 term.onclosed = () => {};
                 term.close();
-                term.wss.close();
+                terminalRegistry.delete(term.port);
                 extraTtys[term.port] = null;
                 term = null;
             };
@@ -1154,24 +1457,39 @@ app.whenReady().then(async () => {
     // namespace; the old ipc.on/send channels are gone with the flip).
     let themeOverride = null;
     let kbOverride = null;
-    ipc.handle("edex:settings:getThemeOverride", () => themeOverride);
-    ipc.handle("edex:settings:getKbOverride", () => kbOverride);
-    ipc.handle("edex:settings:setThemeOverride", (e, name) => {
+    handle(ipc, "edex:settings:getThemeOverride", () => themeOverride);
+    handle(ipc, "edex:settings:getKbOverride", () => kbOverride);
+    handle(ipc, "edex:settings:setThemeOverride", (e, name) => {
         if (name !== null) requireName(name, "theme override name");
         themeOverride = name;
         return true;
     });
-    ipc.handle("edex:settings:setKbOverride", (e, name) => {
+    handle(ipc, "edex:settings:setKbOverride", (e, name) => {
         if (name !== null) requireName(name, "keyboard override name");
         kbOverride = name;
         return true;
     });
-});
+}
+
+// Startup must never hang silently (Phase 10a): any init failure is
+// fatal, shown to the user, and exits instead of leaving a black
+// window with an unhandled rejection.
+app.whenReady()
+    .then(initApp)
+    .catch((err) => {
+        signale.fatal(err);
+        dialog.showErrorBox("eDEX-UI failed to start", err.message || String(err));
+        app.exit(1);
+    });
 
 app.on("web-contents-created", (e, contents) => {
     // Prevent creating more than one window
     contents.setWindowOpenHandler(({ url }) => {
-        shell.openExternal(url);
+        try {
+            shell.openExternal(requireHttpUrl(url));
+        } catch {
+            signale.warn(`Blocked window.open to non-http(s) URL: ${String(url).slice(0, 256)}`);
+        }
         return { action: "deny" };
     });
 
@@ -1187,11 +1505,13 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
-    tty.close();
-    Object.keys(extraTtys).forEach((key) => {
-        if (extraTtys[key] !== null) {
-            extraTtys[key].close();
-        }
-    });
+    if (typeof tty !== "undefined" && tty) tty.close();
+    if (typeof extraTtys !== "undefined" && extraTtys) {
+        Object.keys(extraTtys).forEach((key) => {
+            if (extraTtys[key] !== null && typeof extraTtys[key].close === "function") {
+                extraTtys[key].close();
+            }
+        });
+    }
     signale.complete("Shutting down...");
 });

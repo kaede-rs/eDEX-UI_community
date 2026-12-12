@@ -89,6 +89,10 @@ export default [
             "src/lib/updateStatus.js",
             "src/lib/validateSettings.js",
             "src/lib/normalizeWsMessage.js",
+            "src/lib/terminalAuth.js",
+            "src/lib/fsCapabilities.js",
+            "src/lib/ipcGuard.js",
+            "src/lib/sysinfoPolicy.js",
             "src/classes/terminal.class.js",
         ],
         languageOptions: {

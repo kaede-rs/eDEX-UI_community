@@ -38,7 +38,6 @@ contextBridge.exposeInMainWorld("edex", {
         quit: () => send("app", "quit"),
         relaunch: () => send("app", "relaunch"),
         getUptime: () => invoke("app", "getUptime"),
-        getPlatform: () => invoke("app", "getPlatform"),
         getAllDisplays: () => invoke("app", "getAllDisplays"),
     },
     settings: {
@@ -46,7 +45,6 @@ contextBridge.exposeInMainWorld("edex", {
         saveSettings: (settings) => invoke("settings", "saveSettings", settings),
         getShortcuts: () => invoke("settings", "getShortcuts"),
         getWindowState: () => invoke("settings", "getWindowState"),
-        saveWindowState: (state) => invoke("settings", "saveWindowState", state),
         getThemeOverride: () => invoke("settings", "getThemeOverride"),
         setThemeOverride: (name) => invoke("settings", "setThemeOverride", name),
         getKbOverride: () => invoke("settings", "getKbOverride"),
@@ -71,6 +69,7 @@ contextBridge.exposeInMainWorld("edex", {
     },
     terminal: {
         spawn: () => invoke("terminal", "spawn"),
+        getConnection: (port) => invoke("terminal", "getConnection", port),
         send: (port, ...args) => send("terminal", "send", port, ...args),
         onMessage: (port, handler) => subscribe(`terminal_channel-${port}`, handler),
         computeColors: (colorFilter, themeColor) => invoke("terminal", "computeColors", colorFilter, themeColor),

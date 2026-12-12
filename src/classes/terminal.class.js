@@ -45,7 +45,7 @@ class Terminal {
             this.term = new this.xTerm({
                 cols: 80,
                 rows: 24,
-                cursorBlink: window.theme.terminal.cursorBlink || true,
+                cursorBlink: window.theme.terminal.cursorBlink !== false,
                 cursorStyle: window.theme.terminal.cursorStyle || "block",
                 allowTransparency: window.theme.terminal.allowTransparency || false,
                 fontFamily: window.theme.terminal.fontFamily || "Fira Mono",
@@ -133,26 +133,38 @@ class Terminal {
                 this.oncwdchange(this.cwd || null);
             };
 
-            const sockHost = opts.host || "127.0.0.1";
-            const sockPort = this.port;
-
-            this.socket = new WebSocket("ws://" + sockHost + ":" + sockPort);
-            this.socket.onopen = () => {
-                const attachAddon = new AttachAddon(this.socket);
-                this.term.loadAddon(attachAddon);
-                this.fit();
-            };
-            this.socket.onerror = (e) => {
-                throw JSON.stringify(e);
-            };
-            this.socket.onclose = (e) => {
-                if (this.onclose) {
-                    this.onclose(e);
-                }
+            // The terminal socket requires a per-launch token that
+            // main delivers only through the bridge (Phase 10a); the
+            // server binds loopback and rejects tokenless handshakes,
+            // so other local processes / web pages cannot get a shell.
+            this.socket = null;
+            this._socketQueue = [];
+            this._connectSocket = async () => {
+                const connection = await window.edex.terminal.getConnection(this.port);
+                const socket = new WebSocket(
+                    `ws://127.0.0.1:${connection.port}/?token=${encodeURIComponent(connection.token)}`
+                );
+                this.socket = socket;
+                socket.onopen = () => {
+                    const attachAddon = new AttachAddon(socket);
+                    this.term.loadAddon(attachAddon);
+                    for (const queued of this._socketQueue) socket.send(queued);
+                    this._socketQueue = [];
+                    this.fit();
+                };
+                socket.onerror = (e) => {
+                    console.warn("Terminal socket error", e);
+                };
+                socket.onclose = (e) => {
+                    if (this.onclose) {
+                        this.onclose(e);
+                    }
+                };
+                socket.addEventListener("message", this._onSocketMessage);
             };
 
             this.lastSoundFX = Date.now();
-            this.socket.addEventListener("message", (e) => {
+            this._onSocketMessage = (e) => {
                 const d = Date.now();
 
                 if (d - this.lastSoundFX > 30) {
@@ -176,7 +188,8 @@ class Terminal {
                         window.mods.globe.addTemporaryConnectedMarker(ip);
                     });
                 }
-            });
+            };
+            this._connectSocket().catch((e) => console.warn("Terminal socket connect failed", e));
 
             const parent = document.getElementById(opts.parentId);
             parent.addEventListener("wheel", (e) => {
@@ -216,7 +229,9 @@ class Terminal {
                 if (Math.abs(this.term.options.fontSize - effectiveFontSize) > 0.01) {
                     this.term.options.fontSize = effectiveFontSize;
                 }
-                let { cols, rows } = fitAddon.proposeDimensions();
+                const proposed = fitAddon.proposeDimensions();
+                if (!proposed) return;
+                let { cols, rows } = proposed;
 
                 // Apply custom fixes based on screen ratio, see #302
                 const w = screen.width;
@@ -252,11 +267,15 @@ class Terminal {
             };
 
             this.write = (cmd) => {
-                this.socket.send(cmd);
+                if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+                    this.socket.send(cmd);
+                } else {
+                    this._socketQueue.push(cmd);
+                }
             };
 
             this.writelr = (cmd) => {
-                this.socket.send(cmd + "\r");
+                this.write(cmd + "\r");
             };
 
             this.clipboard = {
@@ -277,6 +296,8 @@ class Terminal {
             // Main side only: normalizeWsMessage is a Node module (the
             // client half of this file runs in the sandboxed renderer).
             const { normalizeWsMessage } = require("../lib/normalizeWsMessage");
+            const { generateTerminalToken, isAuthorizedTerminalClient } = require("../lib/terminalAuth");
+            const { assertSender } = require("../lib/ipcGuard");
             this.Pty = require("node-pty");
             this.Websocket = require("ws").Server;
             this.Ipc = require("electron").ipcMain;
@@ -305,13 +326,22 @@ class Terminal {
                             });
                             break;
                         case "Darwin":
-                            require("child_process").exec(
-                                `lsof -a -d cwd -p ${pid} | tail -1 | awk '{ for (i=9; i<=NF; i++) printf "%s ", $i }'`,
-                                (e, cwd) => {
+                            // execFile with an argv array: pid is a
+                            // number from node-pty, but no shell ever
+                            // parses this command (Phase 10a).
+                            require("child_process").execFile(
+                                "lsof",
+                                ["-a", "-d", "cwd", "-p", String(pid), "-Fn"],
+                                (e, stdout) => {
                                     if (e !== null) {
                                         reject(e);
                                     } else {
-                                        resolve(cwd.trim());
+                                        const line = stdout
+                                            .split("\n")
+                                            .filter((l) => l.startsWith("n"))
+                                            .pop();
+                                        if (line) resolve(line.slice(1).trim());
+                                        else reject(new Error("lsof returned no cwd"));
                                     }
                                 }
                             );
@@ -327,16 +357,17 @@ class Terminal {
                     switch (require("os").type()) {
                         case "Linux":
                         case "Darwin":
-                            require("child_process").exec(
-                                `ps -o comm --no-headers --sort=+pid -g ${pid} | tail -1`,
-                                (e, proc) => {
-                                    if (e !== null) {
-                                        reject(e);
-                                    } else {
-                                        resolve(proc.trim());
-                                    }
+                            require("child_process").execFile("ps", ["-o", "comm=", "-g", String(pid)], (e, stdout) => {
+                                if (e !== null) {
+                                    reject(e);
+                                } else {
+                                    const lines = stdout
+                                        .split("\n")
+                                        .map((l) => l.trim())
+                                        .filter(Boolean);
+                                    resolve(lines.length ? lines[lines.length - 1] : "");
                                 }
-                            );
+                            });
                             break;
                         default:
                             reject("Unsupported OS");
@@ -352,6 +383,7 @@ class Terminal {
                         .then((cwd) => {
                             if (this.tty._cwd === cwd) return;
                             this.tty._cwd = cwd;
+                            if (typeof opts.onCwdChange === "function") opts.onCwdChange(cwd);
                             if (this.renderer) {
                                 this.renderer.send("terminal_channel-" + this.port, "New cwd", cwd);
                             }
@@ -416,21 +448,28 @@ class Terminal {
                 this.onclosed(exitCode, signal);
             });
 
+            // Loopback-only bind + per-launch token (Phase 10a):
+            // this socket is a shell, so it must not be reachable
+            // from the LAN or by other local processes/web pages.
+            this.token = generateTerminalToken();
             this.wss = new this.Websocket({
+                host: "127.0.0.1",
                 port: this.port,
                 clientTracking: true,
                 verifyClient: (info) => {
-                    // wss.clients is a Set: .length is undefined (always
-                    // falsy), so the old .length check never limited
-                    // anything. .size is the real client count.
-                    if (this.wss.clients.size >= 1) {
-                        return false;
-                    } else {
-                        return true;
-                    }
+                    if (this.wss.clients.size >= 1) return false;
+                    return isAuthorizedTerminalClient(
+                        { remoteAddress: info.req.socket.remoteAddress, url: info.req.url },
+                        this.token
+                    );
                 },
             });
-            this.Ipc.on("terminal_channel-" + this.port, (e, ...args) => {
+            this._ipcHandler = (e, ...args) => {
+                try {
+                    assertSender(e);
+                } catch {
+                    return;
+                }
                 switch (args[0]) {
                     case "Renderer startup":
                         this.renderer = e.sender;
@@ -459,16 +498,22 @@ class Terminal {
                     default:
                         return;
                 }
-            });
+            };
+            this.Ipc.on("terminal_channel-" + this.port, this._ipcHandler);
             this.wss.on("connection", (ws) => {
                 this.onopened(this.tty.pid);
+                if (this._dataDisposable) this._dataDisposable.dispose();
                 ws.on("close", (code, reason) => {
+                    if (this._dataDisposable) {
+                        this._dataDisposable.dispose();
+                        this._dataDisposable = null;
+                    }
                     this.ondisconnected(code, reason);
                 });
                 ws.on("message", (msg) => {
                     this.tty.write(normalizeWsMessage(msg));
                 });
-                this.tty.onData((data) => {
+                this._dataDisposable = this.tty.onData((data) => {
                     this._nextTickUpdateTtyCWD = true;
                     this._nextTickUpdateProcess = true;
                     try {
@@ -480,8 +525,26 @@ class Terminal {
             });
 
             this.close = () => {
-                this.tty.kill();
+                if (this._closed) return;
                 this._closed = true;
+                clearInterval(this._tick);
+                if (this._dataDisposable) {
+                    this._dataDisposable.dispose();
+                    this._dataDisposable = null;
+                }
+                if (this._ipcHandler) {
+                    this.Ipc.removeListener("terminal_channel-" + this.port, this._ipcHandler);
+                    this._ipcHandler = null;
+                }
+                if (this.wss) {
+                    for (const client of this.wss.clients) client.terminate();
+                    this.wss.close();
+                }
+                try {
+                    this.tty.kill();
+                } catch {
+                    // Already exited.
+                }
             };
         } else {
             throw "Unknown purpose";
