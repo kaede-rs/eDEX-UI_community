@@ -185,6 +185,19 @@ div#main_shell_innercontainer pre#terminal4 {
     overflow-y: hidden;
 }
 
+/* xterm 6 scrolls through .xterm-scrollable-element (a sibling of the
+   empty legacy .xterm-viewport above), with an overlay scrollbar the
+   4.x UI never had: a faint full-height thumb at rest, brighter on
+   hover. The old look has no scrollbar at all, so hide the vertical
+   one; wheel/keyboard scrolling is unaffected. (The horizontal
+   scrollbar is already 0-sized — the terminal never scrolls sideways.)
+   The old .xterm-scroll-area rule below it is deleted: that element
+   does not exist in xterm 6 (0 hits in the bundle), so the rule was
+   dead and misleading about what controls the scrollbar. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical {
+    display: none;
+}
+
 .xterm .xterm-screen {
     position: relative;
 }
@@ -193,10 +206,6 @@ div#main_shell_innercontainer pre#terminal4 {
     position: absolute;
     left: 0;
     top: 0;
-}
-
-.xterm .xterm-scroll-area {
-    visibility: hidden;
 }
 
 .xterm .xterm-char-measure-element {
