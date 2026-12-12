@@ -5,6 +5,24 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+### Phase 13a — Security + correctness + publication (fourth grading)
+
+- openPath allowlist (executable/script-bearing types incl. .app
+  bundles refused, unknown types prompt); userData seed narrowed,
+  theme/keyboard/font writes always confirm, window-state sealed;
+  confirmation dialogs serialize/coalesce/rate-limit; cwd grants
+  capped; sensitive denylist extended; write inode pinning.
+- Editor save, asset manifest/copies and GeoIP DB writes atomic
+  with fdatasync; terminal bind-conflict port retry; tab/settings/
+  uncaught latent guards; install-* scripts removed; launch-smoke
+  rebuilds node-pty and passes locally (still non-gating); GeoIP
+  absence degrades to null lookup with one attempt per run.
+- THIRD-PARTY-NOTICES.md + README attribution (incl. GeoLite2).
+  United Sans is not redistributable per its embedded license and
+  was not swapped — publication blocker, owner decision; see
+  docs/FORK-PUBLICATION-CHECKLIST.md. Tests 115 → 142.
+  Details: docs/PHASE-13a.md.
+
 ### Phase 12b chunk 3 — Packaging (third grading)
 
 - Packaged ASAR 56.2 → 21.4MB, AppImage 111.0 → 105.5MB.

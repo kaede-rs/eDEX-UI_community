@@ -13,9 +13,10 @@ and move detail to history when it grows.
   electron-builder; do not merge.
 - Independent grades: 44/58/68/72 → (Phases 10a/10b) → re-graded
   72/68/75/82 → Phases 11a/11b → re-graded 76/76/78/86
-  (average 79.0) → Phase 12a (security/correctness) done →
-  Phase 12b chunk 1 (performance) + chunk 2 (quality) + chunk 3
-  (packaging) done.
+  (average 79.0) → Phases 12a/12b → re-graded 82/80/82/89
+  (average 83.25) + GitHub publication check ("not as-is;
+  publishable after listed fixes", no secrets) → Phase 13a
+  (security/correctness/publication-mechanical) done.
 - Security invariants: terminal WS loopback + per-launch token in
   Sec-WebSocket-Protocol; FS access is capability-based with
   sensitive-dir denial; IPC sender/payload guard on every handler;
@@ -194,3 +195,26 @@ and move detail to history when it grows.
 - prebuild-minify skips node_modules (a prebuild rerun over an
   existing prebuild-src used to walk into deps and die).
   Phase 10a–12a reports moved to docs/history/ (latest-only rule).
+
+## Phase 13a rulings (security + correctness + publication, fourth grading)
+
+- openPath is allowlist-based (lib/openPathPolicy.js); script-bearing
+  and executable types incl. .app bundles refuse with no confirmation
+  bypass, unknown types prompt. userData seed is themes/keyboards/
+  fonts only; writes there always confirm (any platform);
+  lastWindowState/versions_log are sealed from the FS bridge.
+- Confirmation dialogs serialize/coalesce/rate-limit
+  (lib/confirmQueue.js). cwd grants cap at current + recent 4.
+  Editor save is atomic (temp+fdatasync+identity re-check+rename)
+  except link-semantics cases, which keep pinned handle writes.
+  Terminal bind conflicts retry ports; renderer learns actual port.
+- getFileIcons whole-object clone replaced by getIcons(names)
+  subset fetch. GeoIP absence settles ready, lookup null, one
+  attempt per run; checksum is same-origin (corruption only).
+- THIRD-PARTY-NOTICES.md records every bundled asset's license.
+  United Sans is NOT redistributable (embedded House Industries
+  license) and was not swapped: publication BLOCKER, owner decision
+  (candidates Barlow Condensed / Oswald, OFL). Sounds and DevOpicons
+  grants unverified. SPDX stays GPL-3.0 (only/or-later indeterminate).
+- launch-smoke rebuilds node-pty, passes locally under Xvfb, stays
+  non-gating until 5 green + 1 red GitHub runs.
