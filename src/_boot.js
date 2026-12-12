@@ -57,12 +57,11 @@ const https = require("https");
 const net = require("net");
 const mime = require("mime-types");
 const which = require("which");
-const geoLookup = require("./lib/geoLookup.js");
-const { isPublicIp } = require("./lib/ipAddress.js");
 const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/validateSettings.js");
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities, displayOnlyEntries } = require("./lib/fsCapabilities.js");
 const { registerApp } = require("./bridge/app.js");
+const { registerGeo } = require("./bridge/geo.js");
 const { registerUpdate } = require("./bridge/update.js");
 const { registerShell, requireHttpUrl } = require("./bridge/shell.js");
 const { registerClipboard } = require("./bridge/clipboard.js");
@@ -379,25 +378,7 @@ refreshMountRoots();
 
 registerUpdate(ctx);
 
-// geo: the MaxMind reader lives in lib/geoLookup.js (main side). The
-// lookup returns the record's location (or null), exactly what the
-// renderer consumed via `lookup.get(ip).location` (§2.12).
-handle(ipc, "edex:geo:lookup", async (e, ip) => {
-    // GeoIP opt-out (Phase 12a): no lookup, and crucially no
-    // database download, when disabled in settings.
-    if (readSettingsSync().geoIpLookup === false) return null;
-    // IPv4 and IPv6 both occur (the external-IP service returns
-    // whichever family the connection used). Private/invalid input
-    // has no MaxMind record: return null quietly instead of rejecting
-    // — netstat polls this and a rejection spammed the log every
-    // cycle on a real machine (Phase 7).
-    if (!isPublicIp(ip)) return null;
-    const record = await geoLookup.lookup(ip).catch(() => null);
-    return record && record.location ? record.location : null;
-});
-// When GeoIP is disabled, report "ready" so netstat does not wait
-// forever for a database that will never load (lookup returns null).
-handle(ipc, "edex:geo:ready", () => readSettingsSync().geoIpLookup === false || geoLookup.isReady());
+registerGeo(ctx);
 
 // net: mirrors Netstat (renderer) — same myexternalip.com request and
 // TCP-connect ping with process.hrtime(), same 1900ms timeout.
