@@ -64,6 +64,22 @@ window._delay = (ms) => {
     });
 };
 
+// Boot timing honesty (Phase 12b): report the real first contentful
+// paint; main's did-finish-load stamp is "frontend loaded", which is
+// neither first paint nor terminal-visible. Main stamps arrival on
+// its process.uptime origin; performance.now() rides along.
+try {
+    new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+            if (entry.name === "first-contentful-paint") {
+                window.edex.app.bootTiming("first-contentful-paint", entry.startTime);
+            }
+        }
+    }).observe({ type: "paint", buffered: true });
+} catch {
+    // Paint timing is diagnostics only; never block boot on it.
+}
+
 // Initiate basic error handling
 window.onerror = (msg, path, line, col, error) => {
     const bootScreen = document.getElementById("boot_screen");
@@ -728,6 +744,10 @@ async function initUI() {
     // creating it here, without the serial wait).
     window.term[0].fit();
     window.term[0].term.focus();
+    // The honest user-facing milestone (Phase 12b): "terminal
+    // usable" in the main log is the socket connect while the shell
+    // was still invisible, seconds before this reveal + focus.
+    window.edex.app.bootTiming("terminal visible + focused", performance.now());
     window.onmouseup = () => {
         if (window.keyboard && window.keyboard.linkedToTerm) window.term[window.currentTerm].term.focus();
     };

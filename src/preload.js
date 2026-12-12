@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld("edex", {
         relaunch: () => send("app", "relaunch"),
         getUptime: () => invoke("app", "getUptime"),
         getAllDisplays: () => invoke("app", "getAllDisplays"),
+        bootTiming: (label, rendererMs) => send("app", "bootTiming", label, rendererMs),
     },
     settings: {
         getSettings: () => invoke("settings", "getSettings"),

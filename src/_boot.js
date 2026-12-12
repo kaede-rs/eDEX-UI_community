@@ -89,10 +89,17 @@ function loadFileIcons() {
     }
     return fileIcons;
 }
-const bootStartMs = Date.now();
+// Boot timing origin is process start (process.uptime), not this
+// script's first lines: Electron init + the requires above are part
+// of the blank interval the user sees, and the old Date.now() origin
+// hid them (Phase 12b). "terminal usable" is the socket connect
+// while the shell is still invisible; the renderer reports
+// "terminal visible + focused" separately when initUI reveals and
+// focuses it seconds later.
 function bootTiming(label) {
-    signale.info(`Boot timing: ${label} at +${Date.now() - bootStartMs}ms`);
+    signale.info(`Boot timing: ${label} at +${Math.round(process.uptime() * 1000)}ms`);
 }
+bootTiming("main script loaded");
 const Terminal = require("./classes/terminal.class.js").Terminal;
 
 // Path constants up front: handlers below reference them, and
@@ -278,6 +285,19 @@ handle(ipc, "edex:app:getUptime", () => os.uptime());
 handle(ipc, "edex:app:getAllDisplays", () => screen.getAllDisplays());
 on(ipc, "edex:app:focus", () => {
     if (win && !win.isDestroyed()) win.focus();
+});
+// Renderer-reported boot milestones (Phase 12b): fixed label set,
+// stamped here on the process.uptime origin so renderer and main
+// timings share one clock. rendererMs (performance.now in the
+// renderer) is logged alongside when supplied.
+const RENDERER_BOOT_LABELS = new Set(["terminal visible + focused", "first-contentful-paint"]);
+on(ipc, "edex:app:bootTiming", (e, label, rendererMs) => {
+    if (!RENDERER_BOOT_LABELS.has(label)) return;
+    const suffix =
+        typeof rendererMs === "number" && Number.isFinite(rendererMs) && rendererMs >= 0
+            ? ` (renderer +${Math.round(rendererMs)}ms)`
+            : "";
+    bootTiming(`${label}${suffix}`);
 });
 on(ipc, "edex:app:quit", () => app.quit());
 on(ipc, "edex:app:relaunch", () => {
@@ -1291,7 +1311,7 @@ function createWindow(settings) {
 
     signale.complete("Frontend window created!");
     bootTiming("window created");
-    win.webContents.once("did-finish-load", () => bootTiming("frontend loaded (first paint)"));
+    win.webContents.once("did-finish-load", () => bootTiming("frontend loaded (did-finish-load)"));
     win.show();
     let lastUseFullscreen = true;
     try {
