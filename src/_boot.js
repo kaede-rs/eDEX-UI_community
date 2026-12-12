@@ -93,6 +93,7 @@ const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeome
 const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 const { migrateUserData } = require("./lib/migrateUserData.js");
 const { defaultSettings } = require("./lib/bootDefaults.js");
+const { DEFAULT_SHORTCUTS } = require("./lib/shortcutsPolicy.js");
 const { writeFileAtomicSync, writeFileAtomic } = require("./lib/atomicWrite.js");
 const { findFreePort, attemptPorts } = require("./lib/portProbe.js");
 // Actual main-terminal port after the availability probe/fallback;
@@ -479,29 +480,7 @@ if (!fs.existsSync(settingsFile)) {
 }
 // Create default shortcuts file
 if (!fs.existsSync(shortcutsFile)) {
-    writeFileAtomicSync(
-        shortcutsFile,
-        JSON.stringify(
-            [
-                { type: "app", trigger: "Ctrl+Shift+C", action: "COPY", enabled: true },
-                { type: "app", trigger: "Ctrl+Shift+V", action: "PASTE", enabled: true },
-                { type: "app", trigger: "Ctrl+Tab", action: "NEXT_TAB", enabled: true },
-                { type: "app", trigger: "Ctrl+Shift+Tab", action: "PREVIOUS_TAB", enabled: true },
-                { type: "app", trigger: "Ctrl+X", action: "TAB_X", enabled: true },
-                { type: "app", trigger: "Ctrl+Shift+S", action: "SETTINGS", enabled: true },
-                { type: "app", trigger: "Ctrl+Shift+K", action: "SHORTCUTS", enabled: true },
-                { type: "app", trigger: "Ctrl+Shift+F", action: "FUZZY_SEARCH", enabled: true },
-                { type: "app", trigger: "Ctrl+Shift+L", action: "FS_LIST_VIEW", enabled: true },
-                { type: "app", trigger: "Ctrl+Shift+H", action: "FS_DOTFILES", enabled: true },
-                { type: "app", trigger: "Ctrl+Shift+P", action: "KB_PASSMODE", enabled: true },
-                { type: "app", trigger: "Ctrl+Shift+I", action: "DEV_DEBUG", enabled: false },
-                { type: "app", trigger: "Ctrl+Shift+F5", action: "DEV_RELOAD", enabled: true },
-                { type: "shell", trigger: "Ctrl+Shift+Alt+Space", action: "neofetch", linebreak: true, enabled: false },
-            ],
-            null,
-            4
-        )
-    );
+    writeFileAtomicSync(shortcutsFile, JSON.stringify(DEFAULT_SHORTCUTS, null, 4));
     signale.info(`Default keymap written to ${shortcutsFile}`);
 }
 //Create default window state file
@@ -559,7 +538,7 @@ function createWindow(settings) {
     }
     // Do not derive the fullscreen size from reported
     // display geometry at all. bounds+1 (upstream) and workArea
-    // both overflowed the maintainer's Hyprland output — the
+    // both overflowed a Hyprland output — the
     // reported geometry there does not match the logical size the
     // compositor gives the window. For forced fullscreen, pass no
     // explicit geometry and let the compositor size the window; the

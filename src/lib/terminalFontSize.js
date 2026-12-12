@@ -1,6 +1,6 @@
 // Effective xterm font size: configured size divided by
 // devicePixelRatio keeps physical glyph size at the upstream value
-// under fractional Wayland scaling. See docs/history/PHASE-9.md.
+// under fractional Wayland scaling.
 /** @param {unknown} configured @param {unknown} devicePixelRatio @returns {number} */
 function terminalFontSize(configured, devicePixelRatio) {
     const size = Number(configured) || 15;

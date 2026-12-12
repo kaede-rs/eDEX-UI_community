@@ -2,6 +2,7 @@
 // global shortcuts and forwards triggers; shell-command shortcuts
 // not in shortcuts.json need main confirmation first.
 const { shellShortcutsConfirmationDetail } = require("../lib/confirmPolicy.js");
+const { MAX_SHORTCUTS } = require("../lib/shortcutsPolicy.js");
 
 function registerShortcuts(ctx) {
     const { ipc, handle, readJsonFile, shortcutsFile, confirmInMain, reject, globalShortcut } = ctx;
@@ -36,8 +37,8 @@ function registerShortcuts(ctx) {
         "DEV_RELOAD",
     ];
     handle(ipc, "edex:shortcuts:registerAll", async (e, shortcuts) => {
-        if (!Array.isArray(shortcuts) || shortcuts.length > 1024) {
-            reject("shortcuts must be an array of at most 1024 entries");
+        if (!Array.isArray(shortcuts) || shortcuts.length > MAX_SHORTCUTS) {
+            reject(`shortcuts must be an array of at most ${MAX_SHORTCUTS} entries`);
         }
         let onDiskShortcuts = [];
         try {

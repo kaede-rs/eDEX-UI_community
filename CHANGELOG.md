@@ -70,7 +70,6 @@ release tag must be `v3.0.0` to match the update checker.
   signing, macOS arm64, first real GitHub CI run. (Sound/
   DevOpicons/SPDX/GeoIP were decided in Phase 16.)
   See docs/FORK-PUBLICATION-CHECKLIST.md.
-  Details: docs/history/PHASE-15.md.
 
 ### Phase 14 — United Sans replaced with IBM Plex Sans Condensed
 
@@ -82,7 +81,7 @@ release tag must be `v3.0.0` to match the update checker.
   all 21 themes and renderer defaults updated; United Sans files
   deleted from the tree (still in git history until the owner's
   pre-publication history rewrite/squash). Provenance and sha256
-  in THIRD-PARTY-NOTICES.md. Details: docs/history/PHASE-14.md.
+  in THIRD-PARTY-NOTICES.md.
 
 ### Phase 13b — Performance + quality (fourth grading)
 
@@ -105,8 +104,7 @@ release tag must be `v3.0.0` to match the update checker.
 - `_renderer.js` split (bootLog/siProxy, initUI phases); checkJs
   4,502 -> 9,701 of 12,803 own-code lines; innerHTML lint gate;
   bridge ctx typedef; MediaPlayer/Modal prototype conversions;
-  phase reports moved to docs/history/. Tests stay 142.
-  Details: docs/history/PHASE-13b.md.
+  Tests stay 142.
 
 ### Phase 13a — Security + correctness + publication (fourth grading)
 
@@ -124,7 +122,6 @@ release tag must be `v3.0.0` to match the update checker.
   United Sans is not redistributable per its embedded license and
   was not swapped — publication blocker, owner decision; see
   docs/FORK-PUBLICATION-CHECKLIST.md. Tests 115 → 142.
-  Details: docs/history/PHASE-13a.md.
 
 ### Phase 12b chunk 3 — Packaging (third grading)
 
@@ -142,8 +139,7 @@ release tag must be `v3.0.0` to match the update checker.
 - `npm ci --prefix src --omit=optional` documented as the safe
   ~65MB dev-disk saving; root `--omit=optional` breaks typecheck
   and packaging (TypeScript platform binary + postject are
-  optional there). Details: LEDGER.md Phase 12b chunk 3 rulings
-  (docs/history/PHASE-12b.md).
+  optional there). Details: LEDGER.md Phase 12b chunk 3 rulings.
 
 ### Phase 12b chunk 2 — Quality (third grading)
 
@@ -180,7 +176,7 @@ release tag must be `v3.0.0` to match the update checker.
   innerHTML rebuilds, and large directories no longer trickle
   in at 30ms per entry without bound. Globe stays 30fps
   (15fps measured no CPU saving). Details: LEDGER.md Phase 12b
-  rulings (docs/history/PHASE-12b.md).
+  rulings.
 
 ### Phase 12a — Security + correctness hardening (third grading)
 
@@ -199,7 +195,7 @@ release tag must be `v3.0.0` to match the update checker.
   worker respawn backs off with main-process fallback; intro
   boot failures are caught; terminal port conflicts fall back to
   a free port; config writes are atomic. Fork publication
-  checklist added. Details: docs/history/PHASE-12a.md.
+  checklist added.
 
 ### Phase 11b — Performance + quality hardening (re-grading)
 
@@ -216,7 +212,6 @@ release tag must be `v3.0.0` to match the update checker.
 - Lint `--max-warnings 0`, checkJs expanded to preload + smallest
   classes, coverage script, preload/main channel parity tests,
   vendor sha256 recorded, LEDGER slimmed to a summary layer.
-  Details: docs/history/PHASE-11b.md.
 
 ### Phase 11a — Security + correctness hardening (re-grading)
 
@@ -236,7 +231,6 @@ release tag must be `v3.0.0` to match the update checker.
   boot failures fall back instead of hanging, sysinfo rejections no
   longer freeze panels, ligatures load via dynamic import,
   deprecated APIs swept, CI actions SHA-pinned with an audit gate.
-  Details: docs/history/PHASE-11a.md.
 
 ### Phase 10b — Quality + performance hardening
 
@@ -250,9 +244,8 @@ release tag must be `v3.0.0` to match the update checker.
   globe/icons/audio lazy-loaded; asset mirror diff-only.
 - checkJs type checking for src/lib, unused deps removed, build
   tools to devDependencies, latest clean-css/terser/which/typescript.
-  Docs history moved to docs/history/, CI least-privilege
+  CI least-privilege
   permissions, settings editor extracted from the renderer.
-  Details: docs/history/PHASE-10b.md.
 
 ### Phase 10a — Security + correctness hardening
 
@@ -274,7 +267,7 @@ release tag must be `v3.0.0` to match the update checker.
   repository (it previously pointed at upstream); packaging
   placeholders instead of upstream URLs, Windows ia32 target removed.
 - Lint is now 0 errors / 0 warnings; 15 new security unit tests
-  (60 total). Details: docs/history/PHASE-10a.md.
+  (60 total).
 
 ### Phase 9 — Terminal font size matched to upstream
 
@@ -336,7 +329,7 @@ release tag must be `v3.0.0` to match the update checker.
 - Baseline screenshots: partial — the pristine app launches under Xvfb but
   renders a black screen in this VM because `node-pty` 0.10.1 cannot be
   built for Electron 12 on a Node 24 host (see `LEDGER.md` and
-  `docs/history/baseline-screenshots/01-boot.png`).
+  the Phase 5c baseline screenshot).
 
 ### Phase 2 — CJS-safe bumps + nanoid pilot + first unit tests
 
@@ -433,7 +426,7 @@ release tag must be `v3.0.0` to match the update checker.
   classic-parse failure (top-level await).
 - First full UI render of the refactor; packaged AppImage built, extracted
   and launched (130,955,743 bytes). Screenshots
-  `docs/history/baseline-screenshots/02`–`06`.
+  the Phase 5c baseline screenshots.
 
 ### Phase 6 — Electron 45.7.0, pdfjs 6, augmented-ui 2, geolite2/maxmind
 
@@ -456,7 +449,7 @@ release tag must be `v3.0.0` to match the update checker.
   and all four modal types render identically to Phase 5c
   (`09-settings-aug2.png`, `10-modal-error-aug2.png`).
 - geolite2-redist 2.0.4 -> 4.0.0 + maxmind 4.3.2 -> 5.1.1, retried with
-  maintainer approval (2026-12-12 09:38 JST) after the Phase 5b block.
+  maintainer approval after the Phase 5b block.
   `downloadDbs` now takes an options object (`{path, dbList}` pinned to
   `["GeoLite2-City"]`); live smoke downloaded the 50 MB database and
   resolved 8.8.8.8 -> US.
@@ -474,7 +467,7 @@ release tag must be `v3.0.0` to match the update checker.
 - ESM/TypeScript conversion is NOT done: the app is still plain JS
   (preload included, per the Phase 5a ruling); `tsconfig.json` groundwork
   only. The conversion plan remains follow-on work — see
-  `docs/history/PHASE-6.md`.
+  the Phase 6 report.
 
 ## [2.2.8] — Upstream, archived
 

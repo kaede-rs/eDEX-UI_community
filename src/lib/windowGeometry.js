@@ -2,7 +2,7 @@
 
 // Window geometry: forced fullscreen passes no explicit geometry
 // (compositor decides); explicit workArea only for windowed/no-WM.
-// See docs/history/PHASE-8.md.
+// See LEDGER.md.
 /** @param {any} settings @param {any} display @returns {any} */
 function planWindowGeometry(settings, display) {
     if (settings.forceFullscreen) {

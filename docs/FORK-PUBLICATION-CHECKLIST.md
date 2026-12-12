@@ -13,7 +13,7 @@ state (README says so).
 - [x] Fork repository: `kaede-rs/eDEX-UI_community` (created by the
       owner). `repository`, `bugs`, and `homepage` in **both**
       `package.json` and `src/package.json` point at it; no
-      `example.invalid` placeholders remain.
+      placeholder URLs remain.
 - [x] `UPDATE_REPOSITORY` in `src/bridge/update.js` is
       `"kaede-rs/eDEX-UI_community"`; the update checker checks the
       fork's releases, never upstream GitSquared/edex-ui.
@@ -79,7 +79,7 @@ state (README says so).
       not yet executed):** publish as one squashed commit under
       the owner's identity; the original history stays local. This
       one step removes United Sans from published history, the
-      `development` commit authorship, and personal-name
+      development commit authorship, and personal-name
       mentions in phase reports. Do not push the current history.
 - [x] Sound effects (`src/assets/audio/*.wav`, credited to
       IceWolf): no license grant found (checked Phase 16: composed

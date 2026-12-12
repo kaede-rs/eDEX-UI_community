@@ -7,8 +7,8 @@ const path = require("path");
 // Start-directory migration (Phase 8).
 //
 // Upstream's default settings.cwd is the config/userData dir, so the
-// terminal (and the filesystem panel following it) opens there. the maintainer
-// wants the home directory instead. Changing only the fresh-install
+// terminal (and the filesystem panel following it) opens there. The fork
+// defaults to the home directory instead. Changing only the fresh-install
 // default would not affect existing installs, whose settings.json
 // already carries the old default — so migrate exactly that value:
 // if settings.cwd is the old default config dir, rewrite it to the

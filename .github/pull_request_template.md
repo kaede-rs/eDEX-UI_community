@@ -8,7 +8,7 @@
 
 ## Screenshots (required for any UI change)
 
-<!-- Before/after screenshots, compared against the Phase 1 baseline in docs/history/baseline-screenshots/. Delete this section for non-UI PRs. -->
+<!-- Before/after screenshots, compared against the current release UI. Delete this section for non-UI PRs. -->
 
 ## Checklist
 

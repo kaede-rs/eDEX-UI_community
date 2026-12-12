@@ -43,6 +43,6 @@ For any vendored/generated file replacement:
    encom-globe.js; filesystem icons (files, folders, symlinks,
    unknown extensions) for file-icons-match.js.
 4. Run lint/format/typecheck/unit tests and an Xvfb launch with a
-   screenshot compared against `docs/history/baseline-screenshots/`.
+   screenshot compared against the current release UI.
 5. Check bundle size delta; a large jump needs a stated reason
    (new upstream feature vs accidental debug build).

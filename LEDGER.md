@@ -1,8 +1,7 @@
 # Ledger — edex-ui refactor (summary)
 
-Full decision log through Phase 11a: `docs/history/LEDGER-full.md`.
-Phase reports: `docs/PHASE-*.md` (latest) and `docs/history/`
-(older). This file is the summary layer; append new rulings here
+Phase reports and the full decision log are kept in the
+maintainer's development archive; this file is the public summary. This file is the summary layer; append new rulings here
 and move detail to history when it grows.
 
 ## Current state
@@ -49,7 +48,7 @@ and move detail to history when it grows.
   ligatures via dynamic import (works), asset
   mirror same-size-corrupt theme (indistinguishable from user edit),
   Linux /proc direct reads for currentLoad/mem (parity risk, see
-  docs/history/PHASE-13b.md).
+  the Phase 13b report).
 
 ## Phase 11b rulings (performance + quality from re-grading)
 
@@ -212,7 +211,7 @@ and move detail to history when it grows.
   the environments that need it, for ~4MB uncompressed.
 - prebuild-minify skips node_modules (a prebuild rerun over an
   existing prebuild-src used to walk into deps and die).
-  Phase 10a–12a reports moved to docs/history/ (latest-only rule).
+  Phase reports are kept in the maintainer's development archive.
 
 ## Phase 13a rulings (security + correctness + publication, fourth grading)
 
@@ -257,7 +256,7 @@ and move detail to history when it grows.
   keyboard unchecked. innerHTML assignments lint-warn (57 legacy
   sites disabled with reasons). MediaPlayer/Modal are prototype
   classes; conninfo/netstat already were. Bridge ctx has a JSDoc
-  typedef. Phase reports live in docs/history/ (latest in docs/).
+  typedef.
 
 ## Phase 15 rulings (publication prep, mechanical)
 
@@ -276,7 +275,7 @@ and move detail to history when it grows.
 - README/SECURITY/CODE_OF_CONDUCT/CONTRIBUTING in fork voice;
   PVR contact everywhere, no public email invented; screenshots
   captioned as upstream captures. Phase 13b/14 reports moved to
-  docs/history/ per the standing rule.
+  the development archive.
 - Not decided here (separate research / owner): sounds +
   DevOpicons license, SPDX, GeoIP mirror, history squash
   execution, signing, mac arm64, first GitHub CI run, PVR

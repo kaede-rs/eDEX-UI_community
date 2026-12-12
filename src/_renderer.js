@@ -1084,13 +1084,25 @@ window.useAppShortcut = async (action) => {
 // Global keyboard shortcuts (main owns registration; the renderer only
 // supplies the list and receives trigger events — see #361 for the
 // blur/unregister, focus/re-register lifecycle).
+let _shortcutRegisterErrorLogged = false;
 // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window.registerKeyboardShortcuts = async () => {
-    const { registered, failed } = await window.edex.shortcuts.registerAll(window.shortcuts);
-    if (failed.length > 0) {
-        console.warn(`Failed to register shortcuts: ${failed.join(", ")}`);
+    // Registration failure must never block boot/reveal or spam on
+    // every focus event: log once, keep the UI usable without
+    // global shortcuts.
+    try {
+        const { registered, failed } = await window.edex.shortcuts.registerAll(window.shortcuts);
+        if (failed.length > 0) {
+            console.warn(`Failed to register shortcuts: ${failed.join(", ")}`);
+        }
+        return registered;
+    } catch (err) {
+        if (!_shortcutRegisterErrorLogged) {
+            _shortcutRegisterErrorLogged = true;
+            console.warn(`Could not register shortcuts: ${err.message}`);
+        }
+        return [];
     }
-    return registered;
 };
 
 // Trigger dispatch: app actions go through the existing useAppShortcut

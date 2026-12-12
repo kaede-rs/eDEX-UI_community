@@ -34,27 +34,25 @@ CI runs on every push and PR to `master` (`.github/workflows/ci.yml`):
 4. `npm run test:unit` — Node's built-in test runner over `tests/unit/`. `npm run test:coverage` adds Node's built-in coverage report (no extra tooling); coverage is lib-heavy by design, so read it as a map of what is _not_ covered.
 5. Linux AppImage build (`electron-builder --linux --x64 --publish never`, unsigned).
 
-Run all of these locally before pushing. **Any PR that changes the UI must include before/after screenshots** (compare against `docs/history/baseline-screenshots/`).
+Run all of these locally before pushing. **Any PR that changes the UI must include before/after screenshots** (compare against the current release UI).
 
 ## PR rules
 
-- **Comments state the reason, not the phase.** New code must not reference refactor phase numbers ("Phase 11b: ..."); write why the code is the way it is. History lives in `LEDGER.md` / `docs/history/`.
+- **Comments state the reason, not the phase.** New code must not reference refactor phase numbers ("Phase 11b: ..."); write why the code is the way it is. History lives in `LEDGER.md`.
 - **One change per PR.** A dependency bump, a bug fix, and a refactor are three PRs.
 - **No drive-by reformatting.** Formatting-only changes go in their own commit, never mixed with logic.
 - **No behaviour change unless the PR says so.** If behaviour changes, say what changed and how you verified it.
-- **Keep the look.** Themes, CSS, and layout changes need a screenshot diff against the baseline in `docs/history/baseline-screenshots/`.
+- **Keep the look.** Themes, CSS, and layout changes need a screenshot diff against the current release UI.
 - **No new dependencies for a few lines of code.** Use the standard library or an installed dependency first.
 - **Renderer code gets no Node access.** The renderer is sandboxed (`nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`); everything privileged goes through the `window.edex` bridge in `src/preload.js` and a validating handler in `src/bridge/<namespace>.js` (registered from `src/_boot.js` against a shared context; the preload↔main channel parity test in `tests/unit/bridgeParity.test.mjs` must stay green). New bridge methods need sender/payload validation (see `src/lib/ipcGuard.js`) and, for filesystem access, a capability grant (see `src/lib/fsCapabilities.js`). Untrusted strings (file names, process names, file contents) must reach the DOM via `textContent`/escaped interpolation only.
 - **Adding a renderer lib/split file is a four-point change.** A new classic-script helper under `src/lib/` or `src/renderer/` must be wired in all of: (1) a `<script>` tag in `src/ui.html` in dependency order (or a `loadScriptOnce` entry if it is lazy), (2) the `window.<name>` publish at the end of the lib file (guarded so Node tests can `require` it), (3) an ESLint global in `eslint.config.mjs` for the bare name other scripts use, and (4) a declaration in `src/types/globals.d.ts` (real type where cheap) plus the file in `tsconfig.lib.json` if it should be checkJs-covered. Missing any one of these fails lint/typecheck or breaks at runtime in the sandboxed renderer, where there is no module system to catch it.
 
 ## Project history
 
-Phase reports and baseline screenshots from the refactor live in
-`docs/history/`; the running decision log is `LEDGER.md`. When a
-phase completes, its report moves from `docs/` to `docs/history/`
-in the same change that lands the final phase commit, so `docs/`
-only ever holds the in-flight phase and standing checklists. New
-contributors do not need to read the history to make a change.
+Phase reports and baseline screenshots from the refactor are kept
+in the maintainer's development archive; the running decision log
+is `LEDGER.md`. New contributors do not need to read the history
+to make a change.
 
 ## Issues
 
