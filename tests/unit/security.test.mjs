@@ -110,7 +110,7 @@ test("fs capabilities: symlink escape is denied, in-root symlink reads exact tar
     const { home, outside } = makeTree();
     const caps = new FsCapabilities({ seedRoots: [home] });
     caps.recordListing(home, [{ path: path.join(home, "link.txt"), isFile: true }], true);
-    // Phase 12a: link.txt resolves outside every granted root, so
+    // link.txt resolves outside every granted root, so
     // listing it grants nothing (escape via terminal cd / confirmed
     // mount grant instead).
     assert.equal(caps.canRead(path.join(home, "link.txt")), false);

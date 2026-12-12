@@ -14,7 +14,7 @@ import { quoteShellArg } from "../../src/lib/shellQuote.js";
 import { sanitizePasteText } from "../../src/lib/pasteSanitize.js";
 import { mirrorAssets } from "../../src/lib/assetMirror.js";
 
-// Phase 12a regressions: mount-grant confirmation, protected config
+// Regressions: mount-grant confirmation, protected config
 // files, symlink escape, sensitive-name expansion, shell-quote
 // control chars / cmd.exe, confirmation diffs, paste sanitizing,
 // asset-mirror user-edit preservation.

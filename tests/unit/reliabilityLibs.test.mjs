@@ -10,7 +10,7 @@ import { isPortFree, findFreePort } from "../../src/lib/portProbe.js";
 import { createWorkerBackoff } from "../../src/lib/workerBackoff.js";
 import { terminalFitCorrection } from "../../src/lib/terminalFit.js";
 
-// Phase 12a (correctness) regressions: extra-terminal slot leak,
+// Regressions: extra-terminal slot leak,
 // worker respawn backoff, port fallback, atomic config writes,
 // fit correction keyed on window size.
 

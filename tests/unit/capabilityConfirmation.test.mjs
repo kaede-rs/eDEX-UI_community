@@ -8,7 +8,7 @@ import { validateSettings } from "../../src/lib/validateSettings.js";
 import { settingsChangeConfirmationReason, shellShortcutsNeedConfirmation } from "../../src/lib/confirmPolicy.js";
 import { isAuthorizedTerminalClient, generateTerminalToken } from "../../src/lib/terminalAuth.js";
 
-// Phase 11a regressions: chained-listing capability escape,
+// Regressions: chained-listing capability escape,
 // sensitive-dir deny, mount grant, confirmation policy, env
 // denylist, settings validation holes, subprotocol token.
 
@@ -69,7 +69,7 @@ test("fs capabilities: mounts grant nothing until grantMount picks one", () => {
     const caps = new FsCapabilities({ seedRoots: [home], mountRoots: [base] });
     assert.equal(caps.canList(base).grant, false);
     assert.equal(caps.grantMount(path.join(base, "etc"), true), false); // not a mount root
-    assert.equal(caps.grantMount(base), false); // Phase 12a: needs main-side confirmation
+    assert.equal(caps.grantMount(base), false); // needs main-side confirmation
     assert.equal(caps.grantMount(base, true), true);
     assert.equal(caps.canList(path.join(base, "etc")).ok, true);
 });

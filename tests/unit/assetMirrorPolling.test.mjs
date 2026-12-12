@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { mirrorAssetsAsync, mirrorDecision } from "../../src/lib/assetMirror.js";
 
-// Phase 12b performance: async asset mirror (boot path), aggregated
+// Regressions: async asset mirror (boot path), aggregated
 // sysinfo polling, filesystem row diff.
 
 test("mirrorDecision: copy missing/bundle-updated, preserve user edits, skip identical", () => {
