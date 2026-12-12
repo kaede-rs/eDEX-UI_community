@@ -11,6 +11,15 @@
 // checksum fetch with a usable local copy keeps the local copy
 // (offline launches still get geo lookup); with no local copy the
 // error propagates and lookup() rejects cleanly, as before.
+//
+// Trust limitation: the checksum and the tarball come from the
+// same origin (the same GitHub repo), so the sha384 only proves
+// the download matches what the mirror published — it detects
+// corruption and a stale/inconsistent mirror, not a compromised
+// mirror repo or account, which could publish a matching pair.
+// The real trust root is TLS to GitHub plus that repo. Pinning a
+// checksum in code would break database updates, so this is
+// accepted and documented rather than fixed here.
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
