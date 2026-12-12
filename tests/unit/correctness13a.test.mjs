@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { createGeoLookup } = require("../../src/lib/geoLookup.js");
 
 // Latent correctness guards that live in renderer/main code with no
 // unit-testable module boundary; assert the guard shapes stay in
@@ -40,4 +44,33 @@ test("lockfile-rewriting install scripts are gone", () => {
     // The documented setup is npm ci + electron-rebuild instead.
     assert.match(source("README.md"), /npm ci --prefix src/);
     assert.match(source("README.md"), /electron-rebuild -f -w node-pty/);
+});
+
+test("geo lookup degrades to null with one download attempt when the DB is unavailable", async () => {
+    let loads = 0;
+    const geo = createGeoLookup(async () => {
+        loads++;
+        throw new Error("mirror unreachable");
+    });
+    // Readiness polling starts the single load attempt and settles
+    // true after failure, so netstat/globe are not stalled forever.
+    assert.equal(geo.isReady(), false);
+    assert.equal(await geo.lookup("8.8.8.8"), null);
+    assert.equal(geo.isReady(), true);
+    // Repeated lookups/polls never re-attempt the download.
+    assert.equal(await geo.lookup("1.1.1.1"), null);
+    assert.equal(geo.isReady(), true);
+    assert.equal(loads, 1);
+});
+
+test("geo lookup returns records and settles ready on success", async () => {
+    let loads = 0;
+    const geo = createGeoLookup(async () => {
+        loads++;
+        return { get: (ip) => (ip === "8.8.8.8" ? { location: { latitude: 1, longitude: 2 } } : null) };
+    });
+    assert.deepEqual(await geo.lookup("8.8.8.8"), { location: { latitude: 1, longitude: 2 } });
+    assert.equal(await geo.lookup("9.9.9.9"), null);
+    assert.equal(geo.isReady(), true);
+    assert.equal(loads, 1);
 });

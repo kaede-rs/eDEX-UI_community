@@ -18,11 +18,16 @@ function registerGeo(ctx) {
         // — netstat polls this and a rejection spammed the log every
         // cycle on a real machine.
         if (!isPublicIp(ip)) return null;
-        const record = await geoLookup.lookup(ip).catch(() => null);
+        // lookup() resolves null when the database is unavailable
+        // (mirror down, no cache): geo degrades to no pins.
+        const record = await geoLookup.lookup(ip);
         return record && record.location ? record.location : null;
     });
     // When GeoIP is disabled, report "ready" so netstat does not wait
-    // forever for a database that will never load (lookup returns null).
+    // forever for a database that will never load (lookup returns
+    // null) — and never start the download. isReady() likewise
+    // settles true after a failed load, so a dead mirror cannot
+    // stall netstat either.
     handle(ipc, "edex:geo:ready", () => readSettingsSync().geoIpLookup === false || geoLookup.isReady());
 }
 
