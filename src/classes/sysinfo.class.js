@@ -42,9 +42,11 @@ class Sysinfo {
             this.updateUptime();
         }, 60000);
         this.updateBattery();
+        // Battery percent moves slowly; 15s matches the main-side
+        // aggregated poll schedule (Phase 12b, was 3s).
         this.batteryUpdater = pollWhileVisible(() => {
             this.updateBattery();
-        }, 3000);
+        }, 15000);
     }
     updateDate() {
         const time = new Date();

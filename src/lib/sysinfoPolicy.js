@@ -17,6 +17,7 @@ const NO_ARG_METHODS = new Set([
     // never dispatched to systeminformation under these names):
     // toplist needs only the top rows, cpuinfo only the count.
     "processesTop",
+    "processesAggTop",
     "processesCount",
     "system",
 ]);

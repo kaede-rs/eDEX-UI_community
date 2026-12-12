@@ -91,4 +91,8 @@ function on(ipc, channel, fn) {
     });
 }
 
-module.exports = { setAppWindow, assertSender, assertPayload, handle, on };
+function getAppWindow() {
+    return appWindow && !appWindow.isDestroyed() ? appWindow : null;
+}
+
+module.exports = { setAppWindow, getAppWindow, assertSender, assertPayload, handle, on };

@@ -34,7 +34,7 @@ class RAMwatcher {
         this.updateInfo();
         this.infoUpdater = pollWhileVisible(() => {
             this.updateInfo();
-        }, 1500);
+        }, 2000);
     }
     updateInfo() {
         if (this.currentlyUpdating) return;

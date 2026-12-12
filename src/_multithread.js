@@ -8,9 +8,10 @@
     const os = require("os");
     const path = require("path");
     const si = require("systeminformation");
-    const { handle } = require("./lib/ipcGuard.js");
+    const { handle, on, getAppWindow } = require("./lib/ipcGuard.js");
     const { validateSysinfoCall } = require("./lib/sysinfoPolicy.js");
     const { createWorkerBackoff } = require("./lib/workerBackoff.js");
+    const { SI_POLL_SCHEDULE, duePollEntries, diffPushValue } = require("./lib/siPollSchedule.js");
     // osx-temperature-sensor (src/package.json optionalDependencies)
     // is systeminformation's own optional native module: it loads it
     // lazily for cpuTemperature() on macOS only. Optional so Linux/
@@ -29,9 +30,13 @@
     const CACHE_TTL_MS = {
         processes: 1900,
         processesTop: 1900,
+        processesAggTop: 1900,
         processesCount: 4900,
         battery: 9000,
-        cpu: 3600000, // static info; live speed uses cpuCurrentSpeed
+        // Static identity (model/cores), bounded at 1h rather than
+        // Infinity so VM resize / CPU hotplug is eventually seen;
+        // live speed uses cpuCurrentSpeed. No TTL exceeds this.
+        cpu: 3600000,
         system: 60000,
         chassis: 60000,
         blockDevices: 30000,
@@ -39,7 +44,7 @@
         fsSize: 10000,
         currentLoad: 400,
         cpuCurrentSpeed: 900,
-        cpuTemperature: 1900,
+        cpuTemperature: 4900,
         networkStats: 900,
         networkConnections: 2900,
         mem: 1400,
@@ -48,12 +53,14 @@
     // (only networkStats takes one), so this is a belt-and-braces cap.
     const CACHE_MAX_ENTRIES = 64;
     // Workers idle-shutdown: polling stops while hidden, so after
-    // 30s without a call the pool exits and frees ~230MB RSS;
-    // the next call re-forks lazily. worker_threads would be
-    // lighter still but cannot load from the packaged ASAR
-    // without unpacking the worker + systeminformation tree,
+    // 10s without a call the pool exits and frees ~120MB RSS;
+    // the next call re-forks lazily (first response after fork is
+    // logged under EDEX_SI_STATS; measured well under a second,
+    // so 30s of idle RSS was not buying anything). worker_threads
+    // would be lighter still but cannot load from the packaged
+    // ASAR without unpacking the worker + systeminformation tree,
     // so utilityProcess stays.
-    const WORKER_IDLE_MS = 30000;
+    const WORKER_IDLE_MS = 10000;
 
     const workers = new Map(); // id -> { worker, pending:Set<requestId> }
     const queue = new Map(); // requestId -> { resolve, reject, timer, workerId }
@@ -62,6 +69,7 @@
     let requestID = 0;
     let siExecutions = 0;
     let siInvokes = 0;
+    let siPushes = 0;
     let lastCallAt = Date.now();
     // Respawn backoff/fallback policy (Phase 12a): a worker crashing
     // on startup must not fork-loop; after repeated rapid exits the
@@ -74,7 +82,8 @@
         let last = 0;
         setInterval(() => {
             signale.info(
-                `systeminformation executions: ${siExecutions - last} in last 10s (${siExecutions} total), invokes: ${siInvokes} total`
+                `systeminformation executions: ${siExecutions - last} in last 10s (${siExecutions} total), ` +
+                    `invokes: ${siInvokes} total, pushes: ${siPushes} total`
             );
             last = siExecutions;
         }, 10000).unref();
@@ -87,9 +96,26 @@
         });
         worker.id = ++workerSeq;
         backoff.noteFork(Date.now());
-        workers.set(worker.id, { worker, pending: new Set(), startedAt: Date.now(), intentionalStop: false });
+        workers.set(worker.id, {
+            worker,
+            pending: new Set(),
+            startedAt: Date.now(),
+            intentionalStop: false,
+            stopping: false,
+            firstResponseLogged: false,
+        });
         worker.on("message", (parsed) => {
             if (!parsed || typeof parsed !== "object") return;
+            // Respawn cost evidence (Phase 12b): fork -> first
+            // answered call, the latency a panel sees after the
+            // pool idle-stopped while hidden.
+            const self = workers.get(worker.id);
+            if (self && !self.firstResponseLogged) {
+                self.firstResponseLogged = true;
+                if (process.env.EDEX_SI_STATS) {
+                    signale.info(`systeminformation worker first response ${Date.now() - self.startedAt}ms after fork`);
+                }
+            }
             const pending = queue.get(parsed.id);
             if (!pending) return;
             queue.delete(parsed.id);
@@ -126,13 +152,13 @@
                     `systeminformation worker exited (${code}) ${verdict.rapidExits} times in a row; ` +
                         "running systeminformation in the main process for 60s instead of respawning."
                 );
-            } else if (verdict.action === "respawn" && workers.size === 0 && !respawnTimer) {
+            } else if (verdict.action === "respawn" && liveWorkers().length === 0 && !respawnTimer) {
                 // Only restore an empty pool; a surviving worker plus
                 // dispatch's under-load fork covers the second slot.
                 signale.warn(`systeminformation worker exited (${code}); respawning in ${verdict.delayMs}ms`);
                 respawnTimer = setTimeout(() => {
                     respawnTimer = null;
-                    if (workers.size === 0 && backoff.canFork(Date.now())) forkWorker();
+                    if (liveWorkers().length === 0 && backoff.canFork(Date.now())) forkWorker();
                 }, verdict.delayMs);
                 respawnTimer.unref();
             }
@@ -140,28 +166,39 @@
         return worker;
     }
 
+    function liveWorkers() {
+        return [...workers.values()].filter((entry) => !entry.stopping);
+    }
     function ensureWorkers() {
         // Fork one worker up front; the second only when the first
         // is busy (dispatch calls ensureWorkers again then). Steady
         // state is one ~115MB worker, not two. During backoff/
         // fallback no fork happens: dispatch then runs si directly
         // in the main process for that call.
-        if (workers.size === 0 && backoff.canFork(Date.now())) forkWorker();
+        if (liveWorkers().length === 0 && backoff.canFork(Date.now())) forkWorker();
     }
     setInterval(() => {
-        if (workers.size && Date.now() - lastCallAt > WORKER_IDLE_MS && queue.size === 0) {
-            for (const entry of workers.values()) {
+        const live = liveWorkers();
+        if (live.length && Date.now() - lastCallAt > WORKER_IDLE_MS && queue.size === 0) {
+            for (const entry of live) {
                 entry.intentionalStop = true;
+                entry.stopping = true;
                 entry.worker.kill();
             }
-            workers.clear();
+            // Entries stay in the map until their exit event reads
+            // intentionalStop (Phase 12b bugfix): clearing the map
+            // here made every idle-stop look like a crash, so the
+            // backoff respawned the pool and this interval killed
+            // it again — a fork/kill loop for as long as the window
+            // stayed hidden, ending in the 60s main-process
+            // fallback. Dispatch skips stopping entries meanwhile.
             signale.info("systeminformation workers idle-stopped (will re-fork on demand)");
         }
     }, 5000).unref();
 
     function leastBusyWorker() {
         let best = null;
-        for (const entry of workers.values()) {
+        for (const entry of liveWorkers()) {
             if (!best || entry.pending.size < best.pending.size) best = entry;
         }
         return best;
@@ -170,7 +207,7 @@
     function dispatch(type, arg) {
         ensureWorkers();
         let entry = leastBusyWorker();
-        if (entry && entry.pending.size >= 8 && workers.size < MAX_WORKERS && backoff.canFork(Date.now())) {
+        if (entry && entry.pending.size >= 8 && liveWorkers().length < MAX_WORKERS && backoff.canFork(Date.now())) {
             forkWorker();
             entry = leastBusyWorker();
         }
@@ -192,11 +229,29 @@
 
     // Trimmed processes() views: full list stays in main cache;
     // renderer gets top rows / count only (payload was the largest
-    // recurring IPC transfer).
+    // recurring IPC transfer). processesAggTop is the toplist's
+    // excludeThreads view (same-name cpu/mem merged, the default
+    // setting) computed here instead of shipping the full list to
+    // the renderer every 2s for it to merge (Phase 12b).
     function transformResult(type, value) {
         if (type === "processesCount") return { all: value.all };
-        if (type === "processesTop") {
-            const list = [...value.list]
+        if (type === "processesTop" || type === "processesAggTop") {
+            let list = [...value.list];
+            if (type === "processesAggTop") {
+                list.sort((a, b) => a.pid - b.pid);
+                const byName = new Map();
+                for (const proc of list) {
+                    const first = byName.get(proc.name);
+                    if (first) {
+                        first.cpu += proc.cpu;
+                        first.mem += proc.mem;
+                    } else {
+                        byName.set(proc.name, { pid: proc.pid, name: proc.name, cpu: proc.cpu, mem: proc.mem });
+                    }
+                }
+                list = [...byName.values()];
+            }
+            list = list
                 .sort((a, b) => (b.cpu - a.cpu) * 100 + b.mem - a.mem)
                 .slice(0, 25)
                 .map(({ pid, name, cpu, mem }) => ({ pid, name, cpu, mem }));
@@ -205,22 +260,18 @@
         return value;
     }
 
-    handle(ipc, "edex:sysinfo:call", async (e, type, ...args) => {
-        siInvokes++;
+    const PROCESS_VIEWS = new Set(["processesTop", "processesAggTop", "processesCount"]);
+
+    // One cached/deduped sysinfo call, shared by the invoke handler
+    // and the aggregated poller below.
+    function callSysinfo(type, normalizedArgs) {
         lastCallAt = Date.now();
-        let normalizedArgs;
-        try {
-            normalizedArgs = validateSysinfoCall(type, args);
-        } catch (err) {
-            signale.warn(`Illegal request for systeminformation: ${err.message}`);
-            throw err;
-        }
-        const siType = type === "processesTop" || type === "processesCount" ? "processes" : type;
+        const siType = PROCESS_VIEWS.has(type) ? "processes" : type;
         const key = `${siType}:${JSON.stringify(normalizedArgs)}`;
         const ttl = CACHE_TTL_MS[type];
         if (ttl !== undefined) {
             const hit = cache.get(key);
-            if (hit && hit.expires > Date.now()) return transformResult(type, hit.value);
+            if (hit && hit.expires > Date.now()) return Promise.resolve(transformResult(type, hit.value));
         }
         if (inflight.has(key)) return inflight.get(key).then((v) => transformResult(type, v));
         const promise = dispatch(siType, normalizedArgs[0])
@@ -234,6 +285,144 @@
             .finally(() => inflight.delete(key));
         inflight.set(key, promise);
         return promise.then((v) => transformResult(type, v));
+    }
+
+    handle(ipc, "edex:sysinfo:call", async (e, type, ...args) => {
+        siInvokes++;
+        let normalizedArgs;
+        try {
+            normalizedArgs = validateSysinfoCall(type, args);
+        } catch (err) {
+            signale.warn(`Illegal request for systeminformation: ${err.message}`);
+            throw err;
+        }
+        return callSysinfo(type, normalizedArgs);
+    });
+
+    // Aggregated polling + diff push (Phase 12b): while subscribed
+    // and visible, main polls SI_POLL_SCHEDULE and pushes changed
+    // values in one message per tick; the renderer proxy answers
+    // panel polls from those values instead of invoking per poll
+    // (~6 invokes/s -> ping + on-demand only). Hidden stops the
+    // poller, which also lets the worker pool idle-stop. The
+    // invoke path above stays for on-demand calls (fsSize,
+    // blockDevices, process modal) and as fallback whenever a
+    // pushed value is missing or stale.
+    const poller = {
+        subscribed: false,
+        active: false,
+        iface: null,
+        timer: null,
+        lastRunAt: new Map(),
+        lastPushedJson: new Map(),
+        lastPushedAt: new Map(),
+        ticking: false,
+    };
+    async function pollTick() {
+        if (!poller.subscribed || !poller.active || poller.ticking) return;
+        const due = duePollEntries(SI_POLL_SCHEDULE, poller.lastRunAt, Date.now(), Boolean(poller.iface));
+        if (!due.length) return;
+        poller.ticking = true;
+        try {
+            const updates = {};
+            await Promise.all(
+                due.map(async (entry) => {
+                    // Align to the wall-second grid: every interval
+                    // is a whole number of seconds, so due entries
+                    // group into one push message per second instead
+                    // of scattering across ticks by start offset.
+                    const now = Date.now();
+                    poller.lastRunAt.set(entry.type, now - (now % 1000));
+                    try {
+                        if (entry.type === "processesViews") {
+                            // One processes() execution, three views.
+                            const [top, aggTop, count] = await Promise.all([
+                                callSysinfo("processesTop", []),
+                                callSysinfo("processesAggTop", []),
+                                callSysinfo("processesCount", []),
+                            ]);
+                            updates.processesTop = { value: top, intervalMs: entry.intervalMs };
+                            updates.processesAggTop = { value: aggTop, intervalMs: entry.intervalMs };
+                            updates.processesCount = { value: count, intervalMs: entry.intervalMs };
+                        } else if (entry.type === "networkStats") {
+                            const value = await callSysinfo("networkStats", [poller.iface]);
+                            updates[`networkStats:${poller.iface}`] = { value, intervalMs: entry.intervalMs };
+                        } else {
+                            const value = await callSysinfo(entry.type, []);
+                            updates[entry.type] = { value, intervalMs: entry.intervalMs };
+                        }
+                    } catch (err) {
+                        // A failed poll keeps the previous pushed
+                        // value; its renderer-side expiry eventually
+                        // falls back to invoke. Never kill the tick.
+                        signale.warn(`sysinfo poll ${entry.type} failed: ${err.message}`);
+                    }
+                })
+            );
+            const changed = {};
+            for (const [key, update] of Object.entries(updates)) {
+                const diff = diffPushValue(poller.lastPushedJson.get(key), update.value);
+                // Heartbeat: unchanged values re-push at most every
+                // 30s so the renderer's staleness expiry (which
+                // falls back to invoke if the poller dies) does not
+                // fire for legitimately static data.
+                const heartbeat = Date.now() - (poller.lastPushedAt.get(key) || 0) >= 30000;
+                if (diff.changed || heartbeat) {
+                    poller.lastPushedJson.set(key, diff.json);
+                    poller.lastPushedAt.set(key, Date.now());
+                    changed[key] = update;
+                }
+            }
+            const win = getAppWindow();
+            if (win && Object.keys(changed).length) {
+                siPushes++;
+                win.webContents.send("edex:sysinfo:update", changed);
+            }
+        } finally {
+            poller.ticking = false;
+        }
+    }
+    function setPollerActive(active) {
+        poller.active = active;
+        if (active && poller.subscribed && !poller.timer) {
+            poller.timer = setInterval(pollTick, 250);
+            poller.timer.unref();
+            pollTick();
+        } else if (!active && poller.timer) {
+            clearInterval(poller.timer);
+            poller.timer = null;
+        }
+    }
+    on(ipc, "edex:sysinfo:subscribe", () => {
+        poller.subscribed = true;
+        // Fresh values immediately, not at the next panel poll.
+        poller.lastRunAt.clear();
+        poller.lastPushedJson.clear();
+        setPollerActive(poller.active);
+        pollTick();
+    });
+    on(ipc, "edex:sysinfo:setActive", (e, active) => {
+        if (typeof active !== "boolean") return;
+        const wasActive = poller.active;
+        setPollerActive(active);
+        if (active && !wasActive) {
+            // Returning from hidden: refresh everything now so
+            // panels do not show pre-hide values for an interval.
+            poller.lastRunAt.clear();
+            pollTick();
+        }
+    });
+    on(ipc, "edex:sysinfo:setIface", (e, iface) => {
+        try {
+            const [normalized] = validateSysinfoCall("networkStats", [iface]);
+            if (normalized && normalized !== poller.iface) {
+                poller.iface = normalized;
+                poller.lastRunAt.delete("networkStats");
+                pollTick();
+            }
+        } catch (err) {
+            signale.warn(`Illegal sysinfo iface: ${err.message}`);
+        }
     });
 
     signale.success("Multithreaded controller ready (workers fork lazily, max " + MAX_WORKERS + ")");

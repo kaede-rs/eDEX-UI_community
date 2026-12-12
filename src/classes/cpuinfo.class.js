@@ -116,11 +116,13 @@ class Cpuinfo {
             if (window.edexAppInfo.platform !== "win32") {
                 this.tempUpdater = pollWhileVisible(() => {
                     this.updateCPUtemp();
-                }, 2000);
+                }, 5000);
             }
+            // Speed label at 2s (Phase 12b); the load chart above
+            // stays 1s. Matches the main poll schedule.
             this.speedUpdater = pollWhileVisible(() => {
                 this.updateCPUspeed();
-            }, 1000);
+            }, 2000);
             this.tasksUpdater = pollWhileVisible(() => {
                 this.updateCPUtasks();
             }, 5000);

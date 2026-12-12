@@ -36,3 +36,54 @@ test("mirrorAssetsAsync matches sync semantics: fresh copy, user edit preserved,
     await mirrorAssetsAsync(src, dest);
     assert.equal(fs.readFileSync(path.join(dest, "blade.json"), "utf-8"), '{"v":2}');
 });
+
+import { SI_POLL_SCHEDULE, duePollEntries, diffPushValue } from "../../src/lib/siPollSchedule.js";
+import { validateSysinfoCall } from "../../src/lib/sysinfoPolicy.js";
+
+test("si poll schedule: chart data 1s, slow panels lengthened, cpu bounded", () => {
+    const byType = new Map(SI_POLL_SCHEDULE.map((e) => [e.type, e.intervalMs]));
+    assert.equal(byType.get("currentLoad"), 1000);
+    assert.equal(byType.get("networkStats"), 1000);
+    assert.equal(byType.get("cpuCurrentSpeed"), 2000);
+    assert.equal(byType.get("mem"), 2000);
+    assert.equal(byType.get("battery"), 15000);
+    assert.equal(byType.get("cpu"), 3600000);
+    assert.equal(byType.get("cpuTemperature"), 5000);
+    // Effective executions/s: schedule rate minus main-cache hits
+    // (networkInterfaces 30s TTL, system/chassis/cpu ~static).
+    // Old panel-driven rate measured ~4.5 exec/s + ~6 invokes/s;
+    // the invoke collapse is the big win, exec drops modestly.
+    const cacheHitTypes = new Set(["networkInterfaces", "system", "chassis", "cpu"]);
+    const execPerSec = SI_POLL_SCHEDULE.filter((e) => !cacheHitTypes.has(e.type)).reduce(
+        (sum, e) => sum + 1000 / e.intervalMs,
+        0
+    );
+    assert.ok(execPerSec < 4.2, `schedule implies ${execPerSec} exec/s`);
+});
+
+test("duePollEntries: never-run is due, interval gates, iface gates networkStats", () => {
+    const last = new Map([
+        ["currentLoad", 1000],
+        ["mem", 1000],
+    ]);
+    const due = duePollEntries(SI_POLL_SCHEDULE, last, 2500, false).map((e) => e.type);
+    assert.ok(due.includes("currentLoad")); // 1500ms >= 1000
+    assert.ok(!due.includes("mem")); // 1500ms < 2000
+    assert.ok(!due.includes("networkStats")); // no iface yet
+    assert.ok(due.includes("battery")); // never run
+    const dueWithIface = duePollEntries(SI_POLL_SCHEDULE, last, 2500, true).map((e) => e.type);
+    assert.ok(dueWithIface.includes("networkStats"));
+});
+
+test("diffPushValue: unchanged static data does not push", () => {
+    const first = diffPushValue(undefined, { percent: 80 });
+    assert.equal(first.changed, true);
+    assert.equal(diffPushValue(first.json, { percent: 80 }).changed, false);
+    assert.equal(diffPushValue(first.json, { percent: 79 }).changed, true);
+});
+
+test("sysinfo policy allows processesAggTop view, still rejects unknown", () => {
+    assert.deepEqual(validateSysinfoCall("processesAggTop", []), []);
+    assert.throws(() => validateSysinfoCall("processesAggTop", ["x"]), /takes no arguments/);
+    assert.throws(() => validateSysinfoCall("nope", []), /not allowed/);
+});

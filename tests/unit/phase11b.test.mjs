@@ -50,6 +50,7 @@ test("preload channels all have main handlers (parity)", () => {
         "edex:window:leave-full-screen",
         "edex:shortcuts:trigger",
         "edex:fs:changed",
+        "edex:sysinfo:update",
     ]) {
         assert.ok(preload.includes(channel) && main.includes(channel), channel);
     }

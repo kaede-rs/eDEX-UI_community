@@ -23,25 +23,13 @@ class Toplist {
         if (this.currentlyUpdating) return;
 
         this.currentlyUpdating = true;
-        const method = window.settings.excludeThreadsFromToplist === true ? "processes" : "processesTop";
+        // excludeThreads merging happens in main now
+        // (processesAggTop, Phase 12b): the full process list no
+        // longer crosses IPC every 2s just to be merged here. The
+        // process-list modal below still uses full processes().
+        const method = window.settings.excludeThreadsFromToplist === true ? "processesAggTop" : "processesTop";
         window.si[method]()
             .then((data) => {
-                if (window.settings.excludeThreadsFromToplist === true) {
-                    data.list = data.list
-                        .sort((a, b) => {
-                            return a.pid - b.pid;
-                        })
-                        .filter((e, index, a) => {
-                            const i = a.findIndex((x) => x.name === e.name);
-                            if (i !== -1 && i !== index) {
-                                a[i].cpu = a[i].cpu + e.cpu;
-                                a[i].mem = a[i].mem + e.mem;
-                                return false;
-                            }
-                            return true;
-                        });
-                }
-
                 const list = data.list
                     .sort((a, b) => {
                         return (b.cpu - a.cpu) * 100 + b.mem - a.mem;

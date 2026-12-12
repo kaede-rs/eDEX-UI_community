@@ -151,9 +151,11 @@ class LocationGlobe {
         // Init updaters when intro animation is done
         setTimeout(() => {
             this.updateLoc();
+            // Location header only changes when the external IP
+            // does; 2s is plenty (Phase 12b, was 1s).
             this.locUpdater = pollWhileVisible(() => {
                 this.updateLoc();
-            }, 1000);
+            }, 2000);
 
             this.updateConns();
             this.connsUpdater = pollWhileVisible(() => {
@@ -201,20 +203,27 @@ class LocationGlobe {
     }
     updateLoc() {
         if (window.mods.netstat.offline) {
-            document.querySelector("div#mod_globe").setAttribute("class", "offline");
-            document.querySelector("i.mod_globe_headerInfo").innerText = "(OFFLINE)";
-
-            this.removePins();
-            this.removeMarkers();
-            this.conns = [];
-            this.lastgeo = {
-                latitude: 0,
-                longitude: 0,
-            };
+            // Guard the DOM writes + pin/marker teardown so the
+            // steady offline state does not redo them every poll
+            // (Phase 12b); appearance identical.
+            if (!this._offlineShown) {
+                this._offlineShown = true;
+                document.querySelector("div#mod_globe").setAttribute("class", "offline");
+                document.querySelector("i.mod_globe_headerInfo").innerText = "(OFFLINE)";
+                this.removePins();
+                this.removeMarkers();
+                this.conns = [];
+                this.lastgeo = {
+                    latitude: 0,
+                    longitude: 0,
+                };
+            }
         } else {
+            this._offlineShown = false;
             this.updateConOnlineConnection()
                 .then(() => {
-                    document.querySelector("div#mod_globe").setAttribute("class", "");
+                    const el = document.querySelector("div#mod_globe");
+                    if (el.getAttribute("class") !== "") el.setAttribute("class", "");
                 })
                 .catch(() => {
                     document.querySelector("i.mod_globe_headerInfo").innerText = "UNKNOWN";
@@ -239,7 +248,8 @@ class LocationGlobe {
         }
 
         this.lastgeo = newgeo;
-        document.querySelector("div#mod_globe").setAttribute("class", "");
+        const el = document.querySelector("div#mod_globe");
+        if (el.getAttribute("class") !== "") el.setAttribute("class", "");
     }
     updateConns() {
         if (!window.mods.globe.globe || window.mods.netstat.offline) return false;

@@ -68,6 +68,12 @@ contextBridge.exposeInMainWorld("edex", {
     },
     sysinfo: {
         call: (type, ...args) => invoke("sysinfo", "call", type, ...args),
+        // Aggregated polling (Phase 12b): main pushes changed
+        // values on edex:sysinfo:update while subscribed+visible.
+        subscribe: () => send("sysinfo", "subscribe"),
+        setActive: (active) => send("sysinfo", "setActive", active),
+        setIface: (iface) => send("sysinfo", "setIface", iface),
+        onUpdate: (handler) => subscribe("edex:sysinfo:update", handler),
     },
     terminal: {
         spawn: () => invoke("terminal", "spawn"),

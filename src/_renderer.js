@@ -339,6 +339,7 @@ function waitForFonts() {
 const SI_FALLBACKS = {
     processes: () => ({ list: [], all: 0, running: 0, blocked: 0, sleeping: 0, unknown: 0 }),
     processesTop: () => ({ list: [], all: 0 }),
+    processesAggTop: () => ({ list: [], all: 0 }),
     processesCount: () => ({ all: 0 }),
     mem: () => ({ total: 0, free: 0, used: 0, active: 0, available: 0, swapused: 0, swaptotal: 0 }),
     networkInterfaces: () => [{ iface: "", operstate: "down", internal: true, ip4: "", mac: "" }],
@@ -355,9 +356,38 @@ const SI_FALLBACKS = {
 };
 // Renderer-side dedupe: duplicate panel polls within the TTL share
 // one IPC invoke (main caches too, but the invoke itself costs).
-const SI_PROXY_TTL_MS = { processes: 1500, processesTop: 1500, processesCount: 4000, battery: 8000, cpu: 3600000 };
+// cpu TTL is bounded at 1h like main's cache, not Infinity.
+const SI_PROXY_TTL_MS = {
+    processes: 1500,
+    processesTop: 1500,
+    processesAggTop: 1500,
+    processesCount: 4000,
+    battery: 14000,
+    cpu: 3600000,
+};
 function initSystemInformationProxy() {
     const proxyCache = new Map();
+    // Aggregated polling (Phase 12b): main pushes changed values
+    // on a schedule while visible; panel polls answer from here
+    // with no IPC invoke. A pushed value expires after
+    // max(3x its interval, 45s) — main heartbeats unchanged values
+    // every 30s, so expiry means the poller is actually gone and
+    // the invoke fallback below takes over.
+    const pushedValues = new Map();
+    let pushedIface = null;
+    window.edex.sysinfo.onUpdate((updates) => {
+        for (const [key, update] of Object.entries(updates)) {
+            pushedValues.set(key, {
+                value: update.value,
+                expires: Date.now() + Math.max(update.intervalMs * 3, 45000),
+            });
+        }
+    });
+    window.edex.sysinfo.subscribe();
+    window.edex.sysinfo.setActive(!document.hidden);
+    document.addEventListener("visibilitychange", () => {
+        window.edex.sysinfo.setActive(!document.hidden);
+    });
     window.si = new Proxy(
         {},
         {
@@ -378,6 +408,20 @@ function initSystemInformationProxy() {
                     // it runs with the result after the invoke resolves.
                     const callback = typeof args[args.length - 1] === "function" ? args[args.length - 1] : null;
                     const callArgs = callback ? args.slice(0, -1) : args;
+                    // Pushed value first (Phase 12b): no invoke.
+                    // networkStats is keyed by interface; a new
+                    // iface is reported to main and this call falls
+                    // through to invoke while the poller catches up.
+                    if (prop === "networkStats" && typeof callArgs[0] === "string" && callArgs[0] !== pushedIface) {
+                        pushedIface = callArgs[0];
+                        window.edex.sysinfo.setIface(pushedIface);
+                    }
+                    const pushedKey = prop === "networkStats" ? `networkStats:${callArgs[0]}` : String(prop);
+                    const pushed = pushedValues.get(pushedKey);
+                    if (pushed && pushed.expires > Date.now()) {
+                        if (callback) callback(pushed.value);
+                        return Promise.resolve(pushed.value);
+                    }
                     const ttl = SI_PROXY_TTL_MS[prop];
                     const cacheKey = ttl ? `${String(prop)}:${JSON.stringify(callArgs)}` : null;
                     if (cacheKey) {
