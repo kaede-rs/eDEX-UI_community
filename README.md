@@ -150,8 +150,16 @@ cd edex-ui
 nvm use
 npm ci
 npm ci --prefix src
+cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty && cd ..
 npm start
 ```
+
+Both installs are required — the app's runtime dependencies (signale,
+node-pty, …) live in `src/package.json`, so installing only the root
+fails at startup with `Cannot find module 'signale'`. The
+electron-rebuild step recompiles node-pty against Electron's ABI.
+`npm start` shows the intro boot log; pass `-- --nointro` to skip it
+(or set `"nointro": true` in settings).
 
 The repo has two `package.json` files (`/` and `/src`); install both. The file-icon assets are committed as plain files (`src/assets/icons/file-icons.json`), so no submodule checkout is needed; `.gitmodules` and `file-icons-generator.js` are upstream leftovers kept only for regenerating those assets. Arch/Omarchy equivalents of the Ubuntu CI packages are untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
