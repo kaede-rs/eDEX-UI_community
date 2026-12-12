@@ -33,9 +33,16 @@ test("defaultSettings shape is stable", () => {
 
 test("preload channels all have main handlers (parity)", () => {
     const preload = fs.readFileSync(new URL("../../src/preload.js", import.meta.url), "utf8");
+    const bridgeDir = new URL("../../src/bridge/", import.meta.url);
+    const bridge = fs
+        .readdirSync(bridgeDir)
+        .filter((f) => f.endsWith(".js"))
+        .map((f) => fs.readFileSync(new URL(f, bridgeDir), "utf8"))
+        .join("");
     const main =
         fs.readFileSync(new URL("../../src/_boot.js", import.meta.url), "utf8") +
-        fs.readFileSync(new URL("../../src/_multithread.js", import.meta.url), "utf8");
+        fs.readFileSync(new URL("../../src/_multithread.js", import.meta.url), "utf8") +
+        bridge;
     const invoked = new Set();
     for (const m of preload.matchAll(/(?:invoke|send)\("([a-z]+)",\s*"([A-Za-z]+)"/g)) {
         invoked.add(`edex:${m[1]}:${m[2]}`);

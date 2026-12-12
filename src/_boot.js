@@ -66,6 +66,7 @@ const { compareUpdateStatus } = require("./lib/updateStatus.js");
 const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/validateSettings.js");
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities, displayOnlyEntries } = require("./lib/fsCapabilities.js");
+const { registerApp } = require("./bridge/app.js");
 const { settingsChangeConfirmation, shellShortcutsConfirmationDetail } = require("./lib/confirmPolicy.js");
 const { mirrorAssetsAsync } = require("./lib/assetMirror.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
@@ -269,66 +270,69 @@ function getWin() {
     return win;
 }
 
-// app
-let cachedIsArch = null;
-handle(ipc, "edex:app:getAppInfo", () => {
-    if (cachedIsArch === null) {
-        try {
-            cachedIsArch =
-                process.platform === "linux" &&
-                fs.existsSync("/etc/os-release") &&
-                fs.readFileSync("/etc/os-release", "utf-8").includes("arch");
-        } catch {
-            cachedIsArch = false;
-        }
-    }
-    const isArch = cachedIsArch;
-    return {
-        version: app.getVersion(),
-        electronVersion: process.versions.electron,
-        chromeVersion: process.versions.chrome,
-        nodeVersion: process.versions.node,
-        platform: process.platform,
-        argv: {
-            nointro: process.argv.includes("--nointro"),
-            nocursor: process.argv.includes("--nocursor"),
-        },
-        isArch,
-        terminalPort: actualTerminalPort,
-    };
+// Filesystem capabilities (Phase 10a, lib/fsCapabilities.js): main
+// tracks seed roots (home, userData, configured/terminal cwd), browsed
+// dirs, listed entries and read files. Renderer-chosen roots no
+// longer grant anything by themselves.
+// Seed roots are userData + the terminal cwd (granted in initApp
+// and on every cwd change) — NOT the whole home directory, and
+// mounts grant nothing until picked in the disk view (Phase 11a).
+const fsCaps = new FsCapabilities({
+    seedRoots: [app.getPath("userData")],
+    // Phase 12a: main-owned config is never readable/writable via
+    // the FS bridge (any platform); getSettings/saveSettings are
+    // the only path, and shell/env changes there prompt with a diff.
+    protectedFiles: [settingsFile, shortcutsFile],
 });
-handle(ipc, "edex:app:getPaths", () => ({
-    userData: app.getPath("userData"),
+
+// Shared context for the bridge namespace modules in src/bridge/:
+// stateful main-process objects and helpers the handlers close
+// over. Stateless dependencies (node builtins, lib/ modules) are
+// required directly by each bridge module. win/matchIcon/
+// actualTerminalPort are getters because they are assigned after
+// the handlers register.
+const ctx = {
+    ipc,
+    handle,
+    on,
+    signale,
+    app,
+    screen,
+    shell,
+    clipboard,
+    globalShortcut,
+    srcDir: __dirname,
+    settingsFile,
+    shortcutsFile,
+    lastWindowStateFile,
     themesDir,
-    // The const is named kblayoutsDir in _boot.js; the bridge property
-    // stays keyboardsDir (what the renderer reads).
-    keyboardsDir: kblayoutsDir,
+    kblayoutsDir,
     fontsDir,
-    geoIPCacheDir: path.join(app.getPath("userData"), "geoIPcache"),
-}));
-handle(ipc, "edex:app:getUptime", () => os.uptime());
-handle(ipc, "edex:app:getAllDisplays", () => screen.getAllDisplays());
-on(ipc, "edex:app:focus", () => {
-    if (win && !win.isDestroyed()) win.focus();
-});
-// Renderer-reported boot milestones (Phase 12b): fixed label set,
-// stamped here on the process.uptime origin so renderer and main
-// timings share one clock. rendererMs (performance.now in the
-// renderer) is logged alongside when supplied.
-const RENDERER_BOOT_LABELS = new Set(["terminal visible + focused", "first-contentful-paint"]);
-on(ipc, "edex:app:bootTiming", (e, label, rendererMs) => {
-    if (!RENDERER_BOOT_LABELS.has(label)) return;
-    const suffix =
-        typeof rendererMs === "number" && Number.isFinite(rendererMs) && rendererMs >= 0
-            ? ` (renderer +${Math.round(rendererMs)}ms)`
-            : "";
-    bootTiming(`${label}${suffix}`);
-});
-on(ipc, "edex:app:quit", () => app.quit());
-on(ipc, "edex:app:relaunch", () => {
-    app.relaunch();
-    app.exit(0);
-});
+    mirrorReady,
+    loadFileIcons,
+    get matchIcon() {
+        return matchIcon;
+    },
+    get win() {
+        return win;
+    },
+    get actualTerminalPort() {
+        return actualTerminalPort;
+    },
+    bootTiming,
+    readJsonFile,
+    readSettingsSync,
+    reject,
+    confirmInMain,
+    requireAbsolutePath,
+    requireName,
+    validateSettingsSemantics,
+    writeFileAtomicSync,
+    getWin,
+    fsCaps,
+};
+
+registerApp(ctx);
 
 // settings
 // Strict validation (§2.2) lives in lib/validateSettings.js (pure,
@@ -708,21 +712,6 @@ function requireHttpUrl(urlString) {
 handle(ipc, "edex:shell:openExternal", async (e, urlString) => {
     await shell.openExternal(requireHttpUrl(urlString));
     return true;
-});
-
-// Filesystem capabilities (Phase 10a, lib/fsCapabilities.js): main
-// tracks seed roots (home, userData, configured/terminal cwd), browsed
-// dirs, listed entries and read files. Renderer-chosen roots no
-// longer grant anything by themselves.
-// Seed roots are userData + the terminal cwd (granted in initApp
-// and on every cwd change) — NOT the whole home directory, and
-// mounts grant nothing until picked in the disk view (Phase 11a).
-const fsCaps = new FsCapabilities({
-    seedRoots: [app.getPath("userData")],
-    // Phase 12a: main-owned config is never readable/writable via
-    // the FS bridge (any platform); getSettings/saveSettings are
-    // the only path, and shell/env changes there prompt with a diff.
-    protectedFiles: [settingsFile, shortcutsFile],
 });
 
 function refreshMountRoots() {

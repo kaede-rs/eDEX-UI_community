@@ -84,6 +84,7 @@ export default [
         // server half is required by main), so it gets both globals.
         files: [
             "src/_boot.js",
+            "src/bridge/*.js",
             "src/_multithread.js",
             "src/_siWorker.js",
             "src/preload.js",
