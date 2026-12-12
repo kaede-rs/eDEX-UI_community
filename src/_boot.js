@@ -57,6 +57,7 @@ const which = require("which");
 const { validateSettings, normalizeEnv, normalizeShellArgs } = require("./lib/validateSettings.js");
 const { handle, on, setAppWindow } = require("./lib/ipcGuard.js");
 const { FsCapabilities } = require("./lib/fsCapabilities.js");
+const { ConfirmQueue } = require("./lib/confirmQueue.js");
 const { registerApp } = require("./bridge/app.js");
 const { registerFs } = require("./bridge/fs.js");
 const { registerNet } = require("./bridge/net.js");
@@ -168,7 +169,9 @@ function reject(message) {
 // shell/env, adding shell shortcuts, or writing dotfiles prompts
 // here, where renderer content cannot fake the answer. Default is
 // Cancel. Ordinary settings saves never reach this.
-async function confirmInMain(title, detail) {
+// Serialized/coalesced/rate-limited (lib/confirmQueue.js):
+// renderer-triggered prompts must not stack modal dialogs.
+const confirmQueue = new ConfirmQueue(async (title, detail) => {
     if (!win || win.isDestroyed()) return false;
     const { response } = await dialog.showMessageBox(win, {
         type: "warning",
@@ -180,6 +183,10 @@ async function confirmInMain(title, detail) {
         detail,
     });
     return response === 1;
+});
+
+function confirmInMain(title, detail) {
+    return confirmQueue.confirm(title, detail);
 }
 
 function requireAbsolutePath(value, label) {

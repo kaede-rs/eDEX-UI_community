@@ -96,6 +96,7 @@ export default [
             "src/lib/terminalAuth.js",
             "src/lib/fsCapabilities.js",
             "src/lib/openPathPolicy.js",
+            "src/lib/confirmQueue.js",
             "src/lib/confirmPolicy.js",
             "src/lib/terminalColors.js",
             "src/lib/bootDefaults.js",

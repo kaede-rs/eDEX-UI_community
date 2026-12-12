@@ -266,3 +266,82 @@ test("save-after-delete denied when the root was revoked", () => {
     for (const dir of dirs.slice(1)) caps.grantRoot(dir); // evicts d0
     assert.equal(caps.canWrite(note), false);
 });
+
+const { ConfirmQueue } = require("../../src/lib/confirmQueue.js");
+
+test("confirmQueue: serializes dialogs, one at a time in order", async () => {
+    const shown = [];
+    const resolvers = [];
+    const queue = new ConfirmQueue((title) => {
+        shown.push(title);
+        return new Promise((resolve) => resolvers.push(resolve));
+    });
+    const a = queue.confirm("A", "1");
+    const b = queue.confirm("B", "2");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(shown, ["A"]); // B not shown while A is open
+    resolvers[0](true);
+    assert.equal(await a, true);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(shown, ["A", "B"]);
+    resolvers[1](false);
+    assert.equal(await b, false);
+});
+
+test("confirmQueue: identical pending requests coalesce", async () => {
+    let calls = 0;
+    let resolveDialog;
+    const queue = new ConfirmQueue(() => {
+        calls++;
+        return new Promise((resolve) => {
+            resolveDialog = resolve;
+        });
+    });
+    const first = queue.confirm("Write?", "/x/.bashrc");
+    const second = queue.confirm("Write?", "/x/.bashrc");
+    const other = queue.confirm("Write?", "/x/.zshrc");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(calls, 1);
+    resolveDialog(true);
+    assert.equal(await first, true);
+    assert.equal(await second, true);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(calls, 2); // different detail: its own dialog
+    resolveDialog(true);
+    assert.equal(await other, true);
+});
+
+test("confirmQueue: identical request after Cancel auto-cancels during cooldown", async () => {
+    let now = 1000;
+    let calls = 0;
+    const queue = new ConfirmQueue(
+        async () => {
+            calls++;
+            return false;
+        },
+        { now: () => now, cancelCooldownMs: 2000 }
+    );
+    assert.equal(await queue.confirm("Open?", "/x/file.py"), false);
+    assert.equal(calls, 1);
+    now += 1000; // inside cooldown: no dialog
+    assert.equal(await queue.confirm("Open?", "/x/file.py"), false);
+    assert.equal(calls, 1);
+    // A different request is not rate-limited.
+    assert.equal(await queue.confirm("Open?", "/x/other.py"), false);
+    assert.equal(calls, 2);
+    now += 2001; // cooldown expired: dialog shows again
+    assert.equal(await queue.confirm("Open?", "/x/file.py"), false);
+    assert.equal(calls, 3);
+});
+
+test("confirmQueue: Allow does not rate-limit, dialog errors fail closed", async () => {
+    let calls = 0;
+    const queue = new ConfirmQueue(async () => {
+        calls++;
+        if (calls === 2) throw new Error("dialog failed");
+        return true;
+    });
+    assert.equal(await queue.confirm("T", "d"), true);
+    assert.equal(await queue.confirm("T", "d"), false); // error -> Cancel, shown again
+    assert.equal(calls, 2);
+});
