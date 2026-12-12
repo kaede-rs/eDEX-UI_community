@@ -53,6 +53,12 @@ let lastWindowStateFile = null;
 async function boot() {
     edexAppInfo = await window.edex.app.getAppInfo();
     edexPaths = await window.edex.app.getPaths();
+    // _loadTheme and the classes read these as window properties
+    // (window.edexPaths.fontsDir, window.edexAppInfo.platform, ...);
+    // the module-level lets alone do not create window properties
+    // (top-level `let` never does), so publish them here.
+    window.edexAppInfo = edexAppInfo;
+    window.edexPaths = edexPaths;
     settingsFile = `${edexPaths.userData}/settings.json`;
     shortcutsFile = `${edexPaths.userData}/shortcuts.json`;
     lastWindowStateFile = `${edexPaths.userData}/lastWindowState.json`;
