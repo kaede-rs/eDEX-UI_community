@@ -46,6 +46,7 @@ const { isPublicIp } = require("./lib/ipAddress.js");
 const { compareUpdateStatus } = require("./lib/updateStatus.js");
 const { validateSettings, validateWindowState } = require("./lib/validateSettings.js");
 const { planWindowGeometry, needsGeometryFallback } = require("./lib/windowGeometry.js");
+const { migrateSettingsCwd } = require("./lib/migrateCwd.js");
 const matchIcon = require("./assets/misc/file-icons-match.js");
 const fileIcons = require("./assets/icons/file-icons.json");
 const Terminal = require("./classes/terminal.class.js").Terminal;
@@ -792,7 +793,10 @@ if (!fs.existsSync(settingsFile)) {
             {
                 shell: process.platform === "win32" ? "powershell.exe" : "bash",
                 shellArgs: "",
-                cwd: electron.app.getPath("userData"),
+                // Phase 8: start in the home directory, not the
+                // config dir (upstream default). Existing installs
+                // are migrated on load; see lib/migrateCwd.js.
+                cwd: require("os").homedir(),
                 keyboard: "en-US",
                 theme: "tron",
                 termFontSize: 15,
@@ -1022,6 +1026,14 @@ function createWindow(settings) {
 app.whenReady().then(async () => {
     signale.pending(`Loading settings file...`);
     const settings = require(settingsFile);
+    // Phase 8: one-time migration of the old config-dir cwd default
+    // to the home directory. Runs before settings.shell is resolved
+    // to an absolute path, so the write-back keeps the user's shell
+    // name. A deliberately set cwd is never touched.
+    if (migrateSettingsCwd(settings, electron.app.getPath("userData"), require("os").homedir())) {
+        fs.writeFileSync(settingsFile, JSON.stringify(settings, "", 4));
+        signale.info(`Migrated settings cwd from config dir to home directory: ${settings.cwd}`);
+    }
     signale.pending(`Resolving shell path...`);
     settings.shell = await which(settings.shell).catch((e) => {
         throw e;
