@@ -6,7 +6,7 @@ class Conninfo {
         if (!parentId) throw new Error("Missing parameters");
 
         // Create DOM
-        this.parent = document.getElementById(parentId);
+        this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
         this.parent.innerHTML += `<div id="mod_conninfo">
             <div id="mod_conninfo_innercontainer">
                 <h1>NETWORK TRAFFIC<i>UP / DOWN, MB/S</i></h1>
@@ -17,8 +17,8 @@ class Conninfo {
             </div>
         </div>`;
 
-        this.current = document.querySelector("#mod_conninfo_innercontainer > h1 > i");
-        this.total = document.querySelector("#mod_conninfo_innercontainer > h2 > i");
+        this.current = /** @type {HTMLElement} */ (document.querySelector("#mod_conninfo_innercontainer > h1 > i"));
+        this.total = /** @type {HTMLElement} */ (document.querySelector("#mod_conninfo_innercontainer > h2 > i"));
         // formatBytes is loaded as a <script> in ui.html (a port of
         // pretty-bytes, default options only; parity pinned vs 7.2.0).
         this._pb = window.formatNetworkBytes;
@@ -86,10 +86,10 @@ class Conninfo {
         if (window.mods.netstat.offline || window.mods.netstat.iface === null) {
             this.series[0].append(time, 0);
             this.series[1].append(time, 0);
-            document.querySelector("div#mod_conninfo").setAttribute("class", "offline");
+            /** @type {HTMLElement} */ (document.querySelector("div#mod_conninfo")).setAttribute("class", "offline");
             return;
         } else {
-            document.querySelector("div#mod_conninfo").setAttribute("class", "");
+            /** @type {HTMLElement} */ (document.querySelector("div#mod_conninfo")).setAttribute("class", "");
             window.si.networkStats(window.mods.netstat.iface).then((data) => {
                 const max0 = this.series[0].maxValue;
                 const max1 = -this.series[1].minValue;
@@ -106,9 +106,9 @@ class Conninfo {
                     `${this._pb(data[0].tx_bytes)} OUT, ${this._pb(data[0].rx_bytes)} IN`.toUpperCase();
                 this.current.innerText =
                     "UP " +
-                    parseFloat(data[0].tx_sec / BYTES_PER_MEGABIT).toFixed(2) +
+                    parseFloat(String(data[0].tx_sec / BYTES_PER_MEGABIT)).toFixed(2) +
                     " DOWN " +
-                    parseFloat(data[0].rx_sec / BYTES_PER_MEGABIT).toFixed(2);
+                    parseFloat(String(data[0].rx_sec / BYTES_PER_MEGABIT)).toFixed(2);
             });
         }
     }

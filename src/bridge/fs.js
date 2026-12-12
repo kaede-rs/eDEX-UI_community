@@ -40,6 +40,7 @@ function registerFs(ctx) {
     const MAX_LIST_ENTRIES = 20000;
     const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024;
     const MAX_BINARY_FILE_BYTES = 256 * 1024 * 1024;
+    /** @type {import("fs").FSWatcher | null} */
     let fsWatcher = null;
     handle(ipc, "edex:fs:grantMount", async (e, dirPath) => {
         const resolved = requireAbsolutePath(dirPath, "grantMount dirPath");

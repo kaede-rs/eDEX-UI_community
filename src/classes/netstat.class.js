@@ -3,7 +3,7 @@ class Netstat {
         if (!parentId) throw new Error("Missing parameters");
 
         // Create DOM
-        this.parent = document.getElementById(parentId);
+        this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
         this.parent.innerHTML += `<div id="mod_netstat">
             <div id="mod_netstat_inner">
                 <h1>NETWORK STATUS<i id="mod_netstat_iname"></i></h1>
@@ -82,15 +82,19 @@ class Netstat {
                     } else {
                         // No external connection!
                         this.iface = null;
-                        document.getElementById("mod_netstat_iname").innerText = "Interface: (offline)";
+                        /** @type {HTMLElement} */ (document.getElementById("mod_netstat_iname")).innerText =
+                            "Interface: (offline)";
 
                         this.offline = true;
-                        document.querySelector("#mod_netstat_innercontainer > div:first-child > h2").innerHTML =
-                            "OFFLINE";
-                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML =
-                            "--.--.--.--";
-                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2").innerHTML =
-                            "--ms";
+                        /** @type {HTMLElement} */ (
+                            document.querySelector("#mod_netstat_innercontainer > div:first-child > h2")
+                        ).innerHTML = "OFFLINE";
+                        /** @type {HTMLElement} */ (
+                            document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2")
+                        ).innerHTML = "--.--.--.--";
+                        /** @type {HTMLElement} */ (
+                            document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2")
+                        ).innerHTML = "--ms";
                         break;
                     }
                 }
@@ -100,7 +104,8 @@ class Netstat {
 
             this.iface = net.iface;
             this.internalIPv4 = net.ip4;
-            document.getElementById("mod_netstat_iname").innerText = "Interface: " + net.iface;
+            /** @type {HTMLElement} */ (document.getElementById("mod_netstat_iname")).innerText =
+                "Interface: " + net.iface;
 
             if (net.ip4 !== "127.0.0.1") {
                 if (
@@ -117,7 +122,9 @@ class Netstat {
                         // retrying (and logging) every poll.
                         this.ipinfo = { ip, geo };
 
-                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").textContent = ip;
+                        /** @type {HTMLElement} */ (
+                            document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2")
+                        ).textContent = ip;
 
                         this.runsBeforeGeoIPUpdate = 10;
                     } catch (e) {
@@ -137,14 +144,22 @@ class Netstat {
 
                 this.offline = offline;
                 if (offline) {
-                    document.querySelector("#mod_netstat_innercontainer > div:first-child > h2").innerHTML = "OFFLINE";
-                    document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2").innerHTML =
-                        "--.--.--.--";
-                    document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2").innerHTML = "--ms";
+                    /** @type {HTMLElement} */ (
+                        document.querySelector("#mod_netstat_innercontainer > div:first-child > h2")
+                    ).innerHTML = "OFFLINE";
+                    /** @type {HTMLElement} */ (
+                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(2) > h2")
+                    ).innerHTML = "--.--.--.--";
+                    /** @type {HTMLElement} */ (
+                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2")
+                    ).innerHTML = "--ms";
                 } else {
-                    document.querySelector("#mod_netstat_innercontainer > div:first-child > h2").innerHTML = "ONLINE";
-                    document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2").innerHTML =
-                        Math.round(p) + "ms";
+                    /** @type {HTMLElement} */ (
+                        document.querySelector("#mod_netstat_innercontainer > div:first-child > h2")
+                    ).innerHTML = "ONLINE";
+                    /** @type {HTMLElement} */ (
+                        document.querySelector("#mod_netstat_innercontainer > div:nth-child(3) > h2")
+                    ).innerHTML = Math.round(p) + "ms";
                 }
             }
         });

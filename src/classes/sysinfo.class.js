@@ -16,7 +16,7 @@ class Sysinfo {
         }
 
         // Create DOM
-        this.parent = document.getElementById(parentId);
+        this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
         this.parent.innerHTML += `<div id="mod_sysinfo">
             <div>
                 <h1>1970</h1>
@@ -43,7 +43,7 @@ class Sysinfo {
         }, 60000);
         this.updateBattery();
         // Battery percent moves slowly; 15s matches the main-side
-        // aggregated poll schedule (Phase 12b, was 3s).
+        // aggregated poll schedule (was 3s).
         this.batteryUpdater = pollWhileVisible(() => {
             this.updateBattery();
         }, 15000);
@@ -51,9 +51,11 @@ class Sysinfo {
     updateDate() {
         const time = new Date();
 
-        document.querySelector("#mod_sysinfo > div:first-child > h1").innerHTML = time.getFullYear();
+        /** @type {HTMLElement} */ (document.querySelector("#mod_sysinfo > div:first-child > h1")).innerHTML = String(
+            time.getFullYear()
+        );
 
-        let month = time.getMonth();
+        let month = /** @type {number | string} */ (time.getMonth());
         switch (month) {
             case 0:
                 month = "JAN";
@@ -92,7 +94,8 @@ class Sysinfo {
                 month = "DEC";
                 break;
         }
-        document.querySelector("#mod_sysinfo > div:first-child > h2").innerHTML = month + " " + time.getDate();
+        /** @type {HTMLElement} */ (document.querySelector("#mod_sysinfo > div:first-child > h2")).innerHTML =
+            month + " " + time.getDate();
 
         const timeToNewDay = (23 - time.getHours()) * 3600000 + (59 - time.getMinutes()) * 60000;
         setTimeout(() => {
@@ -100,11 +103,12 @@ class Sysinfo {
         }, timeToNewDay);
     }
     async updateUptime() {
+        // hours/minutes become zero-padded strings below.
         const uptime = {
             raw: Math.floor(await window.edex.app.getUptime()),
             days: 0,
-            hours: 0,
-            minutes: 0,
+            hours: /** @type {number | string} */ (0),
+            minutes: /** @type {number | string} */ (0),
         };
 
         uptime.days = Math.floor(uptime.raw / 86400);
@@ -116,7 +120,7 @@ class Sysinfo {
         if (uptime.hours.toString().length !== 2) uptime.hours = "0" + uptime.hours;
         if (uptime.minutes.toString().length !== 2) uptime.minutes = "0" + uptime.minutes;
 
-        document.querySelector("#mod_sysinfo > div:nth-child(2) > h2").innerHTML =
+        /** @type {HTMLElement} */ (document.querySelector("#mod_sysinfo > div:nth-child(2) > h2")).innerHTML =
             uptime.days +
             '<span style="opacity:0.5;">d</span>' +
             uptime.hours +
@@ -125,7 +129,7 @@ class Sysinfo {
     }
     updateBattery() {
         window.si.battery().then((bat) => {
-            const indicator = document.querySelector("#mod_sysinfo > div:last-child > h2");
+            const indicator = /** @type {HTMLElement} */ (document.querySelector("#mod_sysinfo > div:last-child > h2"));
             if (bat.hasBattery) {
                 if (bat.isCharging) {
                     indicator.innerHTML = "CHARGE";

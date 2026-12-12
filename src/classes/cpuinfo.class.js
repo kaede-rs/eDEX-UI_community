@@ -3,10 +3,10 @@ class Cpuinfo {
         if (!parentId) throw new Error("Missing parameters");
 
         // Create initial DOM
-        this.parent = document.getElementById(parentId);
+        this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
         this.parent.innerHTML += `<div id="mod_cpuinfo">
         </div>`;
-        this.container = document.getElementById("mod_cpuinfo");
+        this.container = /** @type {HTMLElement} */ (document.getElementById("mod_cpuinfo"));
 
         this.series = [];
         this.charts = [];
@@ -132,6 +132,7 @@ class Cpuinfo {
         if (this.updatingCPUload) return;
         this.updatingCPUload = true;
         window.si.currentLoad().then((data) => {
+            /** @type {number[][]} */
             const average = [[], []];
 
             if (!data.cpus) return; // Prevent memleak in rare case where systeminformation takes extra time to retrieve CPU info (see github issue #216)
@@ -146,10 +147,11 @@ class Cpuinfo {
                 }
             });
             average.forEach((stats, i) => {
-                average[i] = Math.round(stats.reduce((a, b) => a + b, 0) / stats.length);
+                const avg = Math.round(stats.reduce((a, b) => a + b, 0) / stats.length);
 
                 try {
-                    document.getElementById(`mod_cpuinfo_usagecounter${i}`).innerText = `Avg. ${average[i]}%`;
+                    /** @type {HTMLElement} */ (document.getElementById(`mod_cpuinfo_usagecounter${i}`)).innerText =
+                        `Avg. ${avg}%`;
                 } catch {
                     // Fail silently, DOM element is probably getting refreshed (new theme, etc)
                 }
@@ -160,7 +162,7 @@ class Cpuinfo {
     updateCPUtemp() {
         window.si.cpuTemperature().then((data) => {
             try {
-                document.getElementById("mod_cpuinfo_temp").innerText = `${data.max}°C`;
+                /** @type {HTMLElement} */ (document.getElementById("mod_cpuinfo_temp")).innerText = `${data.max}°C`;
             } catch {
                 // See above notice
             }
@@ -171,8 +173,10 @@ class Cpuinfo {
         this.updatingCPUspeed = true;
         window.si.cpuCurrentSpeed().then((data) => {
             try {
-                document.getElementById("mod_cpuinfo_speed_min").innerText = `${data.avg}GHz`;
-                document.getElementById("mod_cpuinfo_speed_max").innerText = `${data.max}GHz`;
+                /** @type {HTMLElement} */ (document.getElementById("mod_cpuinfo_speed_min")).innerText =
+                    `${data.avg}GHz`;
+                /** @type {HTMLElement} */ (document.getElementById("mod_cpuinfo_speed_max")).innerText =
+                    `${data.max}GHz`;
             } catch {
                 // See above notice
             }
@@ -184,7 +188,7 @@ class Cpuinfo {
         this.updatingCPUtasks = true;
         window.si.processesCount().then((data) => {
             try {
-                document.getElementById("mod_cpuinfo_tasks").innerText = `${data.all}`;
+                /** @type {HTMLElement} */ (document.getElementById("mod_cpuinfo_tasks")).innerText = `${data.all}`;
             } catch {
                 // See above notice
             }

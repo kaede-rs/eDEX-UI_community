@@ -11,9 +11,9 @@ function registerWindow(ctx) {
         // Persist via the same window-state file the renderer used to write
         // itself (§2.7) — main owns the file now.
         try {
-            writeFileAtomicSync(lastWindowStateFile, JSON.stringify({ useFullscreen: next }, "", 4));
+            writeFileAtomicSync(lastWindowStateFile, JSON.stringify({ useFullscreen: next }, null, 4));
         } catch (err) {
-            signale.warn(`Could not persist window state: ${err.message}`);
+            signale.warn(`Could not persist window state: ${/** @type {Error} */ (err).message}`);
         }
         return next;
     });

@@ -94,8 +94,8 @@ function registerTerminalSpawn(ctx, deps) {
                 });
             } catch (err) {
                 releaseExtraTerminalSlot(extraTtys, port);
-                signale.error(`TTY spawn failed on port ${port}: ${err.message}`);
-                return { ok: false, error: `terminal spawn failed: ${err.message}` };
+                signale.error(`TTY spawn failed on port ${port}: ${/** @type {Error} */ (err).message}`);
+                return { ok: false, error: `terminal spawn failed: ${/** @type {Error} */ (err).message}` };
             }
             terminalRegistry.set(term.port, term);
             signale.success(`New terminal back-end initialized at ${port}`);

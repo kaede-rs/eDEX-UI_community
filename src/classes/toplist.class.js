@@ -3,7 +3,7 @@ class Toplist {
         if (!parentId) throw new Error("Missing parameters");
 
         // Create DOM
-        this.parent = document.getElementById(parentId);
+        this.parent = /** @type {HTMLElement} */ (document.getElementById(parentId));
         this._element = document.createElement("div");
         this._element.setAttribute("id", "mod_toplist");
         this._element.innerHTML = `<h1>TOP PROCESSES<i>PID | NAME | CPU | MEM</i></h1><br>
@@ -38,17 +38,17 @@ class Toplist {
 
                 // Row reuse: keep 5 <tr> alive, update cell text
                 // only (was full innerHTML rebuild every 2s).
-                const table = document.getElementById("mod_toplist_table");
+                const table = /** @type {HTMLTableElement} */ (document.getElementById("mod_toplist_table"));
                 while (table.rows.length < list.length) {
                     const el = document.createElement("tr");
                     el.innerHTML = "<td></td><td><strong></strong></td><td></td><td></td>";
                     table.append(el);
                 }
-                while (table.rows.length > list.length) table.lastElementChild.remove();
+                while (table.rows.length > list.length) /** @type {HTMLElement} */ (table.lastElementChild).remove();
                 list.forEach((proc, i) => {
                     const cells = table.rows[i].cells;
                     cells[0].textContent = proc.pid;
-                    cells[1].firstElementChild.textContent = proc.name;
+                    /** @type {HTMLElement} */ (cells[1].firstElementChild).textContent = proc.name;
                     cells[2].textContent = `${Math.round(proc.cpu * 10) / 10}%`;
                     cells[3].textContent = `${Math.round(proc.mem * 10) / 10}%`;
                 });
@@ -187,7 +187,7 @@ class Toplist {
                             <td class="state">${window._escapeHtml(proc.state)}</td>
                             <td class="started">${window._escapeHtml(proc.started)}</td>
                             <td class="runtime">${formatRuntime(proc.runtime)}</td>`;
-                            document.getElementById("processList").append(el);
+                            /** @type {HTMLElement} */ (document.getElementById("processList")).append(el);
                         });
                     }
                 })

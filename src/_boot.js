@@ -377,7 +377,7 @@ try {
 }
 // Create default settings file
 if (!fs.existsSync(settingsFile)) {
-    writeFileAtomicSync(settingsFile, JSON.stringify(defaultSettings(), "", 4));
+    writeFileAtomicSync(settingsFile, JSON.stringify(defaultSettings(), null, 4));
     signale.info(`Default settings written to ${settingsFile}`);
 }
 // Create default shortcuts file
@@ -584,7 +584,7 @@ async function initApp() {
     // to an absolute path, so the write-back keeps the user's shell
     // name. A deliberately set cwd is never touched.
     if (migrateSettingsCwd(settings, app.getPath("userData"), os.homedir())) {
-        writeFileAtomicSync(settingsFile, JSON.stringify(settings, "", 4));
+        writeFileAtomicSync(settingsFile, JSON.stringify(settings, null, 4));
         signale.info(`Migrated settings cwd from config dir to home directory: ${settings.cwd}`);
     }
     signale.pending(`Resolving shell path...`);

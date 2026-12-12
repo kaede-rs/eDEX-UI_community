@@ -28,7 +28,7 @@ function registerSettings(ctx) {
             validateSettings(settings);
             await validateSettingsSemantics(settings);
         } catch (err) {
-            reject(err.message);
+            reject(/** @type {Error} */ (err).message);
         }
         if (JSON.stringify(settings).length > 256 * 1024) reject("settings payload too large");
         let onDisk;
@@ -47,7 +47,7 @@ function registerSettings(ctx) {
         ) {
             reject("settings save cancelled by user");
         }
-        writeFileAtomicSync(settingsFile, JSON.stringify(settings, "", 4));
+        writeFileAtomicSync(settingsFile, JSON.stringify(settings, null, 4));
         return true;
     });
     handle(ipc, "edex:settings:getShortcuts", () => {
@@ -55,7 +55,7 @@ function registerSettings(ctx) {
             const shortcuts = readJsonFile(shortcutsFile);
             return Array.isArray(shortcuts) ? shortcuts : [];
         } catch (err) {
-            signale.warn(`Could not read shortcuts file, using none: ${err.message}`);
+            signale.warn(`Could not read shortcuts file, using none: ${/** @type {Error} */ (err).message}`);
             return [];
         }
     });
@@ -64,7 +64,7 @@ function registerSettings(ctx) {
             const state = readJsonFile(lastWindowStateFile);
             return state && typeof state.useFullscreen === "boolean" ? state : { useFullscreen: true };
         } catch (err) {
-            signale.warn(`Could not read window state file, using defaults: ${err.message}`);
+            signale.warn(`Could not read window state file, using defaults: ${/** @type {Error} */ (err).message}`);
             return { useFullscreen: true };
         }
     });

@@ -16,6 +16,9 @@ interface Window {
     _escapeHtml: (text: unknown) => string;
     _delay: (ms: number) => Promise<void>;
     formatBytes: any;
+    formatBytesLegacy: any;
+    formatNetworkBytes: any;
+    formatDiskSize: any;
     terminalFontSize: any;
     terminalFitCorrection: any;
     shellQuote: any;

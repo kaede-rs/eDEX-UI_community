@@ -7,6 +7,7 @@ const path = require("path");
 function registerApp(ctx) {
     const { ipc, handle, on, app, screen, themesDir, kblayoutsDir, fontsDir, bootTiming } = ctx;
     // app
+    /** @type {boolean | null} */
     let cachedIsArch = null;
     handle(ipc, "edex:app:getAppInfo", () => {
         if (cachedIsArch === null) {

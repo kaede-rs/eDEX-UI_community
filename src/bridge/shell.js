@@ -51,7 +51,7 @@ function registerShell(ctx) {
         if (!fsCaps.canOpen(resolved)) {
             reject("openPath denied: path was not listed in the file browser");
         }
-        const stat = await fs.promises.stat(resolved).catch(() => null);
+        const stat = /** @type {import("fs").Stats} */ (await fs.promises.stat(resolved).catch(() => null));
         if (!stat) reject("openPath denied: path does not exist");
         if (!stat.isDirectory()) {
             if (EXECUTABLE_EXTENSIONS.has(path.extname(resolved).toLowerCase())) {

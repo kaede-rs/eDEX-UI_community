@@ -1,7 +1,8 @@
 {
-    // Real type checking: lib modules + preload + smallest classes.
+    // Real type checking: lib + bridge + preload + small/mid classes.
     // The rest of src/ is unchecked JS until the ESM/TS conversion;
-    // tsconfig.json stays as groundwork for that.
+    // tsconfig.json stays as groundwork for that. Coverage counts
+    // live in CONTRIBUTING.md; expand this list as classes clean up.
     "compilerOptions": {
         "target": "ES2022",
         "module": "nodenext",
@@ -16,11 +17,18 @@
     },
     "include": [
         "src/lib/*.js",
+        "src/bridge/*.js",
         "src/types/globals.d.ts",
         "src/preload.js",
         "src/classes/clock.class.js",
         "src/classes/updateChecker.class.js",
         "src/classes/hardwareInspector.class.js",
-        "src/classes/ramwatcher.class.js"
+        "src/classes/ramwatcher.class.js",
+        "src/classes/audiofx.class.js",
+        "src/classes/conninfo.class.js",
+        "src/classes/cpuinfo.class.js",
+        "src/classes/netstat.class.js",
+        "src/classes/sysinfo.class.js",
+        "src/classes/toplist.class.js"
     ]
 }
