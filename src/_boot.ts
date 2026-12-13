@@ -426,6 +426,11 @@ registerApp(ctx);
 
 registerSettings(ctx);
 
+// With the other handlers, not at the end of initApp: the
+// renderer calls getThemeOverride/getKbOverride during boot,
+// before initApp finishes binding the terminal.
+registerSettingsOverrides(ctx);
+
 registerAssets(ctx);
 
 registerLog(ctx);
@@ -834,8 +839,6 @@ async function initApp(): Promise<void> {
         extraTtys: extraTtys as TerminalSpawnDeps["extraTtys"],
         getMainTty: () => tty as unknown as TerminalLike,
     });
-
-    registerSettingsOverrides(ctx);
 }
 
 // Startup must never hang silently: any init failure is

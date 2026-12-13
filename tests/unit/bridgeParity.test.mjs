@@ -65,3 +65,15 @@ test("preload channels all have main handlers (parity)", () => {
         assert.ok(preload.includes(channel) && main.includes(channel), channel);
     }
 });
+
+test("settings overrides register with the other handlers, before initApp", () => {
+    // The renderer calls getThemeOverride/getKbOverride during
+    // boot; registering them at the end of initApp raced that
+    // call and left a blank window ("No handler registered").
+    const boot = fs.readFileSync(new URL("../../src/_boot.ts", import.meta.url), "utf8");
+    const calls = [...boot.matchAll(/^registerSettingsOverrides\(ctx\);$/gm)];
+    assert.equal(calls.length, 1, "registerSettingsOverrides must be called exactly once, at top level");
+    const overridesAt = calls[0].index;
+    assert.ok(overridesAt > boot.indexOf("registerSettings(ctx);"), "after registerSettings");
+    assert.ok(overridesAt < boot.indexOf("async function initApp"), "before initApp, with the other handlers");
+});

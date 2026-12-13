@@ -91,8 +91,9 @@ export function registerSettings(ctx: BridgeContext): void {
     });
 }
 
-// Theme/keyboard hotswitch overrides. Registered from initApp;
-// the override values live here, not in _boot.js.
+// Theme/keyboard hotswitch overrides. Registered with the
+// other handlers at boot because the renderer reads them
+// during its own boot; the values live here, not in _boot.
 export function registerSettingsOverrides(ctx: BridgeContext): void {
     const { ipc, handle, requireName } = ctx;
     // Backend support for theme and keyboard hotswitch (bridge: settings
