@@ -5,6 +5,23 @@
 // set while still bounding IPC payload and registration work.
 export const MAX_SHORTCUTS = 1024;
 
+// An over-cap list is truncated to the first MAX_SHORTCUTS
+// entries, never rejected: the user's shortcuts.json may
+// legitimately exceed the cap, and dropping the excess must
+// not block boot or registration. The warning latches because
+// registration repeats on every window focus.
+export function createShortcutsCapper(warn: (message: string) => void): <T>(shortcuts: readonly T[]) => T[] {
+    let warned = false;
+    return (shortcuts) => {
+        if (shortcuts.length <= MAX_SHORTCUTS) return [...shortcuts];
+        if (!warned) {
+            warned = true;
+            warn(`Too many shortcuts (${shortcuts.length}); only the first ${MAX_SHORTCUTS} entries are used.`);
+        }
+        return shortcuts.slice(0, MAX_SHORTCUTS);
+    };
+}
+
 export interface Shortcut {
     type: "app" | "shell";
     trigger: string;

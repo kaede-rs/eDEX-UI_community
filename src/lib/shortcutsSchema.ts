@@ -70,8 +70,10 @@ export function safeParseShortcut(input: unknown) {
     return v.safeParse(shortcutSchema, input);
 }
 
-// The registerAll payload cap. Elements stay unknown here: one bad
-// entry must fail individually, not reject the whole array.
+// The shortcuts cap as a schema. The bridge truncates over-cap
+// lists to MAX_SHORTCUTS (warn once) rather than rejecting, so
+// this only pins the cap value. Elements stay unknown here: one
+// bad entry must fail individually, not reject the whole array.
 const shortcutsMessage = `shortcuts must be an array of at most ${MAX_SHORTCUTS} entries`;
 export const shortcutsSchema = v.pipe(
     v.array(v.unknown(), shortcutsMessage),

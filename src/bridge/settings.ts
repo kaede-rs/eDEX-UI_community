@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { safeParseSettings } from "../lib/settingsSchema.js";
 import { settingsChangeConfirmation } from "../lib/confirmPolicy.js";
 import { deleteGeoDb } from "../lib/geoDbDownload.js";
+import { createShortcutsCapper } from "../lib/shortcutsPolicy.js";
 import type { BridgeContext } from "./context.js";
 
 export function registerSettings(ctx: BridgeContext): void {
@@ -71,10 +72,14 @@ export function registerSettings(ctx: BridgeContext): void {
         }
         return true;
     });
+    // Truncate here too (warn once): the renderer keeps this
+    // list and re-sends it to registerAll on every focus, so it
+    // should never hold more than the cap in the first place.
+    const capShortcuts = createShortcutsCapper((message) => signale.warn(message));
     handle(ipc, "edex:settings:getShortcuts", () => {
         try {
             const shortcuts = readJsonFile(shortcutsFile);
-            return Array.isArray(shortcuts) ? shortcuts : [];
+            return Array.isArray(shortcuts) ? capShortcuts(shortcuts) : [];
         } catch (err) {
             signale.warn(`Could not read shortcuts file, using none: ${(err as Error).message}`);
             return [];

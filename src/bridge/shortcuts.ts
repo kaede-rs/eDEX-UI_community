@@ -2,7 +2,7 @@
 // global shortcuts and forwards triggers; shell-command shortcuts
 // not in shortcuts.json need main confirmation first.
 import { shellShortcutsConfirmationDetail } from "../lib/confirmPolicy.js";
-import { MAX_SHORTCUTS } from "../lib/shortcutsPolicy.js";
+import { MAX_SHORTCUTS, createShortcutsCapper } from "../lib/shortcutsPolicy.js";
 import type { BridgeContext } from "./context.js";
 
 // Renderer-supplied shortcut descriptor; fields stay unknown
@@ -16,7 +16,8 @@ interface ShortcutDescriptor {
 }
 
 export function registerShortcuts(ctx: BridgeContext): void {
-    const { ipc, handle, readJsonFile, shortcutsFile, confirmInMain, reject, globalShortcut } = ctx;
+    const { ipc, handle, readJsonFile, shortcutsFile, confirmInMain, reject, globalShortcut, signale } = ctx;
+    const capShortcuts = createShortcutsCapper((message) => signale.warn(message));
     // global shortcuts: main registers them (globalShortcut) and forwards the
     // triggered shortcut descriptor to the renderer, which owns the action
     // (app shortcut dispatch or writing a shell command to the active tab).
@@ -48,9 +49,12 @@ export function registerShortcuts(ctx: BridgeContext): void {
         "DEV_RELOAD",
     ];
     handle(ipc, "edex:shortcuts:registerAll", async (e, shortcuts) => {
-        if (!Array.isArray(shortcuts) || shortcuts.length > MAX_SHORTCUTS) {
+        if (!Array.isArray(shortcuts)) {
             reject(`shortcuts must be an array of at most ${MAX_SHORTCUTS} entries`);
         }
+        // Over-cap truncates (warn once) instead of rejecting, so
+        // an oversized shortcuts.json cannot block registration.
+        const capped = capShortcuts(shortcuts as ShortcutDescriptor[]);
         let onDiskShortcuts: unknown[] = [];
         try {
             const parsed = readJsonFile(shortcutsFile);
@@ -58,7 +62,7 @@ export function registerShortcuts(ctx: BridgeContext): void {
         } catch {
             onDiskShortcuts = [];
         }
-        const shortcutDetail = shellShortcutsConfirmationDetail(onDiskShortcuts, shortcuts);
+        const shortcutDetail = shellShortcutsConfirmationDetail(onDiskShortcuts, capped);
         if (
             shortcutDetail &&
             !(await confirmInMain(
@@ -71,7 +75,7 @@ export function registerShortcuts(ctx: BridgeContext): void {
         globalShortcut.unregisterAll();
         const registered: string[] = [];
         const failed: string[] = [];
-        for (const s of shortcuts as ShortcutDescriptor[]) {
+        for (const s of capped) {
             if (
                 !s ||
                 typeof s !== "object" ||
