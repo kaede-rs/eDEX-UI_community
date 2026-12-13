@@ -1,6 +1,6 @@
 # Generated / vendored / data files: never formatted by hand.
-package-lock.json
-**/package-lock.json
+bun.lock
+**/bun.lock
 dist/
 prebuild-src/
 node_modules/
