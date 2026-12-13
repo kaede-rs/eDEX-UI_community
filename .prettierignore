@@ -6,7 +6,6 @@ prebuild-src/
 node_modules/
 file-icons/
 media/
-docs/baseline-screenshots/
 src/assets/**/*.json
 src/assets/misc/file-icons-match.js
 src/preload.cjs
