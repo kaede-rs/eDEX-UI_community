@@ -2,7 +2,7 @@
     "name": "edex-ui",
     "productName": "eDEX-UI Community",
     "desktopName": "io.github.kaede-rs.edex-ui-community.desktop",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "description": "eDEX-UI Community sci-fi interface (unofficial fork of eDEX-UI)",
     "keywords": [
         "desktop",

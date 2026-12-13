@@ -5,6 +5,25 @@ v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
 ## [Unreleased]
 
+## [3.0.1] — 2026-12-13
+
+Security fixes from the first CodeQL scan of the fork (208 alerts,
+almost all in vendored/generated code):
+
+- `_purifyCSS` no longer lets a crafted input re-form a removed
+  tag (`<st<styleyle`); removal now repeats until stable, then
+  strips any remaining `<`.
+- `readCappedFile` stats and reads through the same file handle,
+  closing the swap race between check and read.
+- Asset mirror hashing takes hash and fingerprint from the same
+  fd.
+- file-icons generator escapes backslashes as well as dots.
+- CodeQL now excludes vendored, generated and test code; the
+  remaining by-design alerts (writing user input to the pty is
+  the terminal's purpose) are suppressed in source with reasons.
+
+No behavior or look changes.
+
 ## [3.0.0] — 2026-12-12, first fork release
 
 - CI runs on `main` (the workflows still named upstream's
