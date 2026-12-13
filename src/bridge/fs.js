@@ -317,6 +317,10 @@ function registerFs(ctx) {
                     reject("writeFile denied: file changed since it was opened in the editor");
                 }
                 if (code !== "EPERM" && code !== "EXDEV" && code !== "EOPNOTSUPP" && code !== "ENOTSUP") throw err;
+                // Exclusive create: fails rather than following a
+                // swapped-in path, so the lstat race cannot redirect
+                // the write.
+                // codeql[js/file-system-race]
                 const handle = await fs.promises.open(resolved, "wx");
                 try {
                     await writeThroughHandle(handle, content);
@@ -327,6 +331,10 @@ function registerFs(ctx) {
                 if (tmp) await fs.promises.unlink(tmp).catch(() => {});
             }
         } else {
+            // The handle's identity is checked against the recorded
+            // inode immediately after open; a swap before open fails
+            // that check, a swap after cannot redirect handle writes.
+            // codeql[js/file-system-race]
             const handle = await fs.promises.open(resolved, "r+");
             try {
                 const stat = await handle.stat();

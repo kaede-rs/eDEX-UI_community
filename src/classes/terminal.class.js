@@ -734,6 +734,10 @@ class Terminal {
                     this.ondisconnected(code, reason);
                 });
                 ws.on("message", (msg) => {
+                    // Writing user input to the pty is the terminal's
+                    // purpose; the socket is token-authenticated and
+                    // loopback-only.
+                    // codeql[js/code-injection]
                     this.tty.write(normalizeWsMessage(msg));
                 });
                 this._dataDisposable = this.tty.onData((data) => {
