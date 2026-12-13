@@ -181,7 +181,7 @@ jobs:
                   # part of what this smoke proves; a cached userData
                   # must not mask a first-run crash.
                   export HOME="$(mktemp -d)"
-                  ./node_modules/.bin/electron --no-sandbox src --nointro > launch.log 2>&1 &
+                  ELECTRON_DISABLE_SANDBOX=1 bun dev-start.js --nointro > launch.log 2>&1 &
                   APP_PID=$!
                   for i in $(seq 1 45); do
                       if grep -q "Connected to frontend" launch.log; then
