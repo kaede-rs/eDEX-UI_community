@@ -1,4 +1,5 @@
 // Prune prebuild-src/node_modules before electron-builder packs it.
+// Run with Bun: `bun prune-prebuild.js`.
 // Removes code the packaged app never loads:
 // - @napi-rs/canvas: pdfjs-dist optional dep for Node-side rendering;
 //   the renderer uses Chromium canvas, so ~66MB of native binaries go.
@@ -16,86 +17,81 @@
 //   packaged builds have DevTools disabled.
 // - node-pty prebuilds for other OSes (win32 alone is ~58MB); the
 //   target's own build/Release from electron-rebuild stays.
-const fs = require("fs");
-const path = require("path");
+// fs.rmSync (not Bun.$ rm): prune also runs on Windows.
+import fs from "node:fs";
+import path from "node:path";
 
-const root = path.join(__dirname, "prebuild-src", "node_modules");
+const prebuildDir = path.join(import.meta.dirname, "prebuild-src");
+const root = path.join(prebuildDir, "node_modules");
 let removedBytes = 0;
 
-function remove(rel) {
-    const target = path.join(root, rel);
-    try {
-        const stat = fs.statSync(target);
-        removedBytes += stat.isDirectory() ? dirSize(target) : stat.size;
-        fs.rmSync(target, { recursive: true, force: true });
-        console.log(`pruned ${rel}`);
-    } catch {
-        // Not present (different platform install): nothing to do.
-    }
-}
-
-function dirSize(dir) {
+async function pathSize(target) {
     let total = 0;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        total += entry.isDirectory() ? dirSize(full) : fs.statSync(full).size;
+    for await (const p of new Bun.Glob("**/*").scan({ cwd: target, absolute: true, onlyFiles: true })) {
+        total += Bun.file(p).size;
     }
     return total;
 }
 
-// Remove every file under root matching `predicate(relPath)`, then
-// drop directories left empty. Used for source maps, whose locations
-// vary per package.
-function removeMatching(predicate) {
-    let removedFiles = 0;
-    let removed = 0;
-    const walk = (dir) => {
-        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-            const full = path.join(dir, entry.name);
-            if (entry.isDirectory()) {
-                walk(full);
-                try {
-                    fs.rmdirSync(full);
-                } catch {
-                    // Not empty: keep.
-                }
-            } else if (predicate(path.relative(root, full))) {
-                removed += fs.statSync(full).size;
-                fs.rmSync(full, { force: true });
-                removedFiles++;
-            }
-        }
-    };
-    try {
-        walk(root);
-    } catch {
-        // No node_modules (should not happen): nothing to do.
-    }
-    removedBytes += removed;
-    console.log(`pruned ${removedFiles} source maps (${(removed / 1048576).toFixed(1)} MiB)`);
+async function remove(rel) {
+    const target = path.join(root, rel);
+    if (!fs.existsSync(target)) return; // different platform install
+    removedBytes += fs.statSync(target).isDirectory() ? await pathSize(target) : Bun.file(target).size;
+    fs.rmSync(target, { recursive: true, force: true });
+    console.log(`pruned ${rel}`);
 }
 
-remove("@napi-rs");
+// Remove every file under root matching a glob, then drop directories
+// left empty. Used for source maps / type declarations, whose
+// locations vary per package.
+async function removeGlob(pattern, label) {
+    let removedFiles = 0;
+    let removed = 0;
+    const dirs = new Set();
+    for await (const p of new Bun.Glob(pattern).scan({ cwd: root, absolute: true, onlyFiles: true })) {
+        removed += Bun.file(p).size;
+        dirs.add(path.dirname(p));
+        fs.rmSync(p, { force: true });
+        removedFiles++;
+    }
+    // Deepest first so parents can empty out in the same pass.
+    const sorted = [...dirs].sort((a, b) => b.length - a.length);
+    for (const dir of sorted) {
+        let current = dir;
+        while (current.startsWith(root) && current !== root) {
+            try {
+                fs.rmdirSync(current);
+            } catch {
+                break; // Not empty: keep.
+            }
+            current = path.dirname(current);
+        }
+    }
+    removedBytes += removed;
+    console.log(`pruned ${removedFiles} ${label} (${(removed / 1048576).toFixed(1)} MiB)`);
+}
+
+await remove("@napi-rs");
 for (const part of ["build", "web", "types", "image_decoders", "legacy/web", "legacy/image_decoders"]) {
-    remove(path.join("pdfjs-dist", part));
+    await remove(path.join("pdfjs-dist", part));
 }
 // legacy/build keeps exactly the two files docReader loads.
 const pdfBuildDir = path.join(root, "pdfjs-dist", "legacy", "build");
 const keepPdfBuild = new Set(["pdf.min.mjs", "pdf.worker.min.mjs"]);
-try {
+if (fs.existsSync(pdfBuildDir)) {
     for (const name of fs.readdirSync(pdfBuildDir)) {
-        if (!keepPdfBuild.has(name)) remove(path.join("pdfjs-dist", "legacy", "build", name));
+        if (!keepPdfBuild.has(name)) await remove(path.join("pdfjs-dist", "legacy", "build", name));
     }
-} catch {
-    // pdfjs-dist layout changed: the packaged PDF check will catch it.
-}
+} // else pdfjs-dist layout changed: the packaged PDF check will catch it.
 for (const name of ["quickjs-eval.js", "quickjs-eval.wasm", "LICENSE_QUICKJS", "LICENSE_PDFJS_QUICKJS"]) {
-    remove(path.join("pdfjs-dist", "wasm", name));
+    await remove(path.join("pdfjs-dist", "wasm", name));
 }
-removeMatching((rel) => rel.endsWith(".map"));
+await removeGlob("**/*.map", "source maps");
 // Type declarations / TS sources: never loaded at runtime
 // (~2.4MB / 318 files measured in the ASAR).
-removeMatching((rel) => rel.endsWith(".ts"));
+await removeGlob("**/*.ts", "type declarations");
+await removeGlob("**/*.d.mts", "type declarations (mts)");
+await removeGlob("**/*.d.cts", "type declarations (cts)");
 // Package source trees whose entry point is a dist/lib bundle:
 // howler (dist/), opentype.js (dist/), font-finder/font-ligatures
 // (dist/), @xterm/* (lib/), node-pty (lib/ + build/Release).
@@ -112,7 +108,7 @@ for (const rel of [
     // pruning and needs both. They are excluded from the ASAR
     // via build.files negations in package.json instead.
 ]) {
-    remove(rel);
+    await remove(rel);
 }
 for (const pkg of [
     "@xterm/xterm",
@@ -121,15 +117,15 @@ for (const pkg of [
     "@xterm/addon-webgl",
     "@xterm/addon-ligatures",
 ]) {
-    remove(`${pkg}/src`);
-    remove(`${pkg}/typings`);
+    await remove(`${pkg}/src`);
+    await remove(`${pkg}/typings`);
     // Duplicate ESM builds: the renderer loads the UMD .js builds,
     // except addon-ligatures which is ESM-only and dynamic-imported.
     if (pkg !== "@xterm/addon-ligatures") {
-        removeMatching((rel) => rel.startsWith(`${pkg}/lib/`) && rel.endsWith(".mjs"));
+        await removeGlob(`${pkg}/lib/*.mjs`, `${pkg} duplicate ESM builds`);
     }
 }
-remove("@xterm/xterm/css");
+await remove("@xterm/xterm/css");
 // augmented-ui: ui.html loads augmented-ui.min.css only.
 for (const name of [
     "augmented-ui.css",
@@ -138,27 +134,30 @@ for (const name of [
     "region-mixins.min.css",
     "shape-mixins.min.css",
 ]) {
-    remove(`augmented-ui/${name}`);
+    await remove(`augmented-ui/${name}`);
 }
 // macOS icon bundle is dead weight in Linux/Windows packages.
 if (process.platform !== "darwin") {
-    const icns = path.join(__dirname, "prebuild-src", "assets", "icons", "icon.icns");
-    try {
-        removedBytes += fs.statSync(icns).size;
+    const icns = path.join(prebuildDir, "assets", "icons", "icon.icns");
+    if (fs.existsSync(icns)) {
+        removedBytes += Bun.file(icns).size;
         fs.rmSync(icns, { force: true });
         console.log("pruned assets/icons/icon.icns (non-macOS)");
-    } catch {
-        // Not present.
     }
+}
+// The lockfile served its purpose at install time; do not ship it.
+const lockfile = path.join(prebuildDir, "bun.lock");
+if (fs.existsSync(lockfile)) {
+    removedBytes += Bun.file(lockfile).size;
+    fs.rmSync(lockfile, { force: true });
+    console.log("pruned bun.lock");
 }
 const keepPrebuild = `${process.platform}-${process.arch}`;
 const prebuildsDir = path.join(root, "node-pty", "prebuilds");
-try {
+if (fs.existsSync(prebuildsDir)) {
     for (const name of fs.readdirSync(prebuildsDir)) {
-        if (name !== keepPrebuild) remove(path.join("node-pty", "prebuilds", name));
+        if (name !== keepPrebuild) await remove(path.join("node-pty", "prebuilds", name));
     }
-} catch {
-    // No prebuilds dir: electron-rebuild output is what ships.
-}
+} // else no prebuilds dir: electron-rebuild output is what ships.
 
 console.log(`prune-prebuild: removed ${(removedBytes / 1048576).toFixed(1)} MiB`);
