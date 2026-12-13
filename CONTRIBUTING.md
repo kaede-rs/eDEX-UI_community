@@ -39,7 +39,7 @@ Run all of these locally before pushing. **Any PR that changes the UI must inclu
 
 ## PR rules
 
-- **Comments state the reason, not the phase.** New code must not reference refactor phase numbers ("Phase 11b: ..."); write why the code is the way it is. History lives in `LEDGER.md`.
+- **Comments state the reason.** Write why the code is the way it is, not how it got that way; history lives in git and the changelog.
 - **One change per PR.** A dependency bump, a bug fix, and a refactor are three PRs.
 - **No drive-by reformatting.** Formatting-only changes go in their own commit, never mixed with logic.
 - **No behaviour change unless the PR says so.** If behaviour changes, say what changed and how you verified it.
@@ -50,10 +50,9 @@ Run all of these locally before pushing. **Any PR that changes the UI must inclu
 
 ## Project history
 
-Phase reports and baseline screenshots from the refactor are kept
-in the maintainer's development archive; the running decision log
-is `LEDGER.md`. New contributors do not need to read the history
-to make a change.
+This fork continues upstream eDEX-UI v2.2.8 (archived 2021); see
+CHANGELOG.md for what changed since. New contributors do not need
+to read the history to make a change.
 
 ## Issues
 

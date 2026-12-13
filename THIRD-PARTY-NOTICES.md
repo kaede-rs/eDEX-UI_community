@@ -3,15 +3,15 @@
 This fork's own code is licensed under GPL-3.0-only (see `LICENSE`). The
 bundled assets below are **not** all covered by that license; each
 keeps its own terms. This file is the attribution record for them.
-It is not legal advice, and items marked **UNVERIFIED** or
-**BLOCKER** need a fork-owner decision before public release (see
-`docs/FORK-PUBLICATION-CHECKLIST.md`).
+It is not legal advice; items marked **UNVERIFIED** have no
+recorded license grant and are kept with attribution, accepting
+the residual risk.
 
 SPDX note: both `package.json` manifests say
 `"license": "GPL-3.0-only"`. `LICENSE` is the unmodified GPLv3 text
 and no source file carries a per-file grant saying "version 3 only"
 or "version 3 or any later version", so upstream's only-vs-or-later
-intent is indeterminate from the tree (checked Phase 16). The fork
+intent is indeterminate from the tree. The fork
 adopts `GPL-3.0-only` as the conservative choice: it never claims
 later-version rights upstream may not have granted. If the upstream
 author states an or-later intent, the fork will follow it.
@@ -42,7 +42,7 @@ used as `font_main`), `src/assets/fonts/ibm_plex_sans_condensed_light.woff2`
   themes in `src/assets/themes/` set
   `font_main: "IBM Plex Sans Condensed"` and
   `font_main_light: "IBM Plex Sans Condensed Light"`;
-  `src/_renderer.js` uses those names as the defaults and
+  `src/_renderer.ts` uses those names as the defaults and
   generates the `@font-face` rules loading the woff2 files; the
   CSS variables `--font_main` / `--font_main_light` are consumed
   across the panels, and the globe module passes the main font to
@@ -51,12 +51,10 @@ used as `font_main`), `src/assets/fonts/ibm_plex_sans_condensed_light.woff2`
 Historical note: upstream bundled United Sans (House Industries
 commercial font, designer Tal Leming), whose embedded license
 forbids copying/embedding/redistribution. It was replaced with
-IBM Plex Sans Condensed in Phase 14 (measured 97.4% width /
-101.4% cap height vs United Sans Medium at 100px; glyph coverage
-differs only by U+2120, unused in src). The United Sans files are
-no longer in the tree, but they remain in this repo's git history
-until the owner rewrites/squashes history before a public push
-(see `docs/FORK-PUBLICATION-CHECKLIST.md`).
+IBM Plex Sans Condensed (measured 97.4% width / 101.4% cap
+height vs United Sans Medium at 100px; glyph coverage differs
+only by U+2120, unused in src). The United Sans files are no
+longer in the tree, but they remain in this repo's git history.
 
 ## Fonts: Fira Code and Fira Mono (SIL OFL 1.1)
 
@@ -135,8 +133,7 @@ project's sets. Verified against each upstream repo's license file:
   The DevOpicons repo itself has no LICENSE file and its README
   states no separate license for the optimisation work; the icons
   are used here under the original MIT grant's modification and
-  redistribution permission, with this attribution. Owner decision
-  (Phase 16): keep with attribution.
+  redistribution permission, with this attribution.
 - A handful of eDEX-specific icons (`showDisks`, `up`, `dir`,
   `symlink`, `file`, `other`, `disk`, `rom`, `usb`) are defined in
   `tools/file-icons-generator.js` itself and fall under this
@@ -156,21 +153,21 @@ specifically (introduced in upstream commit `16a1fe0`, "Reworked
 sound effects and intro animation", with the README credit added in
 the same commit) and have shipped in upstream releases since. No
 license terms, grant, or permission record for these files was
-found in this tree or in upstream material checked (Phase 16), and
+found in this tree or in upstream material checked, and
 the wav files carry no embedded copyright metadata. Provenance is
 therefore: contributed to upstream eDEX-UI by IceWolf, terms
-unverified. Owner decision (Phase 16): keep the sounds with this
-UNVERIFIED note and the README credit, accepting the residual risk
-rather than replacing the UI's sound.
+unverified. The sounds are kept with this UNVERIFIED note and
+the README credit, accepting the residual risk rather than
+replacing the UI's sound.
 
 ## GeoLite2 database (runtime download, not bundled)
 
 No GeoIP database is in this repo or the packaged app, and this
 fork does not redistribute one (that would require a MaxMind
 Commercial Redistribution License). GeoIP is opt-in and off by
-default (Phase 16): only when the user enables `geoIpLookup` and
+default: only when the user enables `geoIpLookup` and
 configures their own MaxMind account ID + license key does
-`src/lib/geoDbDownload.js` download GeoLite2-City from MaxMind
+`src/lib/geoDbDownload.ts` download GeoLite2-City from MaxMind
 directly into the user cache, under that user's own GeoLite
 license. The data
 is MaxMind's, under the GeoLite End User License Agreement
@@ -191,7 +188,7 @@ this lifecycle: refresh is checked at most daily, a copy older
 than 30 days that cannot refresh is deleted, and removing the
 license key deletes the database. The former download path (the
 upstream author's `node-geolite2-redist` mirror, no EULA flow)
-was removed in Phase 16.
+was removed.
 
 ## Everything else bundled
 

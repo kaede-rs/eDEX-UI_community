@@ -251,8 +251,8 @@ Bundled third-party assets (fonts, ENCOM Globe, file icons, sound
 effects) keep their own licenses; see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the full
 attribution record. The main UI font is IBM Plex Sans Condensed
-(SIL OFL 1.1), replacing upstream's commercial United Sans in
-Phase 14; the sound-effect terms remain unverified (kept with attribution;
+(SIL OFL 1.1), replacing upstream's commercial United Sans;
+the sound-effect terms remain unverified (kept with attribution;
 see THIRD-PARTY-NOTICES.md).
 
 This product includes GeoLite Data created by MaxMind, available
