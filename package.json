@@ -18,10 +18,10 @@
     },
     "scripts": {
         "start": "electron src",
-        "lint": "eslint . --max-warnings 0",
-        "format": "prettier --write .",
-        "format:check": "prettier --check .",
-        "typecheck": "tsc --noEmit && tsc -p tsconfig.lib.json",
+        "lint": "eslint . --max-warnings 0 && bun check && bun check -p tsconfig.lib.json && bun fmt --check",
+        "format": "bun fmt",
+        "format:check": "bun fmt --check",
+        "typecheck": "bun check && bun check -p tsconfig.lib.json",
         "prebuild-linux": "rsync -a --info=progress2 src/ prebuild-src --exclude node_modules && bun prebuild-minify.js && cd prebuild-src && bun install --frozen-lockfile && cd .. && bun prune-prebuild.js",
         "prebuild-darwin": "rsync -a src/ prebuild-src --exclude node_modules && bun prebuild-minify.js && cd prebuild-src && bun install --frozen-lockfile && cd .. && bun prune-prebuild.js",
         "prebuild-windows": "mkdir prebuild-src && xcopy src\\* prebuild-src\\ /E /C /Q /Y && bun prebuild-minify.js && cd prebuild-src && bun install --frozen-lockfile && cd .. && bun prune-prebuild.js",
@@ -139,10 +139,8 @@
         "eslint": "10.17.0",
         "globals": "17.15.0",
         "node-json-minify": "^3.0.0",
-        "prettier": "3.10.2",
         "pretty-bytes": "^7.2.0",
-        "terser": "^5.51.4",
-        "typescript": "^7.0.2"
+        "terser": "^5.51.4"
     },
     "overrides": {
         "tar": "^8.0.2",
