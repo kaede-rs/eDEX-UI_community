@@ -198,12 +198,10 @@ and move detail to history when it grows.
   NODE_USE_ENV_PROXY (the old got-based code had the same limit —
   got ignores env proxies). DB is not bundled: ~50MB would dwarf
   the saving and go stale; download-on-first-use stands.
-- Dev install weight: `npm ci --prefix src --omit=optional` is
-  safe and saves ~65MB (scratch install 177 → 112MB; skips
-  @napi-rs/canvas + osx-temperature-sensor, neither required by
-  src/). Root `--omit=optional` is NOT safe: TypeScript 7's
-  platform binary and postject are optional deps there, so
-  typecheck and fuse flipping break (verified in scratch).
+- Dev install weight: `bun install --cwd src --frozen-lockfile --omit=optional` is safe and saves ~65MB (scratch install
+  177 → 112MB; skips @napi-rs/canvas + osx-temperature-sensor,
+  neither required by src/). Root `--omit=optional` is NOT safe:
+  postject is an optional dep there, so fuse flipping breaks.
   Documented in CONTRIBUTING.md + README.md.
 - libvk_swiftshader.so (4.4MB) stays: it is the Vulkan software
   rasterizer fallback for GPU-less machines/VMs; removing it

@@ -121,7 +121,7 @@ state (README says so).
 ## Releases / signing
 
 - [ ] Linux x64 AppImage is the only CI-verified target; builds are
-      unsigned and ship `SHA256SUMS` (`npm run checksum`). Decide
+      unsigned and ship `SHA256SUMS` (`bun run checksum`). Decide
       whether that is the published story or add signing /
       provenance attestation.
 - [ ] macOS: `build.mac` target is dmg **x64 only** — no arm64
@@ -144,7 +144,7 @@ state (README says so).
 
 ## Before flipping public
 
-- [ ] `npm run lint`, `format:check`, `typecheck`, `test:unit`
+- [ ] `bun run lint`, `format:check`, `typecheck`, `test:unit`
       green on the exact published (squashed) commit. Green
       locally in Phase 15; re-verify after the squash.
 - [ ] Fresh-profile launch smoke (intro + `--nointro`, terminal
