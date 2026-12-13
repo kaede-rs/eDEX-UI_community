@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { migrateSettingsCwd } = require("../../src/lib/migrateCwd.js");
+const { migrateSettingsCwd } = require("../../src/lib/migrateCwd.ts");
 
 const userData = "/home/example/.config/eDEX-UI";
 const home = "/home/example";

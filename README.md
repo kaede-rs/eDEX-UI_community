@@ -145,41 +145,68 @@ for what changed since upstream v2.2.8.
 
 #### Starting from source (this fork):
 
-Prerequisites: Node 24 (see `.nvmrc`; `nvm use` works), `git`, and on Linux the usual Electron build tools. No secrets or signing certificates are needed; fork builds are unsigned.
+Prerequisites: Bun (see `.bun-version`) for installs, tests and
+build tooling, Node 24 (see `.nvmrc`; `nvm use` works) for the
+native-module rebuild, `git`, and on Linux the usual Electron build
+tools. The app itself runs on Electron's bundled Node; Bun is not
+needed at runtime. No secrets or signing certificates are needed;
+fork builds are unsigned.
 
 ```sh
 git clone https://github.com/kaede-rs/eDEX-UI_community.git
 cd eDEX-UI_community
 nvm use
-npm ci
-npm ci --prefix src
+bun install --frozen-lockfile
+bun install --cwd src --frozen-lockfile
 cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty && cd ..
-npm start
+bun run start
 ```
 
 Both installs are required — the app's runtime dependencies (signale,
 node-pty, …) live in `src/package.json`, so installing only the root
 fails at startup with `Cannot find module 'signale'`. The
 electron-rebuild step recompiles node-pty against Electron's ABI.
-`npm start` shows the intro boot log; pass `-- --nointro` to skip it
-(or set `"nointro": true` in settings).
+`bun run start` emits the TypeScript sources into `prebuild-src/`
+(unminified, the same layout the packaged build uses) and launches
+Electron there; it shows the intro boot log — pass
+`bun run start -- --nointro` to skip it (or set `"nointro": true` in
+settings).
 
-The repo has two `package.json` files (`/` and `/src`); install both. The file-icon assets are committed as plain files (`src/assets/icons/file-icons.json`), so no submodule checkout is needed; `tools/file-icons-generator.js` regenerates those assets (needs the upstream file-icons repos cloned alongside; see its header). Arch/Omarchy equivalents of the Ubuntu CI packages are untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
+The repo has two `package.json` files (`/` and `/src`), each with its
+own `bun.lock`; install both. The file-icon assets are committed as
+plain files (`src/assets/icons/file-icons.json`), so no submodule
+checkout is needed; `tools/file-icons-generator.js` regenerates those
+assets (needs the upstream file-icons repos cloned alongside; see its
+header). Arch/Omarchy equivalents of the Ubuntu CI packages are
+untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To save ~65MB of disk, the `src/` install may use `npm ci --prefix src --omit=optional` (skips pdfjs-dist's Node-only `@napi-rs/canvas` and the macOS-only temperature sensor); never omit optional deps in the root install — TypeScript's platform binary and `postject` are optional there and typecheck/packaging break without them. See [CONTRIBUTING.md](CONTRIBUTING.md).
+To save ~65MB of disk, the `src/` install may use
+`bun install --cwd src --frozen-lockfile --omit=optional` (skips
+pdfjs-dist's Node-only `@napi-rs/canvas` and the macOS-only
+temperature sensor); never omit optional deps in the root install —
+`postject` (used by `@electron/fuses` at packaging time) is optional
+there and packaging breaks without it. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 #### Building
 
 Note: Due to native modules, you can only build targets for the host OS you are using.
 
-- `npm ci` in the repo root and `npm ci --prefix src`, then `cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty && cd ..` (the old upstream `install-linux` / `install-windows` scripts were removed: they ran `npm install`, which can rewrite the lockfiles)
-- `npm run prebuild-linux`, then `npx electron-builder --linux --x64 --publish never` (unsigned fork build)
+- `bun install --frozen-lockfile` in the repo root and
+  `bun install --cwd src --frozen-lockfile`, then
+  `cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty && cd ..`
+  (the old upstream `install-linux` / `install-windows` scripts were
+  removed: they ran an unfrozen install, which can rewrite the
+  lockfiles)
+- `bun run prebuild-linux`, then
+  `./node_modules/.bin/electron-builder --linux --x64 --publish never`
+  (unsigned fork build)
 
 The script will minify the source code, recompile native dependencies and create distributable assets in the `dist` folder.
 
-`npm run audit:snyk` is optional and not part of CI (CI gates on
-`npm audit`): snyk is not a project dependency, the script fetches
-it via `npx --yes snyk` at run time. `osx-temperature-sensor` in
+`bun run audit:snyk` is optional and not part of CI (CI gates on the
+dependency audit): snyk is not a project dependency, the script
+fetches it via `bun x snyk` at run time. `osx-temperature-sensor` in
 `src/package.json` is an optional dependency for the same reason:
 it is systeminformation's macOS-only native module for
 `cpuTemperature()`; Linux/Windows installs skip building it, and

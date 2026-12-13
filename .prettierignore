@@ -9,4 +9,5 @@ media/
 docs/baseline-screenshots/
 src/assets/**/*.json
 src/assets/misc/file-icons-match.js
+src/preload.cjs
 src/assets/vendor/

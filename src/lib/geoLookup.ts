@@ -1,0 +1,96 @@
+// Main-side MaxMind GeoIP reader, lazy-loaded; one load attempt
+// per run. The database is downloaded from MaxMind with the
+// user's own credentials by lib/geoDbDownload.js, only after the
+// user explicitly opts in (geoIpLookup, default off, Phase 16);
+// bridge/geo.js enforces that before this runs.
+//
+// Degradation contract: if the database cannot be provided (no
+// credentials, download failure, expired copy deleted), lookup()
+// resolves null (never rejects, never retries within the run) and
+// isReady() settles true, so netstat/globe proceed without geo
+// pins instead of waiting forever — the external-IP display must
+// not be held hostage by GeoIP.
+import * as path from "node:path";
+import { ensureGeoDb } from "./geoDbDownload.js";
+
+export interface GeoLookupSettings {
+    maxmindAccountId?: string;
+    maxmindLicenseKey?: string;
+}
+
+// The MaxMind reader surface used here; records stay unknown
+// (renderer-boundary data, validated by its consumers).
+export interface GeoReader {
+    get(ip: string): unknown;
+}
+
+export interface GeoLookup {
+    lookup(ip: string, settings?: GeoLookupSettings): Promise<unknown>;
+    isReady(settings?: GeoLookupSettings): boolean;
+}
+
+async function loadReaderFromDisk(settings?: GeoLookupSettings): Promise<GeoReader> {
+    // Lazy dynamic imports: Electron and the MaxMind reader are
+    // only loaded on the first lookup, never at module load.
+    const { app } = await import("electron");
+    const maxmind = await import("maxmind");
+    const cacheDir = path.join(app.getPath("userData"), "geoIPcache");
+    const dbPath = await ensureGeoDb(cacheDir, {
+        accountId: settings?.maxmindAccountId,
+        licenseKey: settings?.maxmindLicenseKey,
+    });
+    return maxmind.open(dbPath);
+}
+
+// One-attempt reader state machine, injectable for tests. The
+// settings snapshot from the first lookup/isReady call is what
+// the load uses; credential changes take effect next launch.
+export function createGeoLookup(loadReader: (settings?: GeoLookupSettings) => Promise<GeoReader>): GeoLookup {
+    let readerPromise: Promise<GeoReader> | null = null;
+    let settled = false;
+
+    function getReader(settings?: GeoLookupSettings): Promise<GeoReader> {
+        if (!readerPromise) {
+            readerPromise = loadReader(settings);
+            // One attempt per run by design; log why it failed
+            // instead of leaving geo silently dead. Error messages
+            // from geoDbDownload never contain the license key.
+            readerPromise.then(
+                () => {
+                    settled = true;
+                },
+                (err) => {
+                    settled = true;
+                    console.warn("GeoIP database load failed:", (err as { message?: unknown } | null)?.message);
+                }
+            );
+        }
+        return readerPromise;
+    }
+
+    async function lookup(ip: string, settings?: GeoLookupSettings): Promise<unknown> {
+        let reader: GeoReader;
+        try {
+            reader = await getReader(settings);
+        } catch {
+            return null;
+        }
+        return reader.get(ip);
+    }
+
+    // Ready means "settled": loaded, or failed for this run.
+    // Polling readiness also starts the one load attempt, so
+    // netstat's readiness poll cannot wait on a load nobody
+    // triggered.
+    function isReady(settings?: GeoLookupSettings): boolean {
+        getReader(settings);
+        return settled;
+    }
+
+    return { lookup, isReady };
+}
+
+const defaultLookup = createGeoLookup(loadReaderFromDisk);
+
+export const lookup = defaultLookup.lookup;
+export const isReady = defaultLookup.isReady;

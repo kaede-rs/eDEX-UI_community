@@ -27,18 +27,10 @@ interface EdexAppInfo {
     [key: string]: unknown;
 }
 interface Window {
-    edex: any;
-    settings: any;
     si: any;
-    theme: any;
-    term: any;
-    mods: any;
     modals: Record<string, any>;
-    keyboard: any;
-    audioManager: any;
     edexPaths: EdexPaths;
     edexAppInfo: EdexAppInfo;
-    edexState: EdexState;
     _escapeHtml: (text: unknown) => string;
     _delay: (ms: number) => Promise<void>;
     formatBytes: (bytes: number) => string;
@@ -60,15 +52,10 @@ interface Window {
     Terminal: any;
     passwordMode: string;
     currentTerm: number;
-    fsDisp: any;
-    shortcuts: any[];
-    lastWindowState: { useFullscreen?: boolean; [key: string]: unknown };
     termColors: Record<string, string> | undefined;
-    activeFuzzyFinder: any;
     openSettings: () => Promise<void>;
     writeFile: (path: string) => Promise<void>;
     writeSettingsFile: () => Promise<void>;
-    toggleFullScreen: () => void;
     sanitizePasteText: (text: string) => string;
 }
 declare const pollWhileVisible: (fn: () => void, ms: number) => number;

@@ -6,7 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { planUserDataMigration, migrateUserData } = require("../../src/lib/migrateUserData.js");
+const { planUserDataMigration, migrateUserData } = require("../../src/lib/migrateUserData.ts");
 
 test("plan: copies allowlisted files, skips existing/symlink/unlisted", () => {
     const oldEntries = [

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { planWindowGeometry, needsGeometryFallback } = require("../../src/lib/windowGeometry.js");
+const { planWindowGeometry, needsGeometryFallback } = require("../../src/lib/windowGeometry.ts");
 
 const primary = {
     bounds: { x: 0, y: 0, width: 1920, height: 1080 },

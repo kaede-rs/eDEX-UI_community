@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { isPublicIp } = require("../../src/lib/ipAddress.js");
+const { isPublicIp } = require("../../src/lib/ipAddress.ts");
 
 test("public IPv4 accepted", () => {
     assert.equal(isPublicIp("8.8.8.8"), true);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generateId } from "../../src/lib/generateId.js";
+import { generateId } from "../../src/lib/generateId.ts";
 
 // Pins the Phase 2 nanoid replacement: 32 lowercase hex chars from
 // WebCrypto getRandomValues (Phase 5a; randomBytes before that —

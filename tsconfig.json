@@ -1,7 +1,10 @@
 {
-    // TypeScript groundwork (Approach C, Phase 1). No JS has been converted:
-    // allowJs includes the JS sources as inputs without checking them
-    // (checkJs is off); strict checking applies once .ts files land.
+    // Whole-tree strict check (bun check): every .ts source plus the
+    // remaining classic .js as unchecked inputs (checkJs is off;
+    // tsconfig.lib.json is the config that checks the JS leftovers).
+    // exactOptionalPropertyTypes + noUncheckedIndexedAccess apply to
+    // all converted code. Emit is Bun.build (prebuild-minify.js);
+    // this config never emits.
     "compilerOptions": {
         "target": "ESNext",
         "module": "Preserve",
@@ -15,6 +18,6 @@
         "checkJs": false,
         "forceConsistentCasingInFileNames": true
     },
-    "include": ["src/**/*.js", "*.js", "*.mjs"],
+    "include": ["src/**/*.ts", "src/**/*.js", "*.js", "*.mjs", "tools/*.js", "build/*.cjs"],
     "exclude": ["node_modules", "src/node_modules", "dist", "prebuild-src", "file-icons", "media"]
 }

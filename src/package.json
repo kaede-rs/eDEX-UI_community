@@ -13,6 +13,7 @@
         "terminal"
     ],
     "main": "_boot.js",
+    "type": "module",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/kaede-rs/eDEX-UI_community.git"
@@ -47,6 +48,7 @@
         "smoothie": "1.36.1",
         "systeminformation": "5.33.34",
         "username": "7.0.0",
+        "valibot": "1.6.0",
         "which": "^7.0.0",
         "ws": "8.23.2"
     },

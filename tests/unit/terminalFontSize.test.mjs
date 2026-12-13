@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { terminalFontSize } = require("../../src/lib/terminalFontSize.js");
+const { terminalFontSize } = require("../../src/lib/terminalFontSize.ts");
 
 test("DPR 1 keeps the configured size (upstream XWayland behaviour)", () => {
     assert.equal(terminalFontSize(15, 1), 15);

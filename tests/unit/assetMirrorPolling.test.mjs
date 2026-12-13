@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { mirrorAssetsAsync, mirrorDecision } from "../../src/lib/assetMirror.js";
+import { mirrorAssetsAsync, mirrorDecision } from "../../src/lib/assetMirror.ts";
 
 // Regressions: async asset mirror (boot path), aggregated
 // sysinfo polling, filesystem row diff.
@@ -39,8 +39,8 @@ test("mirrorAssetsAsync matches sync semantics: fresh copy, user edit preserved,
     assert.deepEqual(fs.readdirSync(dest).sort(), [".edex-mirror-manifest", "blade.json", "tron.json"]);
 });
 
-import { SI_POLL_SCHEDULE, duePollEntries, diffPushValue } from "../../src/lib/siPollSchedule.js";
-import { validateSysinfoCall } from "../../src/lib/sysinfoPolicy.js";
+import { SI_POLL_SCHEDULE, duePollEntries, diffPushValue } from "../../src/lib/siPollSchedule.ts";
+import { validateSysinfoCall } from "../../src/lib/sysinfoSchema.ts";
 
 test("si poll schedule: chart data 1s, slow panels lengthened, cpu bounded", () => {
     const byType = new Map(SI_POLL_SCHEDULE.map((e) => [e.type, e.intervalMs]));
@@ -94,7 +94,7 @@ test("sysinfo policy allows processesAggTop view, still rejects unknown", () => 
     assert.throws(() => validateSysinfoCall("nope", []), /not allowed/);
 });
 
-import { planRowDiff } from "../../src/lib/fsRowDiff.js";
+import { planRowDiff } from "../../src/lib/fsRowDiff.ts";
 
 test("planRowDiff: reuse unchanged, create new, changed on signature, remove vanished", () => {
     const prev = new Map([

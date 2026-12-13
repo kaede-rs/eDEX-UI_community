@@ -16,7 +16,7 @@ const {
     sha256Hex,
     MAX_DB_AGE_MS,
     REFRESH_INTERVAL_MS,
-} = require("../../src/lib/geoDbDownload.js");
+} = require("../../src/lib/geoDbDownload.ts");
 
 // Phase 16: the database is downloaded from MaxMind with the
 // user's own credentials (the fork never redistributes it), the

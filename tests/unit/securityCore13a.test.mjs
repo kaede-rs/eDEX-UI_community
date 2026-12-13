@@ -6,7 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { openPathVerdict } = require("../../src/lib/openPathPolicy.js");
+const { openPathVerdict } = require("../../src/lib/openPathPolicy.ts");
 
 // Phase 13a chunk 1 (security core): openPath allowlist, userData
 // seed narrowing + protected dirs, confirmation queue, cwd grant
@@ -98,7 +98,7 @@ test("openPath: executable bit refused on POSIX even when allowlisted", () => {
     );
 });
 
-const { FsCapabilities } = require("../../src/lib/fsCapabilities.js");
+const { FsCapabilities } = require("../../src/lib/fsCapabilities.ts");
 
 function makeUserData() {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), "edex-caps13-"));
@@ -267,7 +267,7 @@ test("save-after-delete denied when the root was revoked", () => {
     assert.equal(caps.canWrite(note), false);
 });
 
-const { ConfirmQueue } = require("../../src/lib/confirmQueue.js");
+const { ConfirmQueue } = require("../../src/lib/confirmQueue.ts");
 
 test("confirmQueue: serializes dialogs, one at a time in order", async () => {
     const shown = [];
@@ -378,8 +378,8 @@ test("confirmQueue: global pending cap and rate limit auto-cancel excess", async
     assert.equal(calls, 4);
 });
 
-const { displayOnlyEntries } = require("../../src/lib/fsCapabilities.js");
-const { registerAssets } = require("../../src/bridge/assets.js");
+const { displayOnlyEntries } = require("../../src/lib/fsCapabilities.ts");
+const { registerAssets } = require("../../src/bridge/assets.ts");
 
 test("displayOnlyEntries: exact keys, no size/mtime metadata", () => {
     const [entry] = displayOnlyEntries([
@@ -434,7 +434,7 @@ test("getIcons: returns only the requested subset, no whole-object channel", () 
 });
 
 test("filesystem fixed icon names all exist in file-icons.json", () => {
-    const source = fs.readFileSync(new URL("../../src/classes/filesystem.class.js", import.meta.url), "utf8");
+    const source = fs.readFileSync(new URL("../../src/classes/filesystem.class.ts", import.meta.url), "utf8");
     const block = source.match(/FIXED_ICON_NAMES = \[([\s\S]*?)\];/)[1];
     const names = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
     const allIcons = JSON.parse(
@@ -444,7 +444,7 @@ test("filesystem fixed icon names all exist in file-icons.json", () => {
     for (const name of names) assert.ok(Object.hasOwn(allIcons, name), name);
 });
 
-const { registerFs } = require("../../src/bridge/fs.js");
+const { registerFs } = require("../../src/bridge/fs.ts");
 
 function fsBridge(caps) {
     const handlers = new Map();

@@ -7281,4 +7281,4 @@ function matchIcon(filename) {
         return "zork";
     }
 }
-module.exports = matchIcon;
+export default matchIcon;

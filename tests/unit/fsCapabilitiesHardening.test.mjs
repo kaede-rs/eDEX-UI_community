@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { FsCapabilities, displayOnlyEntries } from "../../src/lib/fsCapabilities.js";
-import { validateSettings } from "../../src/lib/validateSettings.js";
+import { FsCapabilities, displayOnlyEntries } from "../../src/lib/fsCapabilities.ts";
+import { validateSettings } from "../../src/lib/settingsSchema.ts";
 import {
     settingsChangeConfirmation,
     settingsChangeConfirmationReason,
     shellShortcutsConfirmationDetail,
-} from "../../src/lib/confirmPolicy.js";
-import { quoteShellArg } from "../../src/lib/shellQuote.js";
-import { sanitizePasteText } from "../../src/lib/pasteSanitize.js";
-import { mirrorAssets } from "../../src/lib/assetMirror.js";
+} from "../../src/lib/confirmPolicy.ts";
+import { quoteShellArg } from "../../src/lib/shellQuote.ts";
+import { sanitizePasteText } from "../../src/lib/pasteSanitize.ts";
+import { mirrorAssets } from "../../src/lib/assetMirror.ts";
 
 // Regressions: mount-grant confirmation, protected config
 // files, symlink escape, sensitive-name expansion, shell-quote

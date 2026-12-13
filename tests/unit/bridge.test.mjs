@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareUpdateStatus } from "../../src/lib/updateStatus.js";
-import { validateSettings, validateWindowState } from "../../src/lib/validateSettings.js";
+import { compareUpdateStatus } from "../../src/lib/updateStatus.ts";
+import { validateSettings, validateWindowState } from "../../src/lib/settingsSchema.ts";
 
 // Pins the Phase 5a bridge behaviour: the update comparison moved verbatim
 // from classes/updateChecker.class.js into main (lib/updateStatus.js), and

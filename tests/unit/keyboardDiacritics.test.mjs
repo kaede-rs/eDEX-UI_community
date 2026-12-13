@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { Keyboard } = require("../../src/classes/keyboard.class.js");
+const { Keyboard } = require("../../src/classes/keyboard.class.ts");
 
 // Parity fixture captured from the original switch implementations:
 // every BMP code point was run through each diacritic method and

@@ -4,11 +4,11 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { writeFileAtomicSync, writeFileAtomic, copyFileAtomicSync, copyFileAtomic } from "../../src/lib/atomicWrite.js";
-import { reserveExtraTerminalSlot, releaseExtraTerminalSlot } from "../../src/lib/terminalSlots.js";
-import { isPortFree, findFreePort, isBindConflict, attemptPorts } from "../../src/lib/portProbe.js";
-import { createWorkerBackoff } from "../../src/lib/workerBackoff.js";
-import { terminalFitCorrection } from "../../src/lib/terminalFit.js";
+import { writeFileAtomicSync, writeFileAtomic, copyFileAtomicSync, copyFileAtomic } from "../../src/lib/atomicWrite.ts";
+import { reserveExtraTerminalSlot, releaseExtraTerminalSlot } from "../../src/lib/terminalSlots.ts";
+import { isPortFree, findFreePort, isBindConflict, attemptPorts } from "../../src/lib/portProbe.ts";
+import { createWorkerBackoff } from "../../src/lib/workerBackoff.ts";
+import { terminalFitCorrection } from "../../src/lib/terminalFit.ts";
 
 // Regressions: extra-terminal slot leak,
 // worker respawn backoff, port fallback, atomic config writes,

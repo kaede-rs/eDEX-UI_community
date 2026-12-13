@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { MAX_SHORTCUTS, DEFAULT_SHORTCUTS } = require("../../src/lib/shortcutsPolicy.js");
+const { MAX_SHORTCUTS, DEFAULT_SHORTCUTS } = require("../../src/lib/shortcutsPolicy.ts");
 
 test("default shortcuts fit under the registration cap with headroom", () => {
     assert.ok(DEFAULT_SHORTCUTS.length <= MAX_SHORTCUTS);

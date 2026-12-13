@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { FsCapabilities } from "../../src/lib/fsCapabilities.js";
-import { validateSettings } from "../../src/lib/validateSettings.js";
+import { FsCapabilities } from "../../src/lib/fsCapabilities.ts";
+import { validateSettings } from "../../src/lib/settingsSchema.ts";
 import {
     settingsChangeConfirmation,
     settingsChangeConfirmationReason,
     shellShortcutsNeedConfirmation,
-} from "../../src/lib/confirmPolicy.js";
-import { isAuthorizedTerminalClient, generateTerminalToken } from "../../src/lib/terminalAuth.js";
+} from "../../src/lib/confirmPolicy.ts";
+import { isAuthorizedTerminalClient, generateTerminalToken } from "../../src/lib/terminalAuth.ts";
 
 // Regressions: chained-listing capability escape,
 // sensitive-dir deny, mount grant, confirmation policy, env

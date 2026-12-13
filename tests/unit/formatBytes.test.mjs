@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import formatBytes from "../../src/lib/formatBytes.js";
+import formatBytes from "../../src/lib/formatBytes.ts";
 
 // formatBytes is a port of the pretty-bytes algorithm with default options
 // only; pin its output against the real package for a value sweep.

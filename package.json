@@ -13,11 +13,13 @@
         "terminal"
     ],
     "main": "src/_boot.js",
+    "type": "module",
     "engines": {
         "node": ">=24 <25"
     },
     "scripts": {
-        "start": "electron src",
+        "start": "bun dev-start.js",
+        "build:preload": "bun build src/preload.ts --format cjs --external electron --banner \"// Generated from src/preload.ts by bun run build:preload (Bun.build, --format cjs --external electron). Do not edit; sandboxed preloads cannot be ESM.\" --outfile src/preload.cjs",
         "lint": "eslint . --max-warnings 0 && bun check && bun check -p tsconfig.lib.json && bun fmt --check",
         "format": "bun fmt",
         "format:check": "bun fmt --check",
@@ -31,11 +33,11 @@
         "postbuild-linux": "rm -R prebuild-src",
         "postbuild-darwin": "rm -R prebuild-src",
         "postbuild-windows": "rmdir /S /Q prebuild-src",
-        "test:unit": "node --test \"tests/unit/*.test.mjs\"",
-        "test": "npm run test:unit",
+        "test:unit": "bun test",
+        "test": "bun run test:unit",
         "audit:snyk": "rsync -a --info=progress2 src/ prebuild-src --exclude node_modules && bun prebuild-minify.js && cd prebuild-src && bun install && bun x snyk test; status=$?; cd ..; rm -R prebuild-src; exit $status",
         "checksum": "bun tools/checksum-artifacts.js",
-        "test:coverage": "node --experimental-test-coverage --test \"tests/unit/*.test.mjs\""
+        "test:coverage": "bun test --coverage"
     },
     "repository": {
         "type": "git",
@@ -132,15 +134,12 @@
         "@electron/fuses": "^2.1.3",
         "@electron/rebuild": "^4.2.1",
         "@eslint/js": "10.0.1",
-        "clean-css": "^5.3.3",
         "cson-parser": "4.0.9",
         "electron": "^45.7.0",
         "electron-builder": "26.18.0",
         "eslint": "10.17.0",
         "globals": "17.15.0",
-        "node-json-minify": "^3.0.0",
         "pretty-bytes": "^7.2.0",
-        "terser": "^5.51.4",
         "typescript-eslint": "^8.75.0"
     },
     "overrides": {

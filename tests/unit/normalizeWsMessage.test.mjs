@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { normalizeWsMessage } = require("../../src/lib/normalizeWsMessage.js");
+const { normalizeWsMessage } = require("../../src/lib/normalizeWsMessage.ts");
 
 test("normalizeWsMessage passes strings through unchanged", () => {
     assert.equal(normalizeWsMessage("ls -la\n"), "ls -la\n");

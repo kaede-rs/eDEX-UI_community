@@ -9,9 +9,11 @@
 // - npm run init-file-icons
 // You can then use `npm run update-file-icons` which will pull the git submodules and run this script.
 
-const fs = require("fs");
-const path = require("path");
-const CSON = require("cson-parser");
+import fs from "node:fs";
+import path from "node:path";
+import CSON from "cson-parser";
+
+const __dirname = import.meta.dirname;
 
 // String matches in the atom config are literal filename suffixes, not
 // regexes: escape backslashes before dots so neither acts as regex syntax.
@@ -184,11 +186,13 @@ fs.writeFileSync(
 );
 console.log("Wrote file-icons.json");
 
-var fileIconsMatchScript = `/*
+var fileIconsMatchScript = `// @ts-nocheck -- script-generated matcher (see header); too large
+// for control-flow analysis, and its contract is unit-tested.
+/*
  * Thanks everyone for pointing out this is probably on of the ugliest source code files on GitHub
  * This is script-generated code, however, so it might disqualify
  * See file-icons-generator.js at root dir of git tree
-*/
+ */
 function matchIcon(filename) {\n`;
 
 // Parse the configuration file of file-icons/atom
@@ -234,7 +238,7 @@ Object.keys(atomConfig.fileIcons).forEach((key) => {
     }
 });
 // End script
-fileIconsMatchScript += "}\nmodule.exports = matchIcon;";
+fileIconsMatchScript += "}\nexport default matchIcon;\n";
 // Write the script
 fs.writeFileSync(path.join(__dirname, "src", "assets", "misc", "file-icons-match.js"), fileIconsMatchScript);
 console.log("Wrote file-icons-match.js");

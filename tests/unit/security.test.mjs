@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { quoteShellArg } from "../../src/lib/shellQuote.js";
-import { generateTerminalToken, isAuthorizedTerminalClient, isLoopbackAddress } from "../../src/lib/terminalAuth.js";
-import { FsCapabilities } from "../../src/lib/fsCapabilities.js";
-import { assertPayload } from "../../src/lib/ipcGuard.js";
-import { validateSysinfoCall } from "../../src/lib/sysinfoPolicy.js";
-import { normalizeEnv, normalizeShellArgs, validateSettings } from "../../src/lib/validateSettings.js";
+import { quoteShellArg } from "../../src/lib/shellQuote.ts";
+import { generateTerminalToken, isAuthorizedTerminalClient, isLoopbackAddress } from "../../src/lib/terminalAuth.ts";
+import { FsCapabilities } from "../../src/lib/fsCapabilities.ts";
+import { assertPayload } from "../../src/lib/ipcGuard.ts";
+import { validateSysinfoCall } from "../../src/lib/sysinfoSchema.ts";
+import { normalizeEnv, normalizeShellArgs } from "../../src/lib/settingsNormalize.ts";
+import { validateSettings } from "../../src/lib/settingsSchema.ts";
 
 // Phase 10a security regression tests: terminal socket auth, shell
 // quoting, filesystem capabilities, IPC payload caps, sysinfo

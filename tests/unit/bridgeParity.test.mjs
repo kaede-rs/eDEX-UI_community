@@ -4,8 +4,8 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { computeTerminalColors } = require("../../src/lib/terminalColors.js");
-const { defaultSettings } = require("../../src/lib/bootDefaults.js");
+const { computeTerminalColors } = require("../../src/lib/terminalColors.ts");
+const { defaultSettings } = require("../../src/lib/bootDefaults.ts");
 const Color = require("../../src/node_modules/color").default;
 
 test("computeTerminalColors returns 16 hex entries, fallback filter", () => {
@@ -35,16 +35,16 @@ test("defaultSettings shape is stable", () => {
 });
 
 test("preload channels all have main handlers (parity)", () => {
-    const preload = fs.readFileSync(new URL("../../src/preload.js", import.meta.url), "utf8");
+    const preload = fs.readFileSync(new URL("../../src/preload.ts", import.meta.url), "utf8");
     const bridgeDir = new URL("../../src/bridge/", import.meta.url);
     const bridge = fs
         .readdirSync(bridgeDir)
-        .filter((f) => f.endsWith(".js"))
+        .filter((f) => f.endsWith(".ts"))
         .map((f) => fs.readFileSync(new URL(f, bridgeDir), "utf8"))
         .join("");
     const main =
-        fs.readFileSync(new URL("../../src/_boot.js", import.meta.url), "utf8") +
-        fs.readFileSync(new URL("../../src/_multithread.js", import.meta.url), "utf8") +
+        fs.readFileSync(new URL("../../src/_boot.ts", import.meta.url), "utf8") +
+        fs.readFileSync(new URL("../../src/_multithread.ts", import.meta.url), "utf8") +
         bridge;
     const invoked = new Set();
     for (const m of preload.matchAll(/(?:invoke|send)\("([a-z]+)",\s*"([A-Za-z]+)"/g)) {

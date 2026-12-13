@@ -1,0 +1,48 @@
+// Terminal WebSocket token auth: loopback bind + per-launch token
+// delivered only via the bridge. Phase 11a: the token travels in
+// the Sec-WebSocket-Protocol header, not the URL query, so it cannot
+// leak through URL logging/history. The client offers
+// ["edex-terminal", <token>]; the server selects "edex-terminal".
+import * as crypto from "node:crypto";
+
+export const TERMINAL_SUBPROTOCOL = "edex-terminal";
+
+export function generateTerminalToken(): string {
+    return crypto.randomBytes(32).toString("hex");
+}
+
+export function isLoopbackAddress(address: unknown): boolean {
+    return (
+        address === "127.0.0.1" ||
+        address === "::1" ||
+        address === "::ffff:127.0.0.1" ||
+        (typeof address === "string" && /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(address))
+    );
+}
+
+export function tokenFromProtocols(headerValue: unknown): string | null {
+    if (typeof headerValue !== "string") return null;
+    const protocols = headerValue.split(",").map((p) => p.trim());
+    if (!protocols.includes(TERMINAL_SUBPROTOCOL)) return null;
+    const token = protocols.find((p) => p !== TERMINAL_SUBPROTOCOL);
+    return token || null;
+}
+
+// The subset of the ws verifyClient request this policy needs.
+// Fields stay unknown: they arrive from the network boundary and
+// are validated here, not trusted from the caller.
+export interface TerminalClientInfo {
+    remoteAddress?: unknown;
+    protocols?: unknown;
+}
+
+export function isAuthorizedTerminalClient(
+    info: TerminalClientInfo | null | undefined,
+    expectedToken: unknown
+): boolean {
+    if (!info || typeof expectedToken !== "string" || expectedToken.length === 0) return false;
+    if (!isLoopbackAddress(info.remoteAddress)) return false;
+    const presented = tokenFromProtocols(info.protocols);
+    if (typeof presented !== "string" || presented.length !== expectedToken.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(presented), Buffer.from(expectedToken));
+}
