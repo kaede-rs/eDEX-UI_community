@@ -1,9 +1,11 @@
 // Electron Fuses: flip off the Node-as-runtime escape
 // hatches in the packaged binary. runAsNode / NODE_OPTIONS /
 // --inspect would let anyone who can set env/args turn the app
-// binary into a generic Node interpreter. Cookie encryption and
-// embedded ASAR integrity are enabled; the app only loads from
-// ASAR in packaged builds.
+// binary into a generic Node interpreter. Cookie encryption is
+// enabled; the app only loads from ASAR in packaged builds.
+// Embedded ASAR integrity is macOS/Windows only (Electron does
+// not support it on Linux and no header hash is embedded there),
+// so the fuse is flipped only where it can be validated.
 const fs = require("fs");
 const path = require("path");
 const { flipFuses, FuseVersion, FuseV1Options } = require("@electron/fuses");
@@ -31,7 +33,7 @@ exports.default = async function afterPack(context) {
         [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
         [FuseV1Options.EnableNodeCliInspectArguments]: false,
         [FuseV1Options.EnableCookieEncryption]: true,
-        [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+        ...(electronPlatformName === "linux" ? {} : { [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true }),
         [FuseV1Options.OnlyLoadAppFromAsar]: true,
     });
     console.log(`Electron Fuses flipped for ${exePath}`);
