@@ -979,16 +979,18 @@ export function buildShell(): void {
         <h3 class="title"><p>PANEL</p><p>NETWORK</p></h3>
     </section>`
     );
-    // Filesystem/keyboard sections start hidden (width 0 /
-    // opacity 0) exactly as when they were inserted mid-animation;
-    // inserting them now lets keyboard creation overlap the
-    // shell-expand delays without any visual difference.
+    // Filesystem/keyboard sections start hidden and zero-width:
+    // body is a wrapping flex row centered on its contents, so a
+    // full-width invisible keyboard (55.5vw) or the filesystem
+    // margin would share the shell's row while it expands and
+    // push the shell left of center until it wraps. Inline styles
+    // are cleared at reveal, restoring the final layout.
     document.body.insertAdjacentHTML(
         "beforeend",
         `
-    <section id="filesystem" style="width: 0px;" class="${window.settings.hideDotfiles ? "hideDotfiles" : ""} ${window.settings.fsListView ? "list-view" : ""}">
+    <section id="filesystem" style="width: 0px; margin-right: 0px;" class="${window.settings.hideDotfiles ? "hideDotfiles" : ""} ${window.settings.fsListView ? "list-view" : ""}">
     </section>
-    <section id="keyboard" style="opacity:0;">
+    <section id="keyboard" style="opacity:0; width: 0px; overflow: hidden;">
     </section>`
     );
 }
