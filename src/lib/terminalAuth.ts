@@ -1,5 +1,5 @@
 // Terminal WebSocket token auth: loopback bind + per-launch token
-// delivered only via the bridge. Phase 11a: the token travels in
+// delivered only via the bridge. The token travels in
 // the Sec-WebSocket-Protocol header, not the URL query, so it cannot
 // leak through URL logging/history. The client offers
 // ["edex-terminal", <token>]; the server selects "edex-terminal".

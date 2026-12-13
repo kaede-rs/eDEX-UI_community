@@ -669,8 +669,8 @@ window._loadTheme = async (theme: ThemeInput): Promise<void> => {
     const fontMain = window._safeFontName(cssvars.font_main, "IBM Plex Sans Condensed");
     const fontMainLight = window._safeFontName(cssvars.font_main_light, "IBM Plex Sans Condensed Light");
     const fontMono = window._safeFontName(terminal.fontFamily, "Fira Mono");
-    // Overwrite every theme color with its validated form (Phase
-    // 12a): classes interpolate theme.colors.light_black into SVG
+    // Overwrite every theme color with its validated form:
+    // classes interpolate theme.colors.light_black into SVG
     // fill attributes via innerHTML, so the raw theme value must
     // never survive load. Trust boundary: themes are user-installed
     // customization (injectCSS is purified, colors/fonts validated
@@ -788,9 +788,9 @@ export function initGraphicalErrorHandling(): void {
 // after readyState was already "complete" but the theme fonts (started
 // in _loadTheme) were still loading, that listener never fired again
 // and initUI never ran. The app sat on a black screen with "Waiting
-// for frontend connection..." and zero console output — observed in
-// ~half of VM launches (bootprobe 2026-12-12: appInfo/paths/settings/
-// audio all set, boot_screen removed, main_shell never created).
+// for frontend connection..." and zero console output
+// (appInfo/paths/settings/audio all set, boot_screen removed,
+// main_shell never created).
 // Upstream bug, not a regression; the fix is a one-liner
 // because FontFaceSet.ready already is the promise this wanted.
 export function waitForFonts(): Promise<FontFaceSet> {

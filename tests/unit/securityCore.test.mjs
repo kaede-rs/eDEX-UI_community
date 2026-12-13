@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { openPathVerdict } = require("../../src/lib/openPathPolicy.ts");
 
-// Phase 13a chunk 1 (security core): openPath allowlist, userData
+// Security core: openPath allowlist, userData
 // seed narrowing + protected dirs, confirmation queue, cwd grant
 // cap, sensitive-name additions, write inode pinning, icon subset.
 

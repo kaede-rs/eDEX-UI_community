@@ -35,7 +35,7 @@ export function terminalFitCorrection(width: number, height: number, termFontSiz
 }
 
 // Compat shim: classic-script renderer reads this off window until
-// the renderer wiring phase switches it to module imports.
+// it switches to module imports.
 interface TerminalFitWindow {
     terminalFitCorrection: typeof terminalFitCorrection;
 }

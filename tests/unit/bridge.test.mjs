@@ -3,10 +3,9 @@ import assert from "node:assert/strict";
 import { compareUpdateStatus } from "../../src/lib/updateStatus.ts";
 import { validateSettings, validateWindowState } from "../../src/lib/settingsSchema.ts";
 
-// Pins the Phase 5a bridge behaviour: the update comparison moved verbatim
-// from classes/updateChecker.class.js into main (lib/updateStatus.js), and
-// the settings validation is strict — known keys only, unknown keys are
-// rejected, not stripped (renderer-bridge.md §2.2, §2.11).
+// Pins the bridge behaviour: the update comparison lives in main
+// (lib/updateStatus.ts), and the settings validation is strict —
+// known keys only, unknown keys are rejected, not stripped.
 
 test("compareUpdateStatus returns latest when tag equals current", () => {
     assert.equal(compareUpdateStatus("2.2.8", "v2.2.8"), "latest");

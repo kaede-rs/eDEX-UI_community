@@ -18,8 +18,8 @@ export function registerAssets(ctx: BridgeContext): void {
         loadFileIcons,
     } = ctx;
     // assets
-    // Theme/keyboard reads await the deferred asset mirror (Phase
-    // 12b) so a fresh install cannot race it; after the first boot
+    // Theme/keyboard reads await the deferred asset mirror so a
+    // fresh install cannot race it; after the first boot
     // the promise is already resolved and this costs nothing.
     handle(ipc, "edex:assets:listThemes", async () => {
         await mirrorReady;
@@ -62,7 +62,7 @@ export function registerAssets(ctx: BridgeContext): void {
         }
     });
     handle(ipc, "edex:assets:readBundledAsset", (e, relPath) => {
-        // Allowlist only (§2.3): bundled assets under misc/vendor/icons, one
+        // Allowlist only: bundled assets under misc/vendor/icons, one
         // level deep, no "..", no absolute paths.
         if (typeof relPath !== "string" || !/^assets\/(misc|vendor|icons)\/[A-Za-z0-9._-]+$/.test(relPath)) {
             reject("invalid asset path");

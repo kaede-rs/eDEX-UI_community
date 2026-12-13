@@ -1,5 +1,5 @@
 // GeoLite2-City database fetch from MaxMind directly, Node builtins
-// only (Phase 16). The fork does not redistribute the database:
+// only. The fork does not redistribute the database:
 // redistributing GeoLite data requires a MaxMind Commercial
 // Redistribution License, so each user downloads it with their own
 // MaxMind account ID + license key after explicitly opting in

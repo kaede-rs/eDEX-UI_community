@@ -1,6 +1,5 @@
 // Window geometry: forced fullscreen passes no explicit geometry
 // (compositor decides); explicit workArea only for windowed/no-WM.
-// See LEDGER.md.
 
 export interface WindowBounds {
     x: number;

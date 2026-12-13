@@ -10,7 +10,7 @@ export function registerWindow(ctx: BridgeContext): void {
         const next = !w.isFullScreen();
         w.setFullScreen(next);
         // Persist via the same window-state file the renderer used to write
-        // itself (§2.7) — main owns the file now.
+        // itself — main owns the file now.
         try {
             writeFileAtomicSync(lastWindowStateFile, JSON.stringify({ useFullscreen: next }, null, 4));
         } catch (err) {
@@ -30,7 +30,7 @@ export function registerWindow(ctx: BridgeContext): void {
     });
     handle(ipc, "edex:window:setSize", (e, w, h) => {
         if (!Number.isInteger(w) || !Number.isInteger(h)) reject("setSize arguments must be integers");
-        // Clamp to sane bounds (§2.7) and to the current display's work
+        // Clamp to sane bounds and to the current display's work
         // area, so the renderer's 16:9 resize loop can never grow the
         // window past the output.
         const workArea = screen.getDisplayMatching(getWin().getBounds()).workArea;

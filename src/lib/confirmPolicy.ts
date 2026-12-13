@@ -1,5 +1,5 @@
-// Which bridge writes need a main-side user confirmation dialog
-// (Phase 11a, diffs Phase 12a). Renderer script is shell-equivalent,
+// Which bridge writes need a main-side user confirmation dialog.
+// Renderer script is shell-equivalent,
 // so persistence paths — changing the shell/env that runs at next
 // launch, or registering shell shortcuts — prompt in main, and the
 // dialog shows exactly what changes (env values are never shown,
@@ -78,8 +78,8 @@ function envKeyDiff(currentEnv: Record<string, unknown>, nextEnv: Record<string,
 
 // Returns { reason, detail } when the save changes shell,
 // shellArgs, env, cwd or pingAddr relative to the settings
-// currently on disk, else null. cwd/pingAddr are included (Phase
-// 12a): cwd picks the next launch's terminal directory (and FS
+// currently on disk, else null. cwd/pingAddr are included:
+// cwd picks the next launch's terminal directory (and FS
 // seed root), pingAddr picks a network target — both are
 // persistence a compromised renderer should not flip silently.
 // Unchanged values (the normal editor save) never prompt.
@@ -101,7 +101,7 @@ export function settingsChangeConfirmation(current: unknown, next: unknown): { r
     scalarChange("shell");
     scalarChange("cwd");
     scalarChange("pingAddr");
-    // GeoIP opt-in + MaxMind credentials (Phase 16): enabling a
+    // GeoIP opt-in + MaxMind credentials: enabling a
     // network download and storing a secret are persistence a
     // compromised renderer should not flip silently. Only the
     // key names are shown, never the credential values.

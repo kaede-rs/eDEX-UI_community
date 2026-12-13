@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import matchIcon from "../../src/assets/misc/file-icons-match.js";
 
-// Expected values verified by running matchIcon (2026-12-12), not
-// copied from the research plan: the plan guessed ".gitignore" ->
-// "git" and "README.md" -> "book"; the function actually returns
+// Expected values verified by running matchIcon, not guessed
+// from the rule names: ".gitignore" -> "git" and "README.md" ->
+// "book" would be the guesses; the function actually returns
 // "gear" and "markdown" (an earlier .md rule fires first). These
 // tests pin the real behaviour.
 

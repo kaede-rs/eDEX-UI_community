@@ -1,6 +1,6 @@
 // valibot boundary schema for systeminformation calls: only
 // methods the UI calls, networkStats is the one call with an
-// argument. Replaced lib/sysinfoPolicy.js (migration Phase 2);
+// argument. Replaced lib/sysinfoPolicy.js;
 // validateSysinfoCall/NO_ARG_METHODS below are the throwing
 // compatibility surface its callers and tests still use. The input
 // shape is { type, args } (validateSysinfoCall takes them as two

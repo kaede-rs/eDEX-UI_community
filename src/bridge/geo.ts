@@ -1,5 +1,5 @@
 // Geo namespace of the window.edex bridge: MaxMind location
-// lookup, explicit opt-in only (Phase 16). GeoIP runs only when
+// lookup, explicit opt-in only. GeoIP runs only when
 // geoIpLookup is true AND the user configured their own MaxMind
 // account ID + license key; the database is downloaded from
 // MaxMind directly, never redistributed by this fork. In every
@@ -33,7 +33,7 @@ export function registerGeo(ctx: BridgeContext): void {
             return null;
         }
         if (!settings.maxmindAccountId || !settings.maxmindLicenseKey) {
-            // Enabled (possibly carried over from a pre-Phase-16
+            // Enabled (possibly carried over from an older
             // settings file) but no credentials: hint once, never
             // download, never keep an expired copy.
             if (!warnedNoCredentials) {

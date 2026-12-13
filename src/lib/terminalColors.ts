@@ -106,7 +106,7 @@ export function computeTerminalColors(
             }
             const arg = step.slice(step.indexOf("(") + 1, step.indexOf(")"));
             // Number("") is 0 and typeof NaN is "number": both used to
-            // pass here and poison the palette with NaN (Phase 10a).
+            // pass here and poison the palette with NaN.
             const value = Number(arg);
             const inRange = func === "rotate" ? value >= -360 && value <= 360 : value >= 0 && value <= 1;
             if (arg.trim() !== "" && Number.isFinite(value) && inRange) {

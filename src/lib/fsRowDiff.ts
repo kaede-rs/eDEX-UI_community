@@ -1,4 +1,4 @@
-// Filesystem row diff plan (Phase 12b). render() used to rebuild
+// Filesystem row diff plan. render() used to rebuild
 // the whole listing via innerHTML on any change and re-run the
 // sequential reveal animation (30ms + folder sound per entry —
 // a 500-file directory took ~15s to finish appearing). The plan
@@ -39,7 +39,7 @@ export function planRowDiff(previous: Map<string, string>, next: ReadonlyArray<F
 }
 
 // Compat shim: classic-script renderer reads this off window until
-// the renderer wiring phase switches it to module imports.
+// it switches to module imports.
 interface FsRowDiffWindow {
     planRowDiff: typeof planRowDiff;
 }

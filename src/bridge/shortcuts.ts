@@ -21,14 +21,14 @@ export function registerShortcuts(ctx: BridgeContext): void {
     // global shortcuts: main registers them (globalShortcut) and forwards the
     // triggered shortcut descriptor to the renderer, which owns the action
     // (app shortcut dispatch or writing a shell command to the active tab).
-    // Validated (§2.8): trigger is a string, type is "app" or "shell", app
+    // Validated: trigger is a string, type is "app" or "shell", app
     // actions are in the allowlist (TAB_X expands to TAB_1..TAB_5, replacing
     // the first "X" in the trigger, exactly as the renderer used to), shell
     // actions are arbitrary command strings main never executes. Failed
     // registrations are reported per-trigger, not fatal. The full descriptor
     // (not just action/shellCommand) is forwarded on trigger: the renderer
     // needs `type` and `linebreak` to dispatch, and the design's
-    // (action, shellCommand) signature drops both — recorded as a Ruling.
+    // (action, shellCommand) signature drops both.
     const APP_SHORTCUT_ACTIONS = [
         "COPY",
         "PASTE",

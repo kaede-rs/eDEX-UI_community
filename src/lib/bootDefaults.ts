@@ -33,7 +33,7 @@ export function defaultSettings(homeDir: string = os.homedir(), platform: string
     return {
         shell: platform === "win32" ? "powershell.exe" : "bash",
         shellArgs: "",
-        // Phase 8: start in the home directory, not the config dir
+        // Start in the home directory, not the config dir
         // (upstream default). Existing installs are migrated on load;
         // see lib/migrateCwd.ts.
         cwd: homeDir,
@@ -56,7 +56,7 @@ export function defaultSettings(homeDir: string = os.homedir(), platform: string
         experimentalGlobeFeatures: false,
         experimentalFeatures: false,
         externalIpLookup: true,
-        // GeoIP is opt-in (Phase 16): the database is downloaded
+        // GeoIP is opt-in: the database is downloaded
         // from MaxMind with the user's own account ID + license
         // key; the fork does not redistribute it.
         geoIpLookup: false,

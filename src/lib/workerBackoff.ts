@@ -1,4 +1,4 @@
-// sysinfo worker respawn policy (Phase 12a). The old pool respawned
+// sysinfo worker respawn policy. The old pool respawned
 // immediately on every exit: a worker that crashes on startup (bad
 // native dep, broken systeminformation) crash-looped at full speed,
 // forking a ~115MB process per iteration. Policy: exponential

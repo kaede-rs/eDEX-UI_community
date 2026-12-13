@@ -11,7 +11,7 @@ import { validateSysinfoCall } from "../../src/lib/sysinfoSchema.ts";
 import { normalizeEnv, normalizeShellArgs } from "../../src/lib/settingsNormalize.ts";
 import { validateSettings } from "../../src/lib/settingsSchema.ts";
 
-// Phase 10a security regression tests: terminal socket auth, shell
+// Security regression tests: terminal socket auth, shell
 // quoting, filesystem capabilities, IPC payload caps, sysinfo
 // allowlist, settings normalization.
 

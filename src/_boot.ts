@@ -198,7 +198,7 @@ function readSettingsSync(): BridgeSettings {
     return loadSettings();
 }
 
-// Bridge rule (§1.2 rule 4): validation failures are rejected with a plain
+// Bridge rule: validation failures are rejected with a plain
 // error and logged via signale.warn — never silently coerced.
 function reject(message: string): never {
     signale.warn(`Bridge validation: ${message}`);

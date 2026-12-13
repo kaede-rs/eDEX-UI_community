@@ -75,8 +75,8 @@ export class TerminalClient {
         if (opts.role !== "client") throw new Error("Unknown purpose");
         if (!opts.parentId) throw new Error("Missing options");
 
-        // UMD browser builds loaded via <script> in ui.html (Phase
-        // 5a): xterm sets window.Terminal directly; the addons set
+        // UMD browser builds loaded via <script> in ui.html:
+        // xterm sets window.Terminal directly; the addons set
         // namespace objects (window.FitAddon.FitAddon, ...).
         this.xTerm = window.Terminal;
         const { AttachAddon } = window.AttachAddon;

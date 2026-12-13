@@ -63,7 +63,7 @@ export function registerTerminal(ctx: BridgeContext): void {
     // Forward renderer -> terminal-server messages. The server registered
     // on(ipc, "terminal_channel-<port>") and expects the real IpcMainEvent
     // (it stores e.sender as its renderer), so re-emit with the same event.
-    // Validated (§2.6): port is an integer, the command is "Renderer startup"
+    // Validated: port is an integer, the command is "Renderer startup"
     // or "Resize", and Resize cols/rows are the zero-padded 3-digit strings
     // the client sends.
     on(ipc, "edex:terminal:send", (e, port, ...args) => {

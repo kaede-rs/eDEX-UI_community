@@ -9,7 +9,7 @@
 // - after a Cancel, an identical request within the cooldown
 //   auto-cancels without showing a dialog, so a retry loop
 //   cannot re-prompt faster than the user can read;
-// - global bounds (Phase 16): at most maxPending distinct
+// - global bounds: at most maxPending distinct
 //   requests may queue, and at most maxPerWindow dialogs may be
 //   shown per rateWindowMs — varying the detail text must not
 //   turn the queue into an unbounded Cancel-clicking treadmill.

@@ -24,7 +24,7 @@ export function registerSettings(ctx: BridgeContext): void {
         userDataDir,
     } = ctx;
     // settings
-    // Strict validation (§2.2) lives in the valibot schema in
+    // Strict validation lives in the valibot schema in
     // lib/settingsSchema.ts (pure, unit-tested against the
     // hand-written validator it replaced, same messages); here it
     // is only wired to the signale.warn + reject behaviour the
@@ -58,7 +58,7 @@ export function registerSettings(ctx: BridgeContext): void {
         }
         writeFileAtomicSync(settingsFile, JSON.stringify(settings, null, 4));
         // Removing the MaxMind credentials deletes the downloaded
-        // database with them (GeoLite EULA lifecycle, Phase 16):
+        // database with them (GeoLite EULA lifecycle):
         // without the user's own license there is nothing to
         // refresh it under. Best-effort; the save already landed.
         const previous = onDisk as Record<string, unknown> | null;

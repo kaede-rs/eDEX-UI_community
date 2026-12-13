@@ -5,7 +5,7 @@ import type { BridgeContext, LogType } from "./context.js";
 export function registerLog(ctx: BridgeContext): void {
     const { ipc, on, signale } = ctx;
     // log
-    // Unknown type → signale.warn + drop; content truncated to 4096 chars (§2.4).
+    // Unknown type → signale.warn + drop; content truncated to 4096 chars.
     const LOG_TYPES: readonly LogType[] = [
         "fatal",
         "error",

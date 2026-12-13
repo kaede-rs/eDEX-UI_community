@@ -18,7 +18,7 @@ import {
     validateSysinfoCall,
 } from "../../src/lib/sysinfoSchema.ts";
 
-// Phase 2 valibot boundary schemas and their throwing
+// Valibot boundary schemas and their throwing
 // compatibility exports (validateSettings/validateWindowState/
 // validateSysinfoCall, formerly lib/validateSettings.js and
 // lib/sysinfoPolicy.js): same verdicts, and for single-fault

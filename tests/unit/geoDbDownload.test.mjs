@@ -18,7 +18,7 @@ const {
     REFRESH_INTERVAL_MS,
 } = require("../../src/lib/geoDbDownload.ts");
 
-// Phase 16: the database is downloaded from MaxMind with the
+// The database is downloaded from MaxMind with the
 // user's own credentials (the fork never redistributes it), the
 // tarball sha256 is verified before the atomic rename, downloads
 // are capped while streaming, and the EULA lifecycle applies:

@@ -1,4 +1,4 @@
-// Extra-terminal slot allocation (Phase 12a). extraTtys maps port ->
+// Extra-terminal slot allocation. extraTtys maps port ->
 // null (free) | {} (reserved, spawn in flight) | Terminal (live).
 // The old spawn handler reserved with a bare {} and never gave the
 // slot back when `new Terminal` threw synchronously, so four failed

@@ -1,4 +1,4 @@
-// Electron Fuses (Phase 11a): flip off the Node-as-runtime escape
+// Electron Fuses: flip off the Node-as-runtime escape
 // hatches in the packaged binary. runAsNode / NODE_OPTIONS /
 // --inspect would let anyone who can set env/args turn the app
 // binary into a generic Node interpreter. Cookie encryption and

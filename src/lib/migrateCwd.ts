@@ -1,4 +1,4 @@
-// Start-directory migration (Phase 8).
+// Start-directory migration.
 //
 // Upstream's default settings.cwd is the config/userData dir, so the
 // terminal (and the filesystem panel following it) opens there. The fork

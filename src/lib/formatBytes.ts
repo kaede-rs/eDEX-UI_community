@@ -77,7 +77,7 @@ export { formatBytes, formatBytesLegacy, formatNetworkBytes, formatDiskSize };
 export default formatBytesWithProps;
 
 // Compat shim: classic-script renderer reads these off window until
-// the renderer wiring phase switches it to module imports.
+// it switches to module imports.
 interface FormatBytesWindow {
     formatBytes: typeof formatBytes;
     formatBytesLegacy: typeof formatBytesLegacy;

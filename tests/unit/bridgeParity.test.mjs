@@ -28,7 +28,7 @@ test("defaultSettings shape is stable", () => {
     assert.equal(d.shell, "bash");
     assert.equal(d.cwd, "/home/tester");
     assert.equal(d.port, 3000);
-    assert.equal(d.geoIpLookup, false); // opt-in only (Phase 16)
+    assert.equal(d.geoIpLookup, false); // opt-in only
     assert.equal(d.maxmindAccountId, "");
     assert.equal(d.maxmindLicenseKey, "");
     assert.equal(defaultSettings("C:\\Users\\t", "win32").shell, "powershell.exe");

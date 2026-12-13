@@ -14,7 +14,7 @@ export function sanitizePasteText(text: string): string {
 }
 
 // Compat shim: classic-script renderer reads this off window until
-// the renderer wiring phase switches it to module imports.
+// it switches to module imports.
 interface PasteSanitizeWindow {
     sanitizePasteText: typeof sanitizePasteText;
 }

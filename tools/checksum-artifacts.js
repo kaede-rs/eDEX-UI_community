@@ -1,4 +1,4 @@
-// Write dist/SHA256SUMS for release artifacts (Phase 11a) so
+// Write dist/SHA256SUMS for release artifacts so
 // downloads can be verified even though builds are unsigned.
 // Run with Bun: `bun tools/checksum-artifacts.js`.
 import path from "node:path";

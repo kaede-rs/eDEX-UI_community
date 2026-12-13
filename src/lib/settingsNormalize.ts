@@ -1,12 +1,12 @@
 // env / shellArgs normalization for settings: the env denylist and
-// the shell-arg splitter. Policy code, not schema work (migration
-// Phase 2), and kept out of settingsSchema.ts so the schema, boot
-// and confirmPolicy can all import it without a cycle. Throws on
+// the shell-arg splitter. Policy code, not schema work, kept
+// out of settingsSchema.ts so the schema, boot and
+// confirmPolicy can all import it without a cycle. Throws on
 // violation; messages are part of the settings error surface.
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // Loader/interpreter injection keys must never come from settings
 // env: they would execute code in the shell (or Electron) at the
-// next launch (Phase 11a).
+// next launch.
 const ENV_DENYLIST = new Set([
     "NODE_OPTIONS",
     "NODE_PATH",
@@ -21,7 +21,7 @@ const ENV_DENYLIST = new Set([
     "ENV",
     "ZDOTDIR",
     "IFS",
-    // Shell/tool command hooks + PATH/HOME hijack (Phase 12a):
+    // Shell/tool command hooks + PATH/HOME hijack:
     // these run commands or redirect program lookup at next launch.
     "PROMPT_COMMAND",
     "GIT_SSH_COMMAND",
@@ -33,7 +33,7 @@ const ENV_DENYLIST = new Set([
     "PAGER",
     "PATH",
     "HOME",
-    // Indirect command/config injection (Phase 16): git config
+    // Indirect command/config injection: git config
     // can set core.sshCommand/core.pager, editor/browser/pager
     // hooks run on common commands, shell option files and
     // history/inputrc redirect shell behaviour, CA cert overrides

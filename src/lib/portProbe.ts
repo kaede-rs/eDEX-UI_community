@@ -1,4 +1,4 @@
-// Terminal port availability (Phase 12a): settings.port taken by
+// Terminal port availability: settings.port taken by
 // another process used to leave a silently dead terminal (the ws
 // server logged EADDRINUSE, the shell ran unreachable). Probe before
 // spawning and fall back to the next free port; the renderer learns

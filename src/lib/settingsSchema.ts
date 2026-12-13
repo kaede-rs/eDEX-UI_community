@@ -1,7 +1,7 @@
 // valibot boundary schema for settings (settings.json load and the
 // bridge saveSettings path): known keys only, strict types/ranges,
 // unknown keys rejected. Replaced the hand-written
-// lib/validateSettings.js (migration Phase 2); the throwing
+// lib/validateSettings.js; the throwing
 // validateSettings/validateWindowState exports at the bottom are
 // the compatibility surface its callers and tests still use.
 //

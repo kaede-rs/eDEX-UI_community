@@ -1,7 +1,7 @@
 // Main-side MaxMind GeoIP reader, lazy-loaded; one load attempt
 // per run. The database is downloaded from MaxMind with the
 // user's own credentials by lib/geoDbDownload.js, only after the
-// user explicitly opts in (geoIpLookup, default off, Phase 16);
+// user explicitly opts in (geoIpLookup, default off);
 // bridge/geo.js enforces that before this runs.
 //
 // Degradation contract: if the database cannot be provided (no

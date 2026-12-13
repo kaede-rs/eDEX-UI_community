@@ -2,11 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateId } from "../../src/lib/generateId.ts";
 
-// Pins the Phase 2 nanoid replacement: 32 lowercase hex chars from
-// WebCrypto getRandomValues (Phase 5a; randomBytes before that —
-// randomUUID does not exist on Electron 12's Node 14.16, so the format
-// must stay hex until the runtime is Node 22+; do not "fix" it to
-// randomUUID silently).
+// Pins the ID format: 32 lowercase hex chars from WebCrypto
+// getRandomValues. Do not "fix" it to randomUUID silently —
+// the hex format is the contract.
 
 test("generateId returns a 32-char lowercase hex string", () => {
     assert.match(generateId(), /^[0-9a-f]{32}$/);
