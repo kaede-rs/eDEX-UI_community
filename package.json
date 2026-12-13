@@ -122,7 +122,7 @@
             "!node_modules/node-pty/src/**",
             "!node_modules/node-addon-api/**"
         ],
-        "afterPack": "build/afterPack.js",
+        "afterPack": "build/afterPack.cjs",
         "electronLanguages": [
             "en-US",
             "ja"
@@ -140,7 +140,8 @@
         "globals": "17.15.0",
         "node-json-minify": "^3.0.0",
         "pretty-bytes": "^7.2.0",
-        "terser": "^5.51.4"
+        "terser": "^5.51.4",
+        "typescript-eslint": "^8.75.0"
     },
     "overrides": {
         "tar": "^8.0.2",
