@@ -9,6 +9,18 @@ on:
     pull_request:
         branches: [main]
 
+# Bun migration notes (see workflow-bun/README.md for prerequisites):
+# - Bun is the package manager / script runner / test runner.
+# - Node 24 (setup-node, .nvmrc) is kept on purpose: eslint/prettier/tsc
+#   bins use a node shebang, electron-builder/electron-rebuild and the
+#   prebuild/checksum scripts still invoke node (and prebuild-* still
+#   runs `npm ci` inside prebuild-src until those scripts are migrated).
+#   Dropping setup-node is a separate, later step per job.
+# - setup-bun caches only the bun binary (exact version pin); the
+#   ~/.bun/install/cache actions/cache step caches downloaded packages.
+# - Requires bun.lock + src/bun.lock committed; --frozen-lockfile is
+#   the bun equivalent of `npm ci` (fails instead of rewriting the lock).
+
 jobs:
     lint:
         name: Lint, format & typecheck
@@ -18,15 +30,21 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
-                  cache: npm
-                  cache-dependency-path: |
-                      package-lock.json
-                      src/package-lock.json
-            - run: npm ci
-            - run: npm ci --prefix src
-            - run: npm run lint
-            - run: npm run format:check
-            - run: npm run typecheck
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+            - name: Cache Bun install cache
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'src/bun.lock') }}
+                  restore-keys: |
+                      ${{ runner.os }}-bun-
+            - run: bun install --frozen-lockfile
+            - run: bun install --frozen-lockfile --cwd src
+            - run: bun run lint
+            - run: bun run format:check
+            - run: bun run typecheck
 
     test-unit:
         name: Unit tests
@@ -36,25 +54,35 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
-                  cache: npm
-                  cache-dependency-path: |
-                      package-lock.json
-                      src/package-lock.json
-            - run: npm ci
-            - run: npm ci --prefix src
-            - run: npm run test:unit
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+            - name: Cache Bun install cache
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'src/bun.lock') }}
+                  restore-keys: |
+                      ${{ runner.os }}-bun-
+            - run: bun install --frozen-lockfile
+            - run: bun install --frozen-lockfile --cwd src
+            # bun test, not `bun run test:unit` (that script is node --test).
+            # Baseline: 155 pass / 0 fail across tests/unit/*.test.mjs.
+            - run: bun test tests/unit
 
     audit:
         name: Dependency audit (high+)
         runs-on: ubuntu-24.04
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  node-version-file: .nvmrc
+                  bun-version: 1.4.4
             # Gate on high/critical advisories in either manifest.
-            - run: npm audit --audit-level=high
-            - run: npm audit --prefix src --audit-level=high
+            # bun audit reads bun.lock directly; no install step needed,
+            # but it errors out if bun.lock is missing (fail-closed).
+            - run: bun audit --audit-level=high
+            - run: bun audit --cwd src --audit-level=high
 
     build:
         name: Build Linux AppImage
@@ -65,24 +93,35 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
-                  cache: npm
-                  cache-dependency-path: |
-                      package-lock.json
-                      src/package-lock.json
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+            - name: Cache Bun install cache
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'src/bun.lock') }}
+                  restore-keys: |
+                      ${{ runner.os }}-bun-
             - name: Cache Electron binaries
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/electron
-                  key: ${{ runner.os }}-electron-${{ hashFiles('**/package-lock.json') }}
-            - run: npm ci
-            - run: npm ci --prefix src
-            - run: npm run prebuild-linux
+                  key: ${{ runner.os }}-electron-${{ hashFiles('**/bun.lock') }}
+            - run: bun install --frozen-lockfile
+            - run: bun install --frozen-lockfile --cwd src
+            # NOTE: prebuild-linux still runs `npm ci` inside
+            # prebuild-src until the prebuild-* scripts are migrated
+            # to `bun install --frozen-lockfile`. setup-node above
+            # keeps that working during the transition.
+            - run: bun run prebuild-linux
             # Unsigned fork build (no signing secrets exist for a fork) and
             # x64 only: Electron 44+ dropped ia32/armv7l targets.
-            - run: npx electron-builder --linux --x64 --publish never
+            # Local bin directly (not bunx) so nothing is fetched ad hoc.
+            - run: ./node_modules/.bin/electron-builder --linux --x64 --publish never
               env:
                   CSC_IDENTITY_AUTO_DISCOVERY: "false"
-            - run: npm run checksum
+            - run: bun run checksum
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: Linux-AppImage
@@ -110,19 +149,28 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version-file: .nvmrc
-                  cache: npm
-                  cache-dependency-path: |
-                      package-lock.json
-                      src/package-lock.json
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version: 1.4.4
+            - name: Cache Bun install cache
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.bun/install/cache
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'src/bun.lock') }}
+                  restore-keys: |
+                      ${{ runner.os }}-bun-
             - name: Install Xvfb + Electron runtime libraries
               run: |
                   sudo apt-get update
                   sudo apt-get install -y xvfb imagemagick libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libdrm2 libgbm1 libasound2t64
-            - run: npm ci
-            - run: npm ci --prefix src
+            - run: bun install --frozen-lockfile
+            - run: bun install --frozen-lockfile --cwd src
             # node-pty ships a Node-ABI prebuild; without rebuilding
             # it against Electron's ABI the terminal server dies at
             # startup and the frontend never connects.
+            # (Bun also does not run node-pty's install script unless
+            # src/package.json lists it in trustedDependencies; the
+            # electron-rebuild below is what actually builds it here.)
             - name: Rebuild node-pty for Electron ABI
               run: cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty
             - name: Launch under Xvfb, wait for frontend connection
