@@ -1,0 +1,8 @@
+# Vendored and generated code is not ours to fix: encom-globe is a
+# third-party bundle, file-icons-match.js is script-generated (its
+# contract is unit-tested). Scanning them produced ~190 of 208
+# alerts and buried the ones in our own code.
+paths-ignore:
+    - src/assets/vendor
+    - src/assets/misc/file-icons-match.js
+    - tests

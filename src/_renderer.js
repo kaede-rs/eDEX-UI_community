@@ -44,12 +44,21 @@ window._purifyCSS = (str) => {
     }
     // Theme CSS is a user-installed customization feature, but it must
     // not break out of the <style> element or pull remote resources.
-    return str
-        .replace(/<\/?style/gi, "")
-        .replace(/@import[^;]+;/gi, "")
-        .replace(/url\s*\([^)]*\)/gi, "")
-        .replace(/expression\s*\([^)]*\)/gi, "")
-        .replace(/javascript\s*:/gi, "");
+    // Repeat until stable: one pass can re-form a removed token from
+    // the halves around it ("<st<styleyle" -> "<style").
+    // No "<" survives at all: CSS has no "<" token outside strings,
+    // and without it no </style> breakout can be re-formed.
+    let purified = str.replace(/</g, "");
+    let previous;
+    do {
+        previous = purified;
+        purified = purified
+            .replace(/@import[^;]+;/gi, "")
+            .replace(/url\s*\([^)]*\)/gi, "")
+            .replace(/expression\s*\([^)]*\)/gi, "")
+            .replace(/javascript\s*:/gi, "");
+    } while (purified !== previous);
+    return purified;
 };
 // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
 window._safeCssColor = (value, fallback) => {

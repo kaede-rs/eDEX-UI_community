@@ -13,6 +13,10 @@ const fs = require("fs");
 const path = require("path");
 const CSON = require("cson-parser");
 
+// String matches in the atom config are literal filename suffixes, not
+// regexes: escape backslashes before dots so neither acts as regex syntax.
+const suffixRegExp = (literal) => new RegExp(literal.replace(/\\/g, "\\\\").replace(/\./g, "\\.") + "$", "i");
+
 var fileIconsObject = {};
 // Get file icons from fontawesome
 fs.readdirSync(path.join(__dirname, "file-icons", "font-awesome", "svgs", "brands")).forEach((icon) => {
@@ -197,16 +201,15 @@ Object.keys(atomConfig.directoryIcons).forEach((key) => {
     if (Array.isArray(config.match)) {
         config.match.forEach((key) => {
             let match = key[0];
-            if (typeof match === "string") match = new RegExp(match.replace(/\./g, "\\.") + "$", "i"); // lgtm [js/incomplete-sanitization]
+            if (typeof match === "string") match = suffixRegExp(match);
             fileIconsMatchScript += `    if (${match}.test(filename)) { return "${config.icon}"; }\n`;
         });
     } else {
-        if (typeof config.match === "string") config.match = new RegExp(config.match.replace(/\./g, "\\.") + "$", "i"); // lgtm [js/incomplete-sanitization]
+        if (typeof config.match === "string") config.match = suffixRegExp(config.match);
         fileIconsMatchScript += `    if (${config.match}.test(filename)) { return "${config.icon}"; }\n`;
 
         if (config.alias) {
-            if (typeof config.alias === "string")
-                config.alias = new RegExp(config.alias.replace(/\./g, "\\.") + "$", "i"); // lgtm [js/incomplete-sanitization]
+            if (typeof config.alias === "string") config.alias = suffixRegExp(config.alias);
             fileIconsMatchScript += `    if (${config.alias}.test(filename)) { return "${config.icon}"; }\n`;
         }
     }
@@ -217,16 +220,15 @@ Object.keys(atomConfig.fileIcons).forEach((key) => {
     if (Array.isArray(config.match)) {
         config.match.forEach((key) => {
             let match = key[0];
-            if (typeof match === "string") match = new RegExp(match.replace(/\./g, "\\.") + "$", "i"); // lgtm [js/incomplete-sanitization]
+            if (typeof match === "string") match = suffixRegExp(match);
             fileIconsMatchScript += `    if (${match}.test(filename)) { return "${config.icon}"; }\n`;
         });
     } else {
-        if (typeof config.match === "string") config.match = new RegExp(config.match.replace(/\./g, "\\.") + "$", "i"); // lgtm [js/incomplete-sanitization]
+        if (typeof config.match === "string") config.match = suffixRegExp(config.match);
         fileIconsMatchScript += `    if (${config.match}.test(filename)) { return "${config.icon}"; }\n`;
 
         if (config.alias) {
-            if (typeof config.alias === "string")
-                config.alias = new RegExp(config.alias.replace(/\./g, "\\.") + "$", "i"); // lgtm [js/incomplete-sanitization]
+            if (typeof config.alias === "string") config.alias = suffixRegExp(config.alias);
             fileIconsMatchScript += `    if (${config.alias}.test(filename)) { return "${config.icon}"; }\n`;
         }
     }

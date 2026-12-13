@@ -28,6 +28,26 @@ function hashBuffer(buf) {
     return crypto.createHash("sha256").update(buf).digest("hex");
 }
 
+// Hash through one fd so the recorded fingerprint describes the
+// exact bytes that were hashed, even if the path is swapped
+// between the earlier stat and the read.
+function hashFileSync(file) {
+    const fd = fs.openSync(file, "r");
+    try {
+        return { hash: hashBuffer(fs.readFileSync(fd)), stat: fs.fstatSync(fd) };
+    } finally {
+        fs.closeSync(fd);
+    }
+}
+async function hashFile(file) {
+    const handle = await fs.promises.open(file, "r");
+    try {
+        return { hash: hashBuffer(await handle.readFile()), stat: await handle.stat() };
+    } finally {
+        await handle.close();
+    }
+}
+
 /**
  * Pure per-file decision shared by the sync and async mirrors.
  * @param {string} srcHash
@@ -103,12 +123,16 @@ function mirrorAssets(srcDir, destDir) {
         if (fingerprintMatches(entry.src, srcStat) && fingerprintMatches(entry.dest, destStat)) {
             continue; // Unchanged since last mirror: no hashing.
         }
-        const srcHash = hashBuffer(fs.readFileSync(src));
+        const srcHashed = hashFileSync(src);
+        const srcHash = srcHashed.hash;
+        srcStat = srcHashed.stat;
         /** @type {string | null} */
         let destHash = null;
         if (destStat) {
             try {
-                destHash = hashBuffer(fs.readFileSync(dest));
+                const destHashed = hashFileSync(dest);
+                destHash = destHashed.hash;
+                destStat = destHashed.stat;
             } catch {
                 destStat = null;
             }
@@ -169,12 +193,16 @@ async function mirrorAssetsAsync(srcDir, destDir) {
             if (fingerprintMatches(entry.src, srcStat) && fingerprintMatches(entry.dest, destStat)) {
                 return; // Unchanged since last mirror: no hashing.
             }
-            const srcHash = hashBuffer(await fs.promises.readFile(src));
+            const srcHashed = await hashFile(src);
+            const srcHash = srcHashed.hash;
+            srcStat = srcHashed.stat;
             /** @type {string | null} */
             let destHash = null;
             if (destStat) {
                 try {
-                    destHash = hashBuffer(await fs.promises.readFile(dest));
+                    const destHashed = await hashFile(dest);
+                    destHash = destHashed.hash;
+                    destStat = destHashed.stat;
                 } catch {
                     destStat = null;
                 }

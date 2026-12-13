@@ -33,7 +33,7 @@ process.on("uncaughtException", (e) => {
         if (typeof tty !== "undefined" && tty) {
             tty.close();
         }
-        if (typeof extraTtys !== "undefined" && extraTtys) {
+        if (extraTtys) {
             Object.keys(extraTtys).forEach((key) => {
                 if (extraTtys[key] !== null && typeof extraTtys[key].close === "function") {
                     extraTtys[key].close();
@@ -871,7 +871,7 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
     if (typeof tty !== "undefined" && tty) tty.close();
-    if (typeof extraTtys !== "undefined" && extraTtys) {
+    if (extraTtys) {
         Object.keys(extraTtys).forEach((key) => {
             if (extraTtys[key] !== null && typeof extraTtys[key].close === "function") {
                 extraTtys[key].close();

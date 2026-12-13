@@ -235,10 +235,18 @@ function registerFs(ctx) {
         }
     });
     async function readCappedFile(resolved, maxBytes, encoding) {
-        const stat = await fs.promises.stat(resolved);
-        if (!stat.isFile()) reject("readFile denied: not a regular file");
-        if (stat.size > maxBytes) reject(`readFile denied: file is larger than ${maxBytes} bytes`);
-        return encoding ? fs.promises.readFile(resolved, encoding) : fs.promises.readFile(resolved);
+        // Stat and read through one handle: a path swap between a
+        // separate stat and readFile could serve a different file
+        // than the one that was size-checked.
+        const handle = await fs.promises.open(resolved, "r");
+        try {
+            const stat = await handle.stat();
+            if (!stat.isFile()) reject("readFile denied: not a regular file");
+            if (stat.size > maxBytes) reject(`readFile denied: file is larger than ${maxBytes} bytes`);
+            return await handle.readFile(encoding ? { encoding } : undefined);
+        } finally {
+            await handle.close();
+        }
     }
     handle(ipc, "edex:fs:readFile", async (e, targetPath, encoding) => {
         const resolved = requireAbsolutePath(targetPath, "readFile path");
