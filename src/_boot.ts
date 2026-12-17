@@ -86,6 +86,14 @@ process.on("uncaughtException", (e) => {
     }
 });
 
+// Packaged --version/--help must not boot the whole app (window,
+// terminal, single-instance lock): print and exit. Electron only
+// handles these itself in dev runs.
+if (process.argv.includes("--version") || process.argv.includes("-v")) {
+    console.log(`eDEX-UI Community v${app.getVersion()} (Electron ${process.versions.electron})`);
+    process.exit(0);
+}
+
 signale.start(`Starting eDEX-UI Community v${app.getVersion()}`);
 signale.info(`With Node ${process.versions.node} and Electron ${process.versions.electron}`);
 signale.info(`Renderer is Chrome ${process.versions.chrome}`);

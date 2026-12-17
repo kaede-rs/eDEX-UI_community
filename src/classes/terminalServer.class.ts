@@ -3,8 +3,8 @@ import { readlink } from "node:fs";
 import { type } from "node:os";
 import { ipcMain } from "electron";
 import type { IpcMain } from "electron";
-import { spawn } from "node-pty";
-import type { IPty } from "node-pty";
+import { createRequire } from "node:module";
+import type { IPty, spawn as PtySpawn } from "node-pty";
 import { WebSocketServer } from "ws";
 import { assertSender } from "../lib/ipcGuard.js";
 import type { IpcGuardEvent } from "../lib/ipcGuard.js";
@@ -54,7 +54,7 @@ function _registerTerminalTicker(fn: () => void): () => void {
 // live here and never reach the renderer bundle. The client half
 // is terminalClient.class.ts.
 export class TerminalServer {
-    declare Pty: { spawn: typeof spawn };
+    declare Pty: { spawn: typeof PtySpawn };
     declare Websocket: typeof WebSocketServer;
     declare Ipc: IpcMain;
     declare renderer: RendererLike | null;
@@ -87,7 +87,12 @@ export class TerminalServer {
 
     constructor(opts: TerminalServerOptions) {
         if (opts.role !== "server") throw new Error("Unknown purpose");
-        this.Pty = { spawn };
+        // node-pty loads its native pty.node at module scope.
+        // Require it here, not at import time, so a broken native
+        // module fails after the boot log with a named error
+        // instead of killing main silently before the first log.
+        const require = createRequire(import.meta.url);
+        this.Pty = require("node-pty") as { spawn: typeof PtySpawn };
         // ws has no `.Server` in ESM; WebSocketServer is the
         // same constructor.
         this.Websocket = WebSocketServer;

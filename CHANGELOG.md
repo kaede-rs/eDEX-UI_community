@@ -3,7 +3,18 @@
 All notable changes to this fork are documented here. Upstream history ends at
 v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
-## [Unreleased]
+## [3.0.2] — 2026-12-17
+
+- Linux AppImage now uses electron-builder's static runtime
+  (no libfuse.so.2 dependency) with zstd squashfs compression,
+  replacing the legacy FUSE2 runtime and xz 1MiB blocks that
+  could hang or crash startup on current Arch-based systems.
+- node-pty is loaded when the terminal is created instead of at
+  import time, so a broken native module reports a named error
+  after the boot log instead of killing the app silently.
+- Packaged `--version` prints the version and exits instead of
+  booting the whole app.
+- Electron updated to 45.8.1.
 
 - Fixed a startup race where the theme/keyboard override handlers
   were registered after the renderer asked for them, which could
