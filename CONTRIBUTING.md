@@ -7,8 +7,8 @@
 ```sh
 git clone https://github.com/kaede-rs/eDEX-UI_community.git
 cd eDEX-UI_community
-hutch install                # pinned Electrobun 2.0.8 devkit (hutch.config.ts)
 bun install --frozen-lockfile
+hutch electrobun sync        # pinned Electrobun 2.0.8 devkit (hutch.config.ts)
 bun run build:dev            # Svelte view (Bun.build) + worker + Electrobun dev build
 build-output/dev-linux-x64/eDEX-UICommunity-dev/bin/launcher --nointro
 ```

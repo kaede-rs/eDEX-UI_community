@@ -169,12 +169,12 @@ certificates are needed; fork builds are unsigned.
 ```sh
 git clone https://github.com/kaede-rs/eDEX-UI_community.git
 cd eDEX-UI_community
-hutch install
 bun install --frozen-lockfile
+hutch electrobun sync
 bun run build:dev
 ```
 
-`hutch install` fetches the pinned Electrobun 2.0.8 devkit (see
+`hutch electrobun sync` fetches the pinned Electrobun 2.0.8 devkit (see
 `hutch.config.ts`); `bun install` installs the app dependencies.
 `bun run build:dev` bundles the Svelte view with Bun.build
 (`tools/build-view.ts`, no Vite), bundles the sysinfo worker, and
@@ -196,7 +196,7 @@ untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Note: you can only build targets for the host OS you are using.
 
-- `hutch install` and `bun install --frozen-lockfile` in the repo root
+- `bun install --frozen-lockfile`, then `hutch electrobun sync`, in the repo root
 - `bun run build:linux` — bundles the view and worker, then runs
   `hutch electrobun build --env=stable`
 

@@ -44,9 +44,9 @@ test("lockfile-rewriting install scripts are gone", () => {
     const pkg = JSON.parse(source("package.json"));
     assert.equal(pkg.scripts["install-linux"], undefined);
     assert.equal(pkg.scripts["install-windows"], undefined);
-    // The documented setup is hutch install + bun install; the
+    // The documented setup is bun install + hutch electrobun sync; the
     // Electron-era native rebuild step is gone (Bun.Terminal).
-    assert.match(source("README.md"), /hutch install/);
+    assert.match(source("README.md"), /hutch electrobun sync/);
     assert.match(source("README.md"), /bun install --frozen-lockfile/);
     assert.doesNotMatch(source("README.md"), /electron-rebuild/);
 });
