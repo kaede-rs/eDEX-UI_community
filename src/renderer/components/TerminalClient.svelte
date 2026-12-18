@@ -212,7 +212,6 @@
     (async () => {
         try {
             const { LigaturesAddon } = await import(
-                // @ts-ignore -- ESM-only addon, no types; path is relative to ui.html at runtime
                 "./node_modules/@xterm/addon-ligatures/lib/addon-ligatures.mjs"
             );
             term.loadAddon(new LigaturesAddon());
