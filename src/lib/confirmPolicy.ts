@@ -55,7 +55,9 @@ function displayValue(value: unknown): string {
     if (value === undefined || value === null || value === "") return "(unset)";
     // eslint-disable-next-line no-control-regex -- matching controls is the point
     const text = String(value).replace(/[\u0000-\u001f\u007f]/g, "?");
-    return text.length > 256 ? `${text.slice(0, 256)}...` : text;
+    // Never silently truncate what the user is approving: a cut
+    // value says so, with the full length, so Allow is informed.
+    return text.length > 256 ? `${text.slice(0, 256)}... [truncated, ${text.length} chars total]` : text;
 }
 
 function envKeyDiff(currentEnv: Record<string, unknown>, nextEnv: Record<string, unknown>): string {

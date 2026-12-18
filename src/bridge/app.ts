@@ -3,13 +3,16 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { invoke, send } from "./context.js";
 import type { BridgeContext } from "./context.js";
+import { fontsBaseUrl } from "../main/fileBytesServer.js";
 
-export function registerApp(ctx: BridgeContext): void {
-    const { ipc, handle, on, app, screen, themesDir, kblayoutsDir, fontsDir, bootTiming } = ctx;
+export function registerAppBridge(ctx: BridgeContext): void {
+    const { version, bootTiming } = ctx;
+    const { userDataDir, themesDir, kblayoutsDir, fontsDir } = ctx.paths;
     // app
     let cachedIsArch: boolean | null = null;
-    handle(ipc, "edex:app:getAppInfo", () => {
+    invoke("app", "getAppInfo", () => {
         if (cachedIsArch === null) {
             try {
                 cachedIsArch =
@@ -22,39 +25,39 @@ export function registerApp(ctx: BridgeContext): void {
         }
         const isArch = cachedIsArch;
         return {
-            version: app.getVersion(),
-            electronVersion: process.versions.electron,
-            chromeVersion: process.versions.chrome,
-            nodeVersion: process.versions.node,
+            version,
+            runtimeVersion: `Electrobun (Bun ${process.versions.bun ?? "unknown"})`,
+            chromeVersion: process.versions.chrome ?? null,
+            nodeVersion: process.versions.node ?? null,
             platform: process.platform,
-            argv: {
-                nointro: process.argv.includes("--nointro"),
-                nocursor: process.argv.includes("--nocursor"),
-            },
+            argv: { nointro: ctx.flags.nointro, nocursor: ctx.flags.nocursor },
             isArch,
             terminalPort: ctx.actualTerminalPort,
         };
     });
-    handle(ipc, "edex:app:getPaths", () => ({
-        userData: app.getPath("userData"),
+    invoke("app", "getPaths", () => ({
+        userData: userDataDir,
         themesDir,
         // The const is named kblayoutsDir in _boot.js; the bridge property
         // stays keyboardsDir (what the renderer reads).
         keyboardsDir: kblayoutsDir,
-        fontsDir,
-        geoIPCacheDir: path.join(app.getPath("userData"), "geoIPcache"),
+        // Renderer only builds FontFace URLs from fontsDir; on
+        // views:// an fs path would 404, so hand it the loopback
+        // font-server base instead.
+        fontsDir: fontsBaseUrl(fontsDir),
+        geoIPCacheDir: path.join(userDataDir, "geoIPcache"),
     }));
-    handle(ipc, "edex:app:getUptime", () => os.uptime());
-    handle(ipc, "edex:app:getAllDisplays", () => screen.getAllDisplays());
-    on(ipc, "edex:app:focus", () => {
-        if (ctx.win && !ctx.win.isDestroyed()) ctx.win.focus();
+    invoke("app", "getUptime", () => os.uptime());
+    invoke("app", "getAllDisplays", () => ctx.getAllDisplays());
+    send("app", "focus", () => {
+        if (ctx.win && !ctx.win.isDestroyed) ctx.win.focus();
     });
     // Renderer-reported boot milestones: fixed label set,
     // stamped here on the process.uptime origin so renderer and main
     // timings share one clock. rendererMs (performance.now in the
     // renderer) is logged alongside when supplied.
     const RENDERER_BOOT_LABELS = new Set(["terminal visible + focused", "first-contentful-paint"]);
-    on(ipc, "edex:app:bootTiming", (e, label, rendererMs, timeOrigin) => {
+    send("app", "bootTiming", (label, rendererMs, timeOrigin) => {
         if (typeof label !== "string" || !RENDERER_BOOT_LABELS.has(label)) return;
         // Convert the renderer's performance.now() (navigation
         // origin) onto the process-start clock via timeOrigin
@@ -78,9 +81,8 @@ export function registerApp(ctx: BridgeContext): void {
         }
         bootTiming(label);
     });
-    on(ipc, "edex:app:quit", () => app.quit());
-    on(ipc, "edex:app:relaunch", () => {
-        app.relaunch();
-        app.exit(0);
-    });
+    send("app", "quit", () => ctx.quit());
+    send("app", "relaunch", () => ctx.relaunch());
 }
+
+export const registerApp = registerAppBridge;

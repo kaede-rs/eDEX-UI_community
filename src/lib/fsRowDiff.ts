@@ -37,13 +37,3 @@ export function planRowDiff(previous: Map<string, string>, next: ReadonlyArray<F
     const remove = [...previous.keys()].filter((key) => !nextKeys.has(key));
     return { create, changed, reuse, remove };
 }
-
-// Compat shim: classic-script renderer reads this off window until
-// it switches to module imports.
-interface FsRowDiffWindow {
-    planRowDiff: typeof planRowDiff;
-}
-if (typeof window !== "undefined") {
-    const w = window as unknown as FsRowDiffWindow;
-    w.planRowDiff = planRowDiff;
-}

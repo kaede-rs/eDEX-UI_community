@@ -5,24 +5,21 @@ import { safeParseSettings } from "../lib/settingsSchema.js";
 import { settingsChangeConfirmation } from "../lib/confirmPolicy.js";
 import { deleteGeoDb } from "../lib/geoDbDownload.js";
 import { createShortcutsCapper } from "../lib/shortcutsPolicy.js";
+import { MAXMIND_UNCHANGED } from "../shared/settingsSecrets.js";
+import { invoke } from "./context.js";
 import type { BridgeContext } from "./context.js";
 
-export function registerSettings(ctx: BridgeContext): void {
+export function registerSettingsBridge(ctx: BridgeContext): void {
     const {
-        ipc,
-        handle,
         readSettingsSync,
         validateSettingsSemantics,
         confirmInMain,
         reject,
         readJsonFile,
-        settingsFile,
-        shortcutsFile,
-        lastWindowStateFile,
         writeFileAtomicSync,
-        signale,
-        userDataDir,
+        log: signale,
     } = ctx;
+    const { settingsFile, shortcutsFile, lastWindowStateFile, userDataDir } = ctx.paths;
     // settings
     // Strict validation lives in the valibot schema in
     // lib/settingsSchema.ts (pure, unit-tested against the
@@ -30,8 +27,33 @@ export function registerSettings(ctx: BridgeContext): void {
     // is only wired to the signale.warn + reject behaviour the
     // bridge rules require. The raw settings object is saved as
     // sent, not the schema's normalized output.
-    handle(ipc, "edex:settings:getSettings", () => readSettingsSync());
-    handle(ipc, "edex:settings:saveSettings", async (e, settings) => {
+    // Credentials are redacted to a sentinel: the renderer only
+    // needs to know they are set (editor shows "********"), and
+    // saveSettings maps the sentinel back to the stored value.
+    invoke("settings", "getSettings", () => {
+        const settings = { ...readSettingsSync() } as Record<string, unknown>;
+        for (const key of ["maxmindAccountId", "maxmindLicenseKey"]) {
+            if (settings[key]) settings[key] = MAXMIND_UNCHANGED;
+        }
+        return settings;
+    });
+    invoke("settings", "saveSettings", async (settings) => {
+        let onDisk: unknown;
+        try {
+            onDisk = readJsonFile(settingsFile);
+        } catch {
+            onDisk = null;
+        }
+        // Sentinel = "unchanged": restore the stored credential
+        // before validation/confirmation, so it neither prompts
+        // nor gets written back as the sentinel itself.
+        if (settings && typeof settings === "object") {
+            const record = settings as Record<string, unknown>;
+            const stored = (onDisk ?? {}) as Record<string, unknown>;
+            for (const key of ["maxmindAccountId", "maxmindLicenseKey"]) {
+                if (record[key] === MAXMIND_UNCHANGED) record[key] = stored[key] ?? "";
+            }
+        }
         try {
             const parsed = safeParseSettings(settings);
             if (!parsed.success) throw new Error(parsed.issues[0].message);
@@ -40,12 +62,6 @@ export function registerSettings(ctx: BridgeContext): void {
             reject((err as Error).message);
         }
         if (JSON.stringify(settings).length > 256 * 1024) reject("settings payload too large");
-        let onDisk: unknown;
-        try {
-            onDisk = readJsonFile(settingsFile);
-        } catch {
-            onDisk = null;
-        }
         const confirmation = settingsChangeConfirmation(onDisk, settings);
         if (
             confirmation &&
@@ -56,7 +72,8 @@ export function registerSettings(ctx: BridgeContext): void {
         ) {
             reject("settings save cancelled by user");
         }
-        writeFileAtomicSync(settingsFile, JSON.stringify(settings, null, 4));
+        // settings.json can hold the MaxMind license key: owner-only.
+        writeFileAtomicSync(settingsFile, JSON.stringify(settings, null, 4), { mode: 0o600 });
         // Removing the MaxMind credentials deletes the downloaded
         // database with them (GeoLite EULA lifecycle):
         // without the user's own license there is nothing to
@@ -76,7 +93,7 @@ export function registerSettings(ctx: BridgeContext): void {
     // list and re-sends it to registerAll on every focus, so it
     // should never hold more than the cap in the first place.
     const capShortcuts = createShortcutsCapper((message) => signale.warn(message));
-    handle(ipc, "edex:settings:getShortcuts", () => {
+    invoke("settings", "getShortcuts", () => {
         try {
             const shortcuts = readJsonFile(shortcutsFile);
             return Array.isArray(shortcuts) ? capShortcuts(shortcuts) : [];
@@ -85,7 +102,7 @@ export function registerSettings(ctx: BridgeContext): void {
             return [];
         }
     });
-    handle(ipc, "edex:settings:getWindowState", () => {
+    invoke("settings", "getWindowState", () => {
         try {
             const state = readJsonFile(lastWindowStateFile) as { useFullscreen?: unknown } | null;
             return state && typeof state.useFullscreen === "boolean" ? state : { useFullscreen: true };
@@ -100,19 +117,21 @@ export function registerSettings(ctx: BridgeContext): void {
 // other handlers at boot because the renderer reads them
 // during its own boot; the values live here, not in _boot.
 export function registerSettingsOverrides(ctx: BridgeContext): void {
-    const { ipc, handle, requireName } = ctx;
+    const { requireName } = ctx;
     // Backend support for theme and keyboard hotswitch (bridge: settings
     // namespace; the old ipc.on/send channels are gone with the flip).
     let themeOverride: string | null = null;
     let kbOverride: string | null = null;
-    handle(ipc, "edex:settings:getThemeOverride", () => themeOverride);
-    handle(ipc, "edex:settings:getKbOverride", () => kbOverride);
-    handle(ipc, "edex:settings:setThemeOverride", (e, name) => {
+    invoke("settings", "getThemeOverride", () => themeOverride);
+    invoke("settings", "getKbOverride", () => kbOverride);
+    invoke("settings", "setThemeOverride", (name) => {
         themeOverride = name === null ? null : requireName(name, "theme override name");
         return true;
     });
-    handle(ipc, "edex:settings:setKbOverride", (e, name) => {
+    invoke("settings", "setKbOverride", (name) => {
         kbOverride = name === null ? null : requireName(name, "keyboard override name");
         return true;
     });
 }
+
+export const registerSettings = registerSettingsBridge;

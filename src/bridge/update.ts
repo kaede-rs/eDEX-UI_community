@@ -3,16 +3,17 @@
 // binaries as "updates" to this fork).
 import * as https from "node:https";
 import { compareUpdateStatus } from "../lib/updateStatus.js";
+import { invoke } from "./context.js";
 import type { BridgeContext } from "./context.js";
 
-export function registerUpdate(ctx: BridgeContext): void {
-    const { ipc, handle, app, signale } = ctx;
+export function registerUpdateBridge(ctx: BridgeContext): void {
+    const { version, log: signale } = ctx;
     // The fetch is pinned to api.github.com/repos/<repo>, with
     // status, timeout and size validation, and the release URL
     // must stay on github.com/<repo>.
     const UPDATE_REPOSITORY = "kaede-rs/eDEX-UI_community";
-    handle(ipc, "edex:update:checkForUpdate", async () => {
-        const current = app.getVersion();
+    invoke("update", "checkForUpdate", async () => {
+        const current = version;
         const options = {
             protocol: "https:",
             host: "api.github.com",
@@ -21,11 +22,21 @@ export function registerUpdate(ctx: BridgeContext): void {
             timeout: 5000,
         };
         return new Promise((resolve) => {
+            let settled = false;
+            // eslint-disable-next-line prefer-const -- assigned after req exists; settle closure clears it
+            let deadline: ReturnType<typeof setTimeout> | undefined;
+            const settle = (value: unknown): void => {
+                if (settled) return;
+                settled = true;
+                if (deadline) clearTimeout(deadline);
+                resolve(value);
+            };
             const fail = (err: unknown): void => {
+                if (settled) return;
                 signale.note("UpdateChecker: Could not fetch latest release from GitHub's API.");
                 signale.debug(`Error: ${err}`);
                 const message = err && typeof err === "object" && "message" in err ? err.message : undefined;
-                resolve({ status: "failed", error: String(message ? message : err) });
+                settle({ status: "failed", error: String(message ? message : err) });
             };
             const req = https.get(options, (res) => {
                 if (res.statusCode !== 200) {
@@ -64,14 +75,18 @@ export function registerUpdate(ctx: BridgeContext): void {
                         } else {
                             signale.info(`UpdateChecker: New version ${release.tag_name} available.`);
                         }
-                        resolve({ status, tag: release.tag_name, url: releaseUrl.href });
+                        settle({ status, tag: release.tag_name, url: releaseUrl.href });
                     } catch (err) {
                         fail(err);
                     }
                 });
             });
             req.on("timeout", () => req.destroy(new Error("GitHub API request timed out")));
+            deadline = setTimeout(() => req.destroy(new Error("GitHub API request timed out")), 5000);
+            deadline.unref();
             req.on("error", fail);
         });
     });
 }
+
+export const registerUpdate = registerUpdateBridge;

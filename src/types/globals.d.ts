@@ -1,74 +1,78 @@
-// Renderer globals published by _renderer.js / preload / lib scripts.
-// Declared so checkJs can cover preload + classes incrementally;
-// the ESM conversion deletes this file. Bridge/panel objects stay
-// `any` (their shapes are the bridge contract, checked in main);
-// plain data and lib functions get real types.
-interface EdexState {
-    skipAnimation: boolean;
-    settings?: any;
-    theme?: any;
-    mods?: any;
-    _skipIntro?: (event: Event) => void;
+// Renderer window globals that are not owned by a single module:
+// the sysinfo proxy (siProxy.ts), the modal registry
+// (components/Modal.svelte), lazily loaded UMD bundles that
+// publish constructors on window (howler, smoothie, xterm
+// addons, encom-globe), and the keyboard password-mode flag.
+// Everything else is declared by its producer: window.edex /
+// settings / theme / mods / term / keyboard in
+// src/renderer/context.ts (settings/theme shapes come from the
+// valibot schema via src/shared/rpcSchema.ts), lib helpers are
+// plain module imports. UMD shapes are the minimal surface the
+// renderer actually calls; components that need more declare a
+// structural local view at the call site.
+
+// window.si: every property access returns a sysinfo call
+// (siProxy). Methods the renderer calls through window.si get
+// the minimal result shape their consumers read; the index
+// signature covers the rest (panels with a structural local
+// view narrow those themselves).
+interface SiProxy {
+    [method: string]: (...args: unknown[]) => Promise<unknown>;
+    battery: () => Promise<{ hasBattery: boolean; isCharging: boolean; acConnected: boolean; percent: number }>;
+    mem: () => Promise<{
+        free: number;
+        used: number;
+        total: number;
+        active: number;
+        available: number;
+        swapused: number;
+        swaptotal: number;
+    }>;
+    system: () => Promise<{ manufacturer: string; model: string }>;
+    chassis: () => Promise<{ type: string }>;
+    networkInterfaces: () => Promise<
+        Array<{ iface: string; operstate: string; internal: boolean; ip4: string; mac: string }>
+    >;
+    networkConnections: () => Promise<Array<{ peeraddress: string; state: string }>>;
+    blockDevices: () => Promise<
+        Array<{ mount: string; type: string; removable: boolean; label: string; name: string }>
+    >;
+    fsSize: () => Promise<Array<{ mount: string; use: number; size: number; used: number }>>;
 }
-interface EdexPaths {
-    userData: string;
-    themesDir: string;
-    keyboardsDir: string;
-    fontsDir: string;
-    [key: string]: string;
+
+interface HowlLike {
+    play: () => boolean;
 }
-interface EdexAppInfo {
-    version: string;
-    electronVersion: string;
-    platform: string;
-    isArch: boolean;
-    terminalPort: number;
-    argv: { nointro: boolean; nocursor: boolean };
-    [key: string]: unknown;
-}
+
 interface Window {
-    si: any;
-    modals: Record<string, any>;
-    edexPaths: EdexPaths;
-    edexAppInfo: EdexAppInfo;
-    _escapeHtml: (text: unknown) => string;
-    _delay: (ms: number) => Promise<void>;
-    formatBytes: (bytes: number) => string;
-    formatBytesLegacy: (bytes: number, decimals?: number) => string;
-    formatNetworkBytes: (bytes: number) => string;
-    formatDiskSize: (bytes: number, decimals?: number) => string;
-    terminalFontSize: (configured: number, devicePixelRatio: number) => number;
-    terminalFitCorrection: (width: number, height: number, termFontSize: number) => { x: number; y: number };
-    shellQuote: (value: string, platform: string, shell: string) => string;
-    generateId: () => string;
-    TimeSeries: any;
-    SmoothieChart: any;
-    Howl: any;
-    Howler: any;
-    WebglAddon: any;
-    AttachAddon: any;
-    FitAddon: any;
-    ENCOM: any;
-    Terminal: any;
+    si: SiProxy;
+    modals: Record<string, { close: () => void; focus: () => void; unfocus: () => void }>;
+    // UMD bundles loaded via loadScriptOnce (lib/pollWhileVisible).
+    Howl: new (options: { src: string[]; volume?: number; preload?: boolean }) => HowlLike;
+    Howler: { volume: (level?: number) => number; ctx?: AudioContext };
+    TimeSeries: new () => { append: (time: number, value: number) => void };
+    SmoothieChart: new (options: unknown) => {
+        addTimeSeries: (
+            series: { append: (time: number, value: number) => void },
+            options: { lineWidth: number; strokeStyle: string }
+        ) => void;
+        streamTo: (canvas: HTMLElement | null, delay: number) => void;
+        stop: () => void;
+    };
+    Terminal: new (options: Record<string, unknown>) => unknown;
+    AttachAddon: { AttachAddon: new (socket: WebSocket) => unknown };
+    FitAddon: { FitAddon: new () => { proposeDimensions: () => { cols: number; rows: number } | undefined } };
+    WebglAddon: { WebglAddon: new () => { onContextLoss: (cb: () => void) => void; dispose: () => void } };
+    ENCOM: {
+        Globe: new (
+            width: number,
+            height: number,
+            options: Record<string, unknown>
+        ) => {
+            domElement: HTMLElement;
+            init: (color: unknown, callback: () => void) => void;
+            tick: () => void;
+        };
+    };
     passwordMode: string;
-    currentTerm: number;
-    termColors: Record<string, string> | undefined;
-    openSettings: () => Promise<void>;
-    writeFile: (path: string) => Promise<void>;
-    writeSettingsFile: () => Promise<void>;
-    sanitizePasteText: (text: string) => string;
 }
-declare const pollWhileVisible: (fn: () => void, ms: number) => number;
-declare const stopChartsWhenHidden: (charts: any[]) => void;
-declare const loadScriptOnce: (src: string) => Promise<unknown>;
-declare const loadCssOnce: (href: string) => Promise<unknown>;
-declare const Modal: any;
-declare const Keyboard: any;
-declare const settings: any;
-declare const edexAppInfo: EdexAppInfo;
-declare const _delay: (ms: number) => Promise<void>;
-declare const initGraphicalErrorHandling: () => void;
-declare const initSystemInformationProxy: () => void;
-declare const waitForFonts: () => Promise<void>;
-declare const initUI: () => Promise<void>;
-declare const reportBootFailure: (err: unknown) => void;

@@ -7,13 +7,3 @@ export function terminalFontSize(configured: unknown, devicePixelRatio: unknown)
     if (!Number.isFinite(scale) || scale <= 0) return size;
     return size / scale;
 }
-
-// Compat shim: classic-script renderer reads this off window until
-// it switches to module imports.
-interface TerminalFontSizeWindow {
-    terminalFontSize: typeof terminalFontSize;
-}
-if (typeof window !== "undefined") {
-    const w = window as unknown as TerminalFontSizeWindow;
-    w.terminalFontSize = terminalFontSize;
-}

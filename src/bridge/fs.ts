@@ -8,7 +8,9 @@ import * as path from "node:path";
 import * as crypto from "node:crypto";
 import { lookup as mimeLookup, charset as mimeCharset } from "mime-types";
 import { displayOnlyEntries } from "../lib/fsCapabilities.js";
+import { invoke } from "./context.js";
 import type { BridgeContext } from "./context.js";
+import { registerFileBytes, registerMediaFile } from "../main/fileBytesServer.js";
 
 // Editor save helpers. The normal save is temp-file + fdatasync +
 // rename in the same directory, so a crash mid-save leaves the old
@@ -61,8 +63,8 @@ async function writeThroughHandle(handle: FileHandle, content: string): Promise<
     await handle.datasync();
 }
 
-export function registerFs(ctx: BridgeContext): void {
-    const { ipc, handle, fsCaps, requireAbsolutePath, reject, confirmInMain, signale } = ctx;
+export function registerFsBridge(ctx: BridgeContext): void {
+    const { fsCaps, requireAbsolutePath, reject, confirmInMain, log: signale } = ctx;
     function refreshMountRoots() {
         if (process.platform === "win32") {
             const drives: string[] = [];
@@ -96,7 +98,7 @@ export function registerFs(ctx: BridgeContext): void {
     const MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024;
     const MAX_BINARY_FILE_BYTES = 256 * 1024 * 1024;
     let fsWatcher: FSWatcher | null = null;
-    handle(ipc, "edex:fs:grantMount", async (e, dirPath) => {
+    invoke("fs", "grantMount", async (dirPath) => {
         const resolved = requireAbsolutePath(dirPath, "grantMount dirPath");
         refreshMountRoots();
         // the bridge call carries no proof of a disk-view
@@ -121,7 +123,7 @@ export function registerFs(ctx: BridgeContext): void {
         }
         return true;
     });
-    handle(ipc, "edex:fs:listDir", async (e, dirPath) => {
+    invoke("fs", "listDir", async (dirPath) => {
         const resolved = requireAbsolutePath(dirPath, "listDir dirPath");
         refreshMountRoots();
         const verdict = fsCaps.canList(resolved);
@@ -166,7 +168,7 @@ export function registerFs(ctx: BridgeContext): void {
         // Ancestor (display-only) listings leak no sizes/mtimes.
         return verdict.grant ? out : displayOnlyEntries(out);
     });
-    handle(ipc, "edex:fs:watchDir", (e, dirPath) => {
+    invoke("fs", "watchDir", (dirPath) => {
         const resolved = requireAbsolutePath(dirPath, "watchDir dirPath");
         if (!fsCaps.canWatch(resolved)) reject("watchDir denied: directory was not opened in the file browser");
         if (fsWatcher) {
@@ -177,33 +179,30 @@ export function registerFs(ctx: BridgeContext): void {
             }
             fsWatcher = null;
         }
-        fsWatcher = fs.watch(resolved, (eventType, filename) => {
-            if (ctx.win && !ctx.win.isDestroyed()) {
-                ctx.win.webContents.send(
-                    "edex:fs:changed",
-                    eventType,
-                    filename ? String(filename).slice(0, 512) : null
-                );
-            }
+        const watcher = fs.watch(resolved, (eventType, filename) => {
+            ctx.pushToRenderer("edex:fs:changed", eventType, filename ? String(filename).slice(0, 512) : null);
         });
+        fsWatcher = watcher;
         // A watched directory being deleted/renamed emits 'error' on the
         // watcher; without a listener that crashes main. Notify the
         // renderer (it re-lists on the next tick) and drop the watcher.
-        fsWatcher.on("error", (err) => {
+        // Capture this instance: an error from a just-replaced
+        // watcher must not close its replacement.
+        watcher.on("error", (err) => {
             signale.warn(`Filesystem watcher error: ${err.message}`);
-            if (fsWatcher) {
-                try {
-                    fsWatcher.close();
-                } catch {
-                    // Already closed.
-                }
-                fsWatcher = null;
+            try {
+                watcher.close();
+            } catch {
+                // Already closed.
             }
-            if (ctx.win && !ctx.win.isDestroyed()) ctx.win.webContents.send("edex:fs:changed", "rename", null);
+            if (fsWatcher === watcher) {
+                fsWatcher = null;
+                ctx.pushToRenderer("edex:fs:changed", "rename", null);
+            }
         });
         return true;
     });
-    handle(ipc, "edex:fs:unwatch", () => {
+    invoke("fs", "unwatch", () => {
         if (fsWatcher) {
             try {
                 fsWatcher.close();
@@ -214,7 +213,7 @@ export function registerFs(ctx: BridgeContext): void {
         }
         return true;
     });
-    handle(ipc, "edex:fs:exists", async (e, targetPath) => {
+    invoke("fs", "exists", async (targetPath) => {
         const resolved = requireAbsolutePath(targetPath, "exists path");
         refreshMountRoots();
         if (!fsCaps.canExists(resolved)) return false;
@@ -243,7 +242,7 @@ export function registerFs(ctx: BridgeContext): void {
             await handle.close();
         }
     }
-    handle(ipc, "edex:fs:readFile", async (e, targetPath, encoding) => {
+    invoke("fs", "readFile", async (targetPath, encoding) => {
         const resolved = requireAbsolutePath(targetPath, "readFile path");
         const enc = encoding === undefined ? "utf-8" : encoding;
         if (enc !== "utf-8" && enc !== "ascii" && enc !== "latin1")
@@ -253,12 +252,46 @@ export function registerFs(ctx: BridgeContext): void {
         fsCaps.recordRead(resolved);
         return data;
     });
-    handle(ipc, "edex:fs:readFileBytes", async (e, targetPath) => {
+    // RPC is JSON-only, so bytes travel over the loopback side
+    // channel (main/fileBytesServer): validate capability + cap
+    // here, return an opaque single-use URL marker, and the
+    // renderer adapter fetches it into a Uint8Array. The file is
+    // stat-checked through a handle, never read into main memory.
+    invoke("fs", "readFileBytes", async (targetPath) => {
         const resolved = requireAbsolutePath(targetPath, "readFileBytes path");
         if (!fsCaps.canRead(resolved)) reject("readFileBytes denied: file was not listed in the file browser");
-        return readCappedFile(resolved, MAX_BINARY_FILE_BYTES, null);
+        const handle = await fs.promises.open(resolved, "r");
+        try {
+            const stat = await handle.stat();
+            if (!stat.isFile()) reject("readFile denied: not a regular file");
+            if (stat.size > MAX_BINARY_FILE_BYTES) {
+                reject(`readFile denied: file is larger than ${MAX_BINARY_FILE_BYTES} bytes`);
+            }
+            return registerFileBytes(resolved, stat.size, MAX_BINARY_FILE_BYTES, { dev: stat.dev, ino: stat.ino });
+        } finally {
+            await handle.close();
+        }
     });
-    handle(ipc, "edex:fs:writeFile", async (e, targetPath, content) => {
+    // Media preview src: views:// cannot load an absolute fs
+    // path, so register the file on the loopback side channel
+    // (multi-fetch + Range for audio/video seeking). Same
+    // capability check as readFileBytes; content type restricted
+    // to image/audio/video so this cannot become a general
+    // file-serving oracle. No size cap: the old file:// src had
+    // none and video files routinely exceed the bytes cap;
+    // serving is streamed from disk, never buffered in main.
+    invoke("fs", "mediaUrl", async (targetPath) => {
+        const resolved = requireAbsolutePath(targetPath, "mediaUrl path");
+        if (!fsCaps.canRead(resolved)) reject("mediaUrl denied: file was not listed in the file browser");
+        const contentType = mimeLookup(path.extname(resolved));
+        if (!contentType || !/^(image|audio|video)\//.test(contentType)) {
+            reject("mediaUrl denied: not an image, audio or video file");
+        }
+        const stat = await fs.promises.stat(resolved).catch(() => null);
+        if (!stat || !stat.isFile()) reject("mediaUrl denied: not a regular file");
+        return registerMediaFile(resolved, contentType as string, { dev: stat!.dev, ino: stat!.ino });
+    });
+    invoke("fs", "writeFile", async (targetPath, content) => {
         const resolved = requireAbsolutePath(targetPath, "writeFile path");
         if (typeof content !== "string") reject("writeFile content must be a string");
         if (Buffer.byteLength(content as string, "utf-8") > MAX_TEXT_FILE_BYTES) {
@@ -387,10 +420,8 @@ export function registerFs(ctx: BridgeContext): void {
         fsCaps.recordRead(resolved);
         return true;
     });
-    handle(ipc, "edex:fs:getParentDir", (e, targetPath) =>
-        path.dirname(requireAbsolutePath(targetPath, "getParentDir path"))
-    );
-    handle(ipc, "edex:fs:resolvePath", (e, base, ...parts) => {
+    invoke("fs", "getParentDir", (targetPath) => path.dirname(requireAbsolutePath(targetPath, "getParentDir path")));
+    invoke("fs", "resolvePath", (base, ...parts) => {
         const resolvedBase = requireAbsolutePath(base, "resolvePath base");
         if (parts.length > 16) reject("resolvePath accepts at most 16 parts");
         for (const part of parts) {
@@ -400,14 +431,16 @@ export function registerFs(ctx: BridgeContext): void {
         }
         return path.resolve(resolvedBase, ...(parts as string[]));
     });
-    handle(ipc, "edex:fs:lookupMime", (e, ext) => {
+    invoke("fs", "lookupMime", (ext) => {
         if (typeof ext !== "string" || ext.length > 64)
             reject("lookupMime ext must be a string of at most 64 characters");
         return mimeLookup(ext as string) || false;
     });
-    handle(ipc, "edex:fs:getMimeCharset", (e, type) => {
+    invoke("fs", "getMimeCharset", (type) => {
         if (typeof type !== "string" || type.length > 128)
             reject("getMimeCharset type must be a string of at most 128 characters");
         return mimeCharset(type as string) || false;
     });
 }
+
+export const registerFs = registerFsBridge;

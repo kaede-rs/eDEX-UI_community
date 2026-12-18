@@ -3,16 +3,21 @@
 import * as https from "node:https";
 import * as net from "node:net";
 import * as os from "node:os";
+import { invoke } from "./context.js";
 import type { BridgeContext } from "./context.js";
 
-export function registerNet(ctx: BridgeContext): void {
-    const { ipc, handle, readSettingsSync, reject } = ctx;
+export function registerNetBridge(ctx: BridgeContext): void {
+    const { readSettingsSync, reject } = ctx;
     // net: mirrors Netstat (renderer) — same myexternalip.com request and
     // TCP-connect ping with process.hrtime(), same 1900ms timeout.
     // localAddress must be one of this machine's interface
     // addresses, the external-IP response is status/size validated, and
     // ping may only target the configured pingAddr (or the default) on
     // port 80 — it is a connectivity check, not a LAN probe.
+    // Bun compat: net.Socket localAddress binding verified under
+    // Bun 1.4.4; node:https localAddress/agent options unverified
+    // (external HTTPS unreachable from the dev VM), so the request
+    // deadline below is enforced with an explicit timer as well.
     const netHttpsAgent = new https.Agent({ keepAlive: false, maxSockets: 10 });
     function requireLocalAddress(localAddress: unknown): string {
         if (typeof localAddress !== "string" || net.isIP(localAddress) === 0) {
@@ -24,12 +29,27 @@ export function registerNet(ctx: BridgeContext): void {
         if (!known) reject("localAddress is not a local interface address");
         return localAddress as string;
     }
-    handle(ipc, "edex:net:getExternalIp", async (e, localAddress) => {
+    invoke("net", "getExternalIp", async (localAddress) => {
         if (readSettingsSync().externalIpLookup === false) {
             reject("external IP lookup disabled in settings");
         }
         const local = requireLocalAddress(localAddress);
         return new Promise<string>((resolve, rejectPromise) => {
+            let settled = false;
+            // eslint-disable-next-line prefer-const -- assigned after req exists; settle closures clear it
+            let deadline: ReturnType<typeof setTimeout> | undefined;
+            const settleResolve = (value: string): void => {
+                if (settled) return;
+                settled = true;
+                if (deadline) clearTimeout(deadline);
+                resolve(value);
+            };
+            const settleReject = (err: unknown): void => {
+                if (settled) return;
+                settled = true;
+                if (deadline) clearTimeout(deadline);
+                rejectPromise(err);
+            };
             const req = https.get(
                 {
                     host: "myexternalip.com",
@@ -42,7 +62,7 @@ export function registerNet(ctx: BridgeContext): void {
                 (res) => {
                     if (res.statusCode !== 200) {
                         res.resume();
-                        rejectPromise(new Error(`myexternalip.com returned HTTP ${res.statusCode}`));
+                        settleReject(new Error(`myexternalip.com returned HTTP ${res.statusCode}`));
                         return;
                     }
                     const chunks: Buffer[] = [];
@@ -61,18 +81,20 @@ export function registerNet(ctx: BridgeContext): void {
                             if (typeof ip !== "string" || net.isIP(ip) === 0) {
                                 throw new Error("external IP response is not an IP address");
                             }
-                            resolve(ip);
+                            settleResolve(ip);
                         } catch (err) {
-                            rejectPromise(err);
+                            settleReject(err);
                         }
                     });
                 }
             );
             req.on("timeout", () => req.destroy(new Error("external IP request timed out")));
-            req.on("error", rejectPromise);
+            deadline = setTimeout(() => req.destroy(new Error("external IP request timed out")), 5000);
+            deadline.unref();
+            req.on("error", settleReject);
         });
     });
-    handle(ipc, "edex:net:ping", async (e, target, port, localAddress) => {
+    invoke("net", "ping", async (target, port, localAddress) => {
         const configured = readSettingsSync().pingAddr || "1.1.1.1";
         if (target !== configured && target !== "1.1.1.1") {
             reject("ping target must be the configured pingAddr");
@@ -101,3 +123,5 @@ export function registerNet(ctx: BridgeContext): void {
         });
     });
 }
+
+export const registerNet = registerNetBridge;

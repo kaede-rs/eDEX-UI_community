@@ -33,13 +33,3 @@ export function terminalFitCorrection(width: number, height: number, termFontSiz
     if (termFontSize < 15) y = y - 1;
     return { x, y };
 }
-
-// Compat shim: classic-script renderer reads this off window until
-// it switches to module imports.
-interface TerminalFitWindow {
-    terminalFitCorrection: typeof terminalFitCorrection;
-}
-if (typeof window !== "undefined") {
-    const w = window as unknown as TerminalFitWindow;
-    w.terminalFitCorrection = terminalFitCorrection;
-}

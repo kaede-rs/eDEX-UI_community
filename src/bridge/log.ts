@@ -1,9 +1,10 @@
 // Log namespace of the window.edex bridge: renderer log lines,
 // type-allowlisted and truncated.
+import { send } from "./context.js";
 import type { BridgeContext, LogType } from "./context.js";
 
-export function registerLog(ctx: BridgeContext): void {
-    const { ipc, on, signale } = ctx;
+export function registerLogBridge(ctx: BridgeContext): void {
+    const { log: signale } = ctx;
     // log
     // Unknown type → signale.warn + drop; content truncated to 4096 chars.
     const LOG_TYPES: readonly LogType[] = [
@@ -21,11 +22,17 @@ export function registerLog(ctx: BridgeContext): void {
         "time",
         "timeEnd",
     ];
-    on(ipc, "edex:log:log", (e, type, content) => {
+    send("log", "log", (type, content) => {
+        // Renderer text must not forge extra log lines or terminal
+        // escapes in main's log: controls become "?" (tab kept).
+        // eslint-disable-next-line no-control-regex -- matching controls is the point
+        const clean = (value: unknown): string => String(value).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "?");
         if (typeof type !== "string" || !LOG_TYPES.includes(type as LogType)) {
-            signale.warn(`Bridge validation: unknown log type: ${String(type)}`);
+            signale.warn(`Bridge validation: unknown log type: ${clean(type).slice(0, 64)}`);
             return;
         }
-        signale[type as LogType](String(content).slice(0, 4096));
+        signale[type as LogType](clean(content).slice(0, 4096));
     });
 }
+
+export const registerLog = registerLogBridge;

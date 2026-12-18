@@ -12,13 +12,3 @@ export function sanitizePasteText(text: string): string {
         .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
     /* eslint-enable no-control-regex */
 }
-
-// Compat shim: classic-script renderer reads this off window until
-// it switches to module imports.
-interface PasteSanitizeWindow {
-    sanitizePasteText: typeof sanitizePasteText;
-}
-if (typeof window !== "undefined") {
-    const w = window as unknown as PasteSanitizeWindow;
-    w.sanitizePasteText = sanitizePasteText;
-}

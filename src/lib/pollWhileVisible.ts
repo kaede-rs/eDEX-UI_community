@@ -1,24 +1,58 @@
 // Shared polling helper: run fn on an interval, but never while the
 // document is hidden (panels, charts and the globe all stop when the
 // window is minimized / on another workspace). One copy of the guard
-// instead of one per panel. Also parks the new state on
-// window.edexState so new shared renderer state has a single home.
+// instead of one per panel.
 
 export interface StoppableChart {
     stop: () => void;
     start: () => void;
 }
 
-export function pollWhileVisible(fn: () => void, ms: number): ReturnType<typeof setInterval> {
-    return setInterval(() => {
-        if (!document.hidden) fn();
-    }, ms);
+export interface PollHandle {
+    clear: () => void;
 }
 
-export function stopChartsWhenHidden(charts: ReadonlyArray<StoppableChart>): void {
-    document.addEventListener("visibilitychange", () => {
+// The interval itself is cleared while hidden (no wakeups at all
+// on another workspace) and restarted on return, with one
+// immediate run so panels are fresh when seen again instead of
+// up to `ms` stale. Cadence while visible is unchanged.
+export function pollWhileVisible(fn: () => void, ms: number): PollHandle {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = (): void => {
+        timer ??= setInterval(fn, ms);
+    };
+    const stop = (): void => {
+        if (timer !== undefined) {
+            clearInterval(timer);
+            timer = undefined;
+        }
+    };
+    const onVisibilityChange = (): void => {
+        if (document.hidden) {
+            stop();
+        } else {
+            fn();
+            start();
+        }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    if (!document.hidden) start();
+    return {
+        clear: () => {
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+            stop();
+        },
+    };
+}
+
+// Returns the cleanup: callers must invoke it on destroy, or the
+// listener (and the charts it closes over) outlive the panel.
+export function stopChartsWhenHidden(charts: ReadonlyArray<StoppableChart>): () => void {
+    const onVisibilityChange = (): void => {
         charts.forEach((chart) => (document.hidden ? chart.stop() : chart.start()));
-    });
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
 }
 
 // Lazy classic-script loader for heavy UMD bundles (howler,
@@ -61,23 +95,4 @@ export function loadCssOnce(href: string): Promise<void> {
         loadedCss.set(href, pending);
     }
     return pending;
-}
-
-// Compat shim: classic-script renderer reads these off window until
-// it switches to module imports.
-interface PollWhileVisibleWindow {
-    edexState?: { pollWhileVisible?: typeof pollWhileVisible } & Record<string, unknown>;
-    pollWhileVisible: typeof pollWhileVisible;
-    stopChartsWhenHidden: typeof stopChartsWhenHidden;
-    loadScriptOnce: typeof loadScriptOnce;
-    loadCssOnce: typeof loadCssOnce;
-}
-if (typeof window !== "undefined") {
-    const w = window as unknown as PollWhileVisibleWindow;
-    const state = w.edexState || (w.edexState = {});
-    w.pollWhileVisible = pollWhileVisible;
-    w.stopChartsWhenHidden = stopChartsWhenHidden;
-    w.loadScriptOnce = loadScriptOnce;
-    w.loadCssOnce = loadCssOnce;
-    state.pollWhileVisible = pollWhileVisible;
 }

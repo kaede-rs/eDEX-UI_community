@@ -16,6 +16,9 @@ import { ensureGeoDb } from "./geoDbDownload.js";
 export interface GeoLookupSettings {
     maxmindAccountId?: string;
     maxmindLicenseKey?: string;
+    // Caller-supplied (bridge/geo passes ctx.paths.userDataDir);
+    // this module must not reach into the app shell for paths.
+    userDataDir?: string;
 }
 
 // The MaxMind reader surface used here; records stay unknown
@@ -30,11 +33,11 @@ export interface GeoLookup {
 }
 
 async function loadReaderFromDisk(settings?: GeoLookupSettings): Promise<GeoReader> {
-    // Lazy dynamic imports: Electron and the MaxMind reader are
-    // only loaded on the first lookup, never at module load.
-    const { app } = await import("electron");
+    // Lazy dynamic import: the MaxMind reader is only loaded on
+    // the first lookup, never at module load.
+    if (!settings?.userDataDir) throw new Error("GeoIP lookup requires userDataDir");
     const maxmind = await import("maxmind");
-    const cacheDir = path.join(app.getPath("userData"), "geoIPcache");
+    const cacheDir = path.join(settings.userDataDir, "geoIPcache");
     const dbPath = await ensureGeoDb(cacheDir, {
         accountId: settings?.maxmindAccountId,
         licenseKey: settings?.maxmindLicenseKey,

@@ -9,10 +9,12 @@ import * as path from "node:path";
 import * as geoLookup from "../lib/geoLookup.js";
 import { pruneExpiredGeoDb } from "../lib/geoDbDownload.js";
 import { isPublicIp } from "../lib/ipAddress.js";
+import { invoke } from "./context.js";
 import type { BridgeContext } from "./context.js";
 
-export function registerGeo(ctx: BridgeContext): void {
-    const { ipc, handle, readSettingsSync, userDataDir, signale } = ctx;
+export function registerGeoBridge(ctx: BridgeContext): void {
+    const { readSettingsSync, log: signale } = ctx;
+    const { userDataDir } = ctx.paths;
     let warnedNoCredentials = false;
     let pruned = false;
 
@@ -49,7 +51,7 @@ export function registerGeo(ctx: BridgeContext): void {
         return settings;
     }
 
-    handle(ipc, "edex:geo:lookup", async (e, ip) => {
+    invoke("geo", "lookup", async (ip) => {
         const settings = geoSettings();
         if (!settings) return null;
         // IPv4 and IPv6 both occur (the external-IP service returns
@@ -60,14 +62,16 @@ export function registerGeo(ctx: BridgeContext): void {
         if (typeof ip !== "string" || !isPublicIp(ip)) return null;
         // lookup() resolves null when the database is unavailable
         // (download failed, expired copy deleted): no pins.
-        const record = (await geoLookup.lookup(ip, settings)) as { location?: unknown } | null;
+        const record = (await geoLookup.lookup(ip, { ...settings, userDataDir })) as { location?: unknown } | null;
         return record && record.location ? record.location : null;
     });
     // When GeoIP cannot run, report "ready" so netstat does not wait
     // forever for a database that will never load. isReady() likewise
     // settles true after a failed load.
-    handle(ipc, "edex:geo:ready", () => {
+    invoke("geo", "ready", () => {
         const settings = geoSettings();
-        return !settings || geoLookup.isReady(settings);
+        return !settings || geoLookup.isReady({ ...settings, userDataDir });
     });
 }
+
+export const registerGeo = registerGeoBridge;

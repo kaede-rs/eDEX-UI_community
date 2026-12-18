@@ -75,19 +75,3 @@ const formatBytesWithProps: FormatBytes = Object.assign(formatBytes, {
 
 export { formatBytes, formatBytesLegacy, formatNetworkBytes, formatDiskSize };
 export default formatBytesWithProps;
-
-// Compat shim: classic-script renderer reads these off window until
-// it switches to module imports.
-interface FormatBytesWindow {
-    formatBytes: typeof formatBytes;
-    formatBytesLegacy: typeof formatBytesLegacy;
-    formatNetworkBytes: typeof formatNetworkBytes;
-    formatDiskSize: typeof formatDiskSize;
-}
-if (typeof window !== "undefined") {
-    const w = window as unknown as FormatBytesWindow;
-    w.formatBytes = formatBytes;
-    w.formatBytesLegacy = formatBytesLegacy;
-    w.formatNetworkBytes = formatNetworkBytes;
-    w.formatDiskSize = formatDiskSize;
-}

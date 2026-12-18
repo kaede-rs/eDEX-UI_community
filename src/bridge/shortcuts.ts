@@ -3,6 +3,7 @@
 // not in shortcuts.json need main confirmation first.
 import { shellShortcutsConfirmationDetail } from "../lib/confirmPolicy.js";
 import { MAX_SHORTCUTS, createShortcutsCapper } from "../lib/shortcutsPolicy.js";
+import { invoke } from "./context.js";
 import type { BridgeContext } from "./context.js";
 
 // Renderer-supplied shortcut descriptor; fields stay unknown
@@ -15,8 +16,9 @@ interface ShortcutDescriptor {
     [key: string]: unknown;
 }
 
-export function registerShortcuts(ctx: BridgeContext): void {
-    const { ipc, handle, readJsonFile, shortcutsFile, confirmInMain, reject, globalShortcut, signale } = ctx;
+export function registerShortcutsBridge(ctx: BridgeContext): void {
+    const { readJsonFile, confirmInMain, reject, log: signale } = ctx;
+    const { shortcutsFile } = ctx.paths;
     const capShortcuts = createShortcutsCapper((message) => signale.warn(message));
     // global shortcuts: main registers them (globalShortcut) and forwards the
     // triggered shortcut descriptor to the renderer, which owns the action
@@ -48,7 +50,7 @@ export function registerShortcuts(ctx: BridgeContext): void {
         "DEV_DEBUG",
         "DEV_RELOAD",
     ];
-    handle(ipc, "edex:shortcuts:registerAll", async (e, shortcuts) => {
+    invoke("shortcuts", "registerAll", async (shortcuts) => {
         if (!Array.isArray(shortcuts)) {
             reject(`shortcuts must be an array of at most ${MAX_SHORTCUTS} entries`);
         }
@@ -72,9 +74,15 @@ export function registerShortcuts(ctx: BridgeContext): void {
         ) {
             reject("shell shortcut registration cancelled by user");
         }
-        globalShortcut.unregisterAll();
+        ctx.unregisterAllGlobalShortcuts();
         const registered: string[] = [];
         const failed: string[] = [];
+        // One batch, one claim per trigger: a duplicate later in
+        // the list is reported failed instead of silently
+        // overwriting the earlier registration (Electron parity).
+        // Re-registering across batches still replaces, via the
+        // unregisterAll above.
+        const claimed = new Set<string>();
         for (const s of capped) {
             if (
                 !s ||
@@ -84,6 +92,19 @@ export function registerShortcuts(ctx: BridgeContext): void {
                 s.enabled === false
             )
                 continue;
+            // Accelerator charset: modifier/key names and common
+            // punctuation keys only — no spaces, controls or quotes
+            // reach GlobalShortcut.register, and no empty segments
+            // ("Ctrl++K", trailing "+").
+            if (
+                !/^[A-Za-z0-9+._\-,/;'[\]=`~]+$/.test(s.trigger) ||
+                s.trigger.startsWith("+") ||
+                s.trigger.endsWith("+") ||
+                s.trigger.includes("++")
+            ) {
+                failed.push(s.trigger);
+                continue;
+            }
             if (typeof s.action === "string" && s.action.length > 4096) {
                 failed.push(s.trigger as string);
                 continue;
@@ -110,11 +131,20 @@ export function registerShortcuts(ctx: BridgeContext): void {
                       }))
                     : [{ trigger: s.trigger as string, descriptor: s }];
             for (const { trigger, descriptor } of expansions) {
+                // Accelerators are case-insensitive to the OS:
+                // "Ctrl+K" and "ctrl+k" are the same claim, so
+                // normalize before duplicate detection or the
+                // later entry silently overwrites the earlier.
+                const claimKey = trigger.toLowerCase();
+                if (claimed.has(claimKey)) {
+                    failed.push(trigger);
+                    continue;
+                }
+                claimed.add(claimKey);
                 let ok: boolean;
                 try {
-                    ok = globalShortcut.register(trigger, () => {
-                        if (ctx.win && !ctx.win.isDestroyed())
-                            ctx.win.webContents.send("edex:shortcuts:trigger", descriptor);
+                    ok = ctx.registerGlobalShortcut(trigger, () => {
+                        ctx.pushToRenderer("edex:shortcuts:trigger", descriptor);
                     });
                 } catch {
                     ok = false;
@@ -125,8 +155,10 @@ export function registerShortcuts(ctx: BridgeContext): void {
         }
         return { registered, failed };
     });
-    handle(ipc, "edex:shortcuts:unregisterAll", () => {
-        globalShortcut.unregisterAll();
+    invoke("shortcuts", "unregisterAll", () => {
+        ctx.unregisterAllGlobalShortcuts();
         return true;
     });
 }
+
+export const registerShortcuts = registerShortcutsBridge;

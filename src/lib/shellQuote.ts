@@ -33,13 +33,3 @@ export function quoteShellArg(value: string, platform?: string, shell?: string):
     }
     return `'${text.replace(/'/g, `'\\''`)}'`;
 }
-
-// Compat shim: classic-script renderer reads this off window until
-// it switches to module imports.
-interface ShellQuoteWindow {
-    shellQuote: typeof quoteShellArg;
-}
-if (typeof window !== "undefined") {
-    const w = window as unknown as ShellQuoteWindow;
-    w.shellQuote = quoteShellArg;
-}
