@@ -3,7 +3,7 @@
 All notable changes to this fork are documented here. Upstream history ends at
 v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
-## [Unreleased]
+## [4.0.0] — 2026-12-18
 
 Shell and renderer migration, look unchanged:
 
@@ -22,13 +22,18 @@ Shell and renderer migration, look unchanged:
   it runs through XWayland. GTK 3 / WebKitGTK 4.1 / Ayatana
   AppIndicator / librsvg system libraries are still required.
 - Linux distribution changed from AppImage to an Electrobun
-  tar.gz installer (~227MiB, mostly bundled CEF): extract and run
+  tar.gz installer (~189MiB, mostly bundled CEF): extract and run
   `./installer`. Settings, shortcuts, themes, keyboards and fonts
   are copied once from the Electron-era config directory on first
   start; existing files are never overwritten.
 - Fixed the ENCOM Globe `ReferenceError: __require is not defined`
   error: the vendored bundle is now copied unprocessed instead of
-  being minified into a broken shim.
+  being minified into a broken shim. The globe also renders again:
+  Electrobun's default `--disable-gpu` CEF flag (which nulls WebGL)
+  is turned off, with a SwiftShader fallback.
+- Sound works again: CEF's autoplay policy no longer leaves the
+  Howler AudioContext suspended (`autoplay-policy:
+no-user-gesture-required`, matching Electron's default).
 
 ## [3.0.2] — 2026-12-17
 
