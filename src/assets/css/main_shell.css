@@ -142,6 +142,9 @@ div#main_shell_innercontainer pre#terminal4 {
 }
 
 .xterm {
+    /* WebGL renderer clips first-column glyph bearings at x=0
+       on fractional-scale displays; FitAddon subtracts this. */
+    padding-left: 0.5vh;
     font-family: monospace;
     font-feature-settings: "liga" 0;
     position: relative;

@@ -1,21 +1,38 @@
+// Filesystem display state/logic, ported 1:1 from
+// classes/filesystem.class.ts for the Svelte component in
+// Filesystem.svelte. The component owns only the static skeleton
+// (section/h3/#fs_disp_container/#fs_space_bar); rows stay
+// imperative on purpose:
+// - planRowDiff keyed reuse: an identical listing must touch no
+//   DOM (scroll/hover survive watcher refreshes), which a reactive
+//   {#each} re-render cannot guarantee;
+// - the reveal is a sequential await loop (30ms + folder sound
+//   per new row, capped at 40) toggling .animationWait, with a
+//   render token aborting superseded renders mid-reveal;
+// - row content is icon SVG injected via innerHTML with escaped
+//   name/type/size/date, byte-identical to the class version.
+// Public API matches the class instance _renderer/fuzzyFinder
+// used: cwd, dirpath, followTab(), toggleListview(),
+// toggleHidedotfiles() (plus readFS/readDevices/openFile/openMedia).
+import { flushSync, mount } from "svelte";
+import { planRowDiff } from "../../lib/fsRowDiff.js";
+import { pollWhileVisible, type PollHandle } from "../../lib/pollWhileVisible.js";
+import { formatDiskSize } from "../../lib/formatBytes.js";
+import { quoteShellArg } from "../../lib/shellQuote.js";
+import { Modal } from "./modalApi.js";
+// DocReader/MediaPlayer are dynamic-imported at open time
+// (modal-only surfaces; keeps pdf/media UI out of the boot bundle).
+
 declare global {
     interface Window {
-        FilesystemDisplay: typeof FilesystemDisplay;
-        planRowDiff: typeof import("../lib/fsRowDiff.js").planRowDiff;
         themeChanger: (name: string) => void;
         remakeKeyboard: (name: string) => void;
         openShortcutsHelp: () => void;
-        _encodePathURI: (path: string) => string;
     }
 }
-declare const module: { exports: Record<string, unknown> } | undefined;
-// Lazily loaded panel classes, published on window by their modules;
-// bare names resolve through window until _renderer imports them.
-declare const DocReader: typeof import("./docReader.class.js").DocReader;
-declare const MediaPlayer: typeof import("./mediaPlayer.class.js").MediaPlayer;
 
-type Icon = { width: number; height: number; svg: string };
-type FsEntry = {
+export type Icon = { width: number; height: number; svg: string };
+export type FsEntry = {
     name: string;
     path?: string;
     type: string;
@@ -61,7 +78,9 @@ const FIXED_ICON_NAMES = [
     "fullscreen-exit",
 ];
 
-export class FilesystemDisplay {
+export class FilesystemState {
+    declare container: HTMLElement;
+    declare spaceBarEl: HTMLElement;
     declare cwd: FsEntry[];
     declare cwd_path: string | null;
     declare iconcolor: string;
@@ -83,7 +102,13 @@ export class FilesystemDisplay {
     declare _rowSigs: Map<string, string>;
     declare _renderToken: number;
     declare _iconNamesCache: { key: string | null; names: string[] | null };
-    declare _timer: number;
+    declare _timer: PollHandle;
+    declare _deferred: boolean;
+    declare _started: boolean;
+    declare _unsubscribeFsChanged: (() => void) | null;
+    declare _onFilesClick: (e: Event) => void;
+    declare _onSpaceBarClick: () => void;
+    declare _subscribeAndPoll: () => void;
     declare setFailedState: () => void;
     declare followTab: () => boolean | undefined;
     declare watchFS: (dir: string) => void;
@@ -99,13 +124,31 @@ export class FilesystemDisplay {
     declare openFile: (name: number | string) => Promise<void>;
     declare openMedia: (name: number | string, path?: string, type?: string) => Promise<void>;
 
-    constructor(opts: { parentId: string }) {
-        if (!opts.parentId) throw new Error("Missing options");
-
+    // refs: elements rendered by Filesystem.svelte. deferred=true
+    // mounts the skeleton early (buildShell) but postpones the
+    // watcher subscription, 1s tick, followTab and initial listing
+    // until start() at the old FilesystemDisplay construction point.
+    attach(
+        refs: {
+            container: HTMLElement;
+            filesContainer: HTMLElement;
+            spaceBarEl: HTMLElement;
+            spaceBarText: HTMLElement;
+            spaceBarProgress: HTMLProgressElement;
+        },
+        deferred = false
+    ): void {
+        this.container = refs.container;
+        this.filesContainer = refs.filesContainer;
+        this.spaceBarEl = refs.spaceBarEl;
+        this.space_bar = { text: refs.spaceBarText, bar: refs.spaceBarProgress };
+        this._deferred = deferred;
+        this._started = !deferred;
+        this._unsubscribeFsChanged = null;
         this.cwd = [];
         this.cwd_path = null;
         this.iconcolor = `rgb(${window.theme.r}, ${window.theme.g}, ${window.theme.b})`;
-        this._formatBytes = window.formatDiskSize;
+        this._formatBytes = formatDiskSize;
         // File icons (file-icons.json) and the icon matcher live in main
         // now (edex.assets); loaded lazily and cached — render() is
         // async, so the first render awaits them deterministically.
@@ -151,21 +194,6 @@ export class FilesystemDisplay {
             },
         };
 
-        const container = document.getElementById(opts.parentId) as HTMLElement;
-        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
-        container.innerHTML = `
-            <h3 class="title"><p>FILESYSTEM</p><p id="fs_disp_title_dir"></p></h3>
-            <div id="fs_disp_container">
-            </div>
-            <div id="fs_space_bar">
-                <h1>EXIT DISPLAY</h1>
-                <h3>Calculating available space...</h3><progress value="100" max="100"></progress>
-            </div>`;
-        this.filesContainer = document.getElementById("fs_disp_container") as HTMLElement;
-        this.space_bar = {
-            text: document.querySelector("#fs_space_bar > h3") as HTMLElement,
-            bar: document.querySelector("#fs_space_bar > progress") as HTMLProgressElement,
-        };
         this.fsBlock = {} as FsBlock;
         this.dirpath = "";
         this.failed = false;
@@ -178,7 +206,7 @@ export class FilesystemDisplay {
         // below reads path/name from it by index.
         this._renderedList = [];
         // Row element reuse: key -> element / signature
-        // of the last render, diffed via window.planRowDiff.
+        // of the last render, diffed via planRowDiff.
         this._rowEls = new Map();
         this._rowSigs = new Map();
         this._renderToken = 0;
@@ -188,35 +216,42 @@ export class FilesystemDisplay {
         // code strings — the renderer has no eval after the bridge flip):
         // each block carries data-fs-index + data-fs-action, set in
         // render(). The space bar re-renders the file list in disk view.
-        this.filesContainer.addEventListener("click", (e) => {
+        this._onFilesClick = (e: Event) => {
             const block = (e.target as HTMLElement).closest("[data-fs-index]") as HTMLElement | null;
             if (!block) return;
             this._handleFsClick(Number(block.dataset.fsIndex), block.dataset.fsAction);
-        });
-        (document.getElementById("fs_space_bar") as HTMLElement).addEventListener("click", () => {
+        };
+        this.filesContainer.addEventListener("click", this._onFilesClick);
+        this._onSpaceBarClick = () => {
             if (this._isDiskView) this.render(this.cwd);
-        });
+        };
+        this.spaceBarEl.addEventListener("click", this._onSpaceBarClick);
         // Directory watcher lives in main (edex.fs.watchDir); changes
         // arrive here and set the 1-second refresh flag, as before.
-        window.edex.fs.onFsChanged((eventType: string) => {
-            if (eventType !== "change") {
-                // #758 - Don't refresh file view if only file contents have changed.
-                this._runNextTick = true;
-            }
-        });
+        // Deferred until start() when the component mounts early
+        // (buildShell time) so no listing/sound happens during intro.
+        this._subscribeAndPoll = () => {
+            this._unsubscribeFsChanged = window.edex.fs.onFsChanged((eventType: string) => {
+                if (eventType !== "change") {
+                    // #758 - Don't refresh file view if only file contents have changed.
+                    this._runNextTick = true;
+                }
+            });
 
-        this._timer = pollWhileVisible(() => {
-            if (document.hidden) return;
-            if (this._runNextTick === true) {
-                this._runNextTick = false;
-                this.readFS(this.dirpath);
-            }
-        }, 1000);
+            this._timer = pollWhileVisible(() => {
+                if (document.hidden) return;
+                if (this._runNextTick === true) {
+                    this._runNextTick = false;
+                    this.readFS(this.dirpath);
+                }
+            }, 1000);
+        };
+        if (!this._deferred) this._subscribeAndPoll();
 
         this.setFailedState = () => {
             this.failed = true;
             // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
-            container.innerHTML = `
+            this.container.innerHTML = `
             <h3 class="title"><p>FILESYSTEM</p><p id="fs_disp_title_dir">EXECUTION FAILED</p></h3>
             <h2 id="fs_disp_error">CANNOT ACCESS CURRENT WORKING DIRECTORY</h2>`;
         };
@@ -244,7 +279,7 @@ export class FilesystemDisplay {
                 }
             };
         };
-        this.followTab();
+        if (!this._deferred) this.followTab();
 
         // Main replaces any previous watcher when watching a new dir.
         this.watchFS = (dir: string) => {
@@ -287,7 +322,7 @@ export class FilesystemDisplay {
             }
             if (window.keyboard.container.dataset.isShiftOn === "true") {
                 window.term[window.currentTerm]!.write(
-                    window.shellQuote(entry.path as string, window.edexAppInfo.platform, window.settings.shell)
+                    quoteShellArg(entry.path as string, window.edexAppInfo.platform, window.settings.shell)
                 );
                 return;
             }
@@ -297,7 +332,7 @@ export class FilesystemDisplay {
                         this.readFS(entry.path as string);
                     } else {
                         window.term[window.currentTerm]!.writelr(
-                            `cd ${window.shellQuote(entry.name, window.edexAppInfo.platform, window.settings.shell)}`
+                            `cd ${quoteShellArg(entry.name, window.edexAppInfo.platform, window.settings.shell)}`
                         );
                     }
                     break;
@@ -319,17 +354,17 @@ export class FilesystemDisplay {
                         window.term[window.currentTerm]!.writelr(
                             /^[A-Za-z]:\\?$/.test(entry.path as string)
                                 ? (entry.path as string)
-                                : `cd ${window.shellQuote(entry.path as string, window.edexAppInfo.platform, window.settings.shell)}`
+                                : `cd ${quoteShellArg(entry.path as string, window.edexAppInfo.platform, window.settings.shell)}`
                         );
                     } else {
                         window.term[window.currentTerm]!.writelr(
-                            `cd ${window.shellQuote(entry.path as string, window.edexAppInfo.platform, window.settings.shell)}`
+                            `cd ${quoteShellArg(entry.path as string, window.edexAppInfo.platform, window.settings.shell)}`
                         );
                     }
                     break;
                 case "write-path":
                     window.term[window.currentTerm]!.write(
-                        window.shellQuote(entry.path as string, window.edexAppInfo.platform, window.settings.shell)
+                        quoteShellArg(entry.path as string, window.edexAppInfo.platform, window.settings.shell)
                     );
                     break;
                 case "open-file":
@@ -358,20 +393,20 @@ export class FilesystemDisplay {
 
         this.toggleHidedotfiles = () => {
             if (window.settings.hideDotfiles) {
-                container.classList.remove("hideDotfiles");
+                this.container.classList.remove("hideDotfiles");
                 window.settings.hideDotfiles = false;
             } else {
-                container.classList.add("hideDotfiles");
+                this.container.classList.add("hideDotfiles");
                 window.settings.hideDotfiles = true;
             }
         };
 
         this.toggleListview = () => {
             if (window.settings.fsListView) {
-                container.classList.remove("list-view");
+                this.container.classList.remove("list-view");
                 window.settings.fsListView = false;
             } else {
-                container.classList.add("list-view");
+                this.container.classList.add("list-view");
                 window.settings.fsListView = true;
             }
         };
@@ -722,7 +757,7 @@ export class FilesystemDisplay {
             // row instead of rebuilding + re-animating the whole
             // list. Unchanged rows keep their element (scroll and
             // hover survive watcher refreshes).
-            const plan = window.planRowDiff(this._rowSigs, rows);
+            const plan = planRowDiff(this._rowSigs, rows);
             const animateKeys = new Set([...plan.create, ...plan.changed]);
             // Identical listing: no DOM work — unless a superseded
             // render left rows mid-reveal (animationWait), which
@@ -751,8 +786,7 @@ export class FilesystemDisplay {
                     el.innerHTML = row.innerHTML;
                     toReveal.push(el);
                 }
-                if (el.dataset.fsIndex !== String(row.blockIndex))
-                    el.dataset.fsIndex = row.blockIndex as unknown as string;
+                if (el.dataset.fsIndex !== String(row.blockIndex)) el.dataset.fsIndex = String(row.blockIndex);
                 if (el.dataset.fsAction !== row.action) el.dataset.fsAction = row.action;
                 // Only move rows that are not already in place:
                 // appendChild on every row forces layout work on
@@ -775,7 +809,7 @@ export class FilesystemDisplay {
                 if (revealed < 40 && (window.settings.hideDotfiles !== true || el.className.indexOf("hidden") === -1)) {
                     window.audioManager.folder.play();
                     revealed++;
-                    await _delay(30);
+                    await window._delay(30);
                 }
             }
         };
@@ -793,8 +827,8 @@ export class FilesystemDisplay {
                     this.space_bar.text.innerHTML = "Could not calculate mountpoint usage.";
                     this.space_bar.bar.value = 100;
                 })
-                .then((d: FsBlock[]) => {
-                    d.forEach((fsBlock) => {
+                .then((d) => {
+                    (d as FsBlock[]).forEach((fsBlock) => {
                         if (path.startsWith(fsBlock.mount)) {
                             this.fsBlock = fsBlock;
                         }
@@ -834,7 +868,10 @@ export class FilesystemDisplay {
         // See #365
         // ...except if we're hot-reloading, in which case this can mess up the rendering
         // See #392
-        if (((window.performance.getEntriesByType("navigation")[0] || {}) as { type?: string }).type !== "reload") {
+        if (
+            !this._deferred &&
+            ((window.performance.getEntriesByType("navigation")[0] || {}) as { type?: string }).type !== "reload"
+        ) {
             this.readFS((window.term[window.currentTerm]!.cwd || window.settings.cwd) as string);
         }
 
@@ -856,46 +893,33 @@ export class FilesystemDisplay {
             );
             switch (filetype) {
                 case "application/pdf": {
-                    const html = `<div>
-                        <div class="pdf_options">
-                            <button class="zoom_in">
-                                <svg viewBox="0 0 ${(this.icons as Record<string, Icon>)["zoom-in"]!.width} ${(this.icons as Record<string, Icon>)["zoom-in"]!.height}" fill="${this.iconcolor}">
-                                    ${(this.icons as Record<string, Icon>)["zoom-in"]!.svg}
-                                </svg>
-                            </button>
-                            <button class="zoom_out">
-                                <svg viewBox="0 0 ${(this.icons as Record<string, Icon>)["zoom-out"]!.width} ${(this.icons as Record<string, Icon>)["zoom-out"]!.height}" fill="${this.iconcolor}">
-                                    ${(this.icons as Record<string, Icon>)["zoom-out"]!.svg}
-                                </svg>
-                            </button>
-                            <button class="previous_page">
-                                <svg viewBox="0 0 ${(this.icons as Record<string, Icon>)["backwards"]!.width} ${(this.icons as Record<string, Icon>)["backwards"]!.height}" fill="${this.iconcolor}">
-                                    ${(this.icons as Record<string, Icon>)["backwards"]!.svg}
-                                </svg>
-                            </button>
-                            <span>Page: <span class="page_num"/></span><span>/</span> <span class="page_count"></span></span>
-                            <button class="next_page">
-                                <svg viewBox="0 0 ${(this.icons as Record<string, Icon>)["forwards"]!.width} ${(this.icons as Record<string, Icon>)["forwards"]!.height}" fill="${this.iconcolor}">
-                                    ${(this.icons as Record<string, Icon>)["forwards"]!.svg}
-                                </svg>
-                            </button>
-                        </div>
-                        <div class="pdf_container fsDisp_mediaDisp">
-                            <canvas class="pdf_canvas" />
-                        </div>
-                    </div>`;
+                    // Await the chunk before opening so modal +
+                    // content appear together, as with the static
+                    // import; local views:// chunk, cache after 1st.
+                    const { default: DocReader } = await import("./DocReader.svelte");
                     const newModal = new Modal({
                         type: "custom",
                         title: name,
-                        html: html,
+                        html: "",
                     });
-                    const reader = new DocReader({
-                        modalId: newModal.id,
-                        path: block.path as string,
-                    });
+                    // DocReader renders the exact pdf markup the
+                    // html template used to inject, before the
+                    // buttons container.
+                    const modalEl = document.getElementById(`modal_${newModal.id}`) as HTMLElement;
+                    const reader = flushSync(() =>
+                        mount(DocReader, {
+                            target: modalEl,
+                            anchor: modalEl.lastElementChild as HTMLElement,
+                            props: {
+                                path: block.path as string,
+                                icons: this.icons as Record<string, Icon>,
+                                iconcolor: this.iconcolor,
+                            },
+                        })
+                    ) as { destroy: () => Promise<void> };
                     // Destroy the pdf.js loading task (and its
-                    // worker) when the modal closes; Modal.close() calls
-                    // onclose synchronously at close start.
+                    // worker) when the modal closes; Modal.close()
+                    // calls onclose synchronously at close start.
                     newModal.onclose = () => reader.destroy();
                     break;
                 }
@@ -939,7 +963,7 @@ export class FilesystemDisplay {
         };
 
         this.openMedia = async (name: number | string, path?: string, type?: string) => {
-            let block!: FsEntry, html: string;
+            let block!: FsEntry;
 
             if (typeof name === "number") {
                 block = this.cwd[name] as FsEntry;
@@ -948,115 +972,77 @@ export class FilesystemDisplay {
 
             await this._ensureIcons();
 
-            block!.path = (block!.path as string).replace(/\\/g, "/");
+            if (block) block.path = (block.path as string).replace(/\\/g, "/");
+            const targetPath = path || (block.path as string);
 
-            switch (type || block.type) {
-                case "image":
-                    html = `<img class="fsDisp_mediaDisp" src="${window._encodePathURI(path || (block.path as string))}" draggable="false">`;
-                    break;
-                case "audio":
-                    html = `<div>
-                                <div class="media_container" data-fullscreen="false">
-                                    <audio class="media fsDisp_mediaDisp" preload="auto">
-                                        <source src="${window._encodePathURI(path || (block.path as string))}">
-                                        Unsupported audio format!
-                                    </audio>
-                                    <div class="media_controls" data-state="hidden">
-                                        <div class="playpause media_button" data-state="play">
-                                            <svg viewBox="0 0 ${(this.icons as Record<string, Icon>)["play"]!.width} ${(this.icons as Record<string, Icon>)["play"]!.height}" fill="${this.iconcolor}">
-                                                ${(this.icons as Record<string, Icon>)["play"]!.svg}
-                                            </svg>
-                                        </div>
-                                        <div class="progress_container">
-                                            <div class="progress">
-                                                <span class="progress_bar"></span>
-                                            </div>
-                                        </div>
-                                        <div class="media_time">00:00:00</div>
-                                        <div class="volume_icon">
-                                            <svg viewBox="0 0 ${(this.icons as Record<string, Icon>)["volume"]!.width} ${(this.icons as Record<string, Icon>)["volume"]!.height}" fill="${this.iconcolor}">
-                                                ${(this.icons as Record<string, Icon>)["volume"]!.svg}
-                                            </svg>
-                                        </div>
-                                        <div class="volume">
-                                            <div class="volume_bkg"></div>
-                                            <div class="volume_bar"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>`;
-                    break;
-                case "video":
-                    html = `<div>
-                                <div class="media_container" data-fullscreen="false">
-                                    <video class="media fsDisp_mediaDisp" preload="auto">
-                                        <source src="${window._encodePathURI(path || (block.path as string))}">
-                                        Unsupported video format!
-                                    </video>
-                                    <div class="media_controls" data-state="hidden">
-                                        <div class="playpause media_button" data-state="play">
-                                            <svg viewBox="0 0 ${(this.icons as Record<string, Icon>)["play"]!.width} ${(this.icons as Record<string, Icon>)["play"]!.height}" fill="${this.iconcolor}">
-                                                ${(this.icons as Record<string, Icon>)["play"]!.svg}
-                                            </svg>
-                                        </div>
-                                        <div class="progress_container">
-                                            <div class="progress">
-                                                <span class="progress_bar"></span>
-                                            </div>
-                                        </div>
-                                        <div class="media_time">00:00:00</div>
-                                        <div class="volume_icon">
-                                            <svg viewBox="0 0 ${(this.icons as Record<string, Icon>)["volume"]!.width} ${(this.icons as Record<string, Icon>)["volume"]!.height}" fill="${this.iconcolor}">
-                                                ${(this.icons as Record<string, Icon>)["volume"]!.svg}
-                                            </svg>
-                                        </div>
-                                        <div class="volume">
-                                            <div class="volume_bkg"></div>
-                                            <div class="volume_bar"></div>
-                                        </div>
-                                        <div class="fs media_button" data-state="go-fullscreen">
-                                            <svg viewBox="0 0 ${(this.icons as Record<string, Icon>)["fullscreen"]!.width} ${(this.icons as Record<string, Icon>)["fullscreen"]!.height}" fill="${this.iconcolor}">
-                                                ${(this.icons as Record<string, Icon>)["fullscreen"]!.svg}
-                                            </svg>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>`;
-                    break;
-                default:
-                    throw new Error("fsDisp media displayer: unknown type " + (type || block.type));
+            const mediaType = type || block.type;
+            if (mediaType !== "image" && mediaType !== "audio" && mediaType !== "video") {
+                throw new Error("fsDisp media displayer: unknown type " + mediaType);
             }
+
+            // views:// cannot load an absolute fs path; main
+            // registers the file on the loopback side channel
+            // and hands back a token URL (capability-checked).
+            const mediaSrc = mediaType === "image" ? await window.edex.fs.mediaUrl(targetPath) : "";
+            const MediaPlayer =
+                mediaType === "audio" || mediaType === "video"
+                    ? (await import("./MediaPlayer.svelte")).default
+                    : undefined;
 
             const newModal = new Modal({
                 type: "custom",
                 title: name,
-                html,
+                html: mediaType === "image" ? `<img class="fsDisp_mediaDisp" src="${mediaSrc}" draggable="false">` : "",
             });
-            if (block.type === "audio" || block.type === "video") {
-                new MediaPlayer({
-                    modalId: newModal.id,
-                    path: block.path as string,
-                    type: block.type,
-                    icons: this.icons as Record<string, Icon>,
-                } as { modalId: string; type: string; icons: Record<string, Icon> });
+            if ((mediaType === "audio" || mediaType === "video") && MediaPlayer) {
+                // MediaPlayer renders the exact media markup the
+                // html templates used to inject, before the
+                // buttons container.
+                const modalEl = document.getElementById(`modal_${newModal.id}`) as HTMLElement;
+                flushSync(() =>
+                    mount(MediaPlayer, {
+                        target: modalEl,
+                        anchor: modalEl.lastElementChild as HTMLElement,
+                        props: {
+                            type: mediaType,
+                            path: targetPath,
+                            icons: this.icons as Record<string, Icon>,
+                        },
+                    })
+                );
             }
         };
     }
+
+    start(): void {
+        if (this._started) return;
+        this._started = true;
+        this._deferred = false;
+        this._subscribeAndPoll();
+        this.followTab();
+        // Automatically start indexing supposed beginning CWD
+        // See #365, #392 (hot-reload guard) — as in the class ctor.
+        if (((window.performance.getEntriesByType("navigation")[0] || {}) as { type?: string }).type !== "reload") {
+            this.readFS((window.term[window.currentTerm]!.cwd || window.settings.cwd) as string);
+        }
+    }
+
+    destroy(): void {
+        // Stop any in-flight reveal loop, tick, watcher and listeners.
+        // The class version had no teardown (app-lifetime singleton);
+        // this only runs on component unmount.
+        this._renderToken++;
+        this._timer?.clear();
+        if (this._unsubscribeFsChanged) this._unsubscribeFsChanged();
+        this._unsubscribeFsChanged = null;
+        window.edex.fs.unwatch();
+        this.filesContainer.removeEventListener("click", this._onFilesClick);
+        this.spaceBarEl.removeEventListener("click", this._onSpaceBarClick);
+        const term = window.term[window.currentTerm];
+        if (term) term.oncwdchange = () => {};
+    }
 }
 
-// Interim ESM bridge: classic-script consumers (_renderer.js and
-// friends) still resolve the bare `FilesystemDisplay` global until
-// they import this module; publishing on window keeps that working
-// unchanged.
-if (typeof window !== "undefined") {
-    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-    window.FilesystemDisplay = FilesystemDisplay;
-}
-
-// Guarded dual export: after the bridge flip the renderer has no
-// `module` global (sandboxed); kept for Node-side consumers/tests.
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = {
-        FilesystemDisplay,
-    };
-}
+// Singleton matching the old window.fsDisp instance; _renderer
+// assigns this to window.fsDisp at integration time.
+export const filesystem = new FilesystemState();

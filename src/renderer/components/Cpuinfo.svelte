@@ -1,0 +1,231 @@
+<script lang="ts">
+    import { onDestroy, onMount, tick } from "svelte";
+    import { loadScriptOnce, pollWhileVisible, stopChartsWhenHidden, type PollHandle } from "../../lib/pollWhileVisible.js";
+
+    // Minimal shapes of the lazily loaded smoothie.js objects.
+    type TimeSeriesLike = { append: (time: number, value: number) => void };
+    type SmoothieChartLike = {
+        addTimeSeries: (series: TimeSeriesLike, options: { lineWidth: number; strokeStyle: string }) => void;
+        streamTo: (canvas: HTMLElement | null, delay: number) => void;
+        stop: () => void;
+        start: () => void;
+    };
+    type RendererGlobals = {
+        si: {
+            cpu: () => Promise<{ cores: number; manufacturer: string; brand: string }>;
+            currentLoad: () => Promise<{ cpus?: { load: number }[] }>;
+            cpuTemperature: () => Promise<{ max: number }>;
+            cpuCurrentSpeed: () => Promise<{ avg: number; max: number }>;
+            processesCount: () => Promise<{ all: number }>;
+        };
+        theme: { r: number; g: number; b: number };
+        edexAppInfo: { platform: string };
+        TimeSeries: new () => TimeSeriesLike;
+        SmoothieChart: new (options: unknown) => SmoothieChartLike;
+    };
+    const w = window as unknown as RendererGlobals;
+
+    const isWin = w.edexAppInfo.platform === "win32";
+
+    let ready = $state(false);
+    let cpuName = $state("");
+    let divide = $state(0);
+    let cores = $state(0);
+    let usage0 = $state("Avg. --%");
+    let usage1 = $state("Avg. --%");
+    let temp = $state("--°C");
+    let speedMin = $state("--GHz");
+    let speedMax = $state("--GHz");
+    let tasks = $state("---");
+
+    let series: TimeSeriesLike[] = [];
+    let charts: SmoothieChartLike[] = [];
+    let stopChartsCleanup: (() => void) | undefined;
+    let updatingCPUload = false;
+    let updatingCPUspeed = false;
+    let updatingCPUtasks = false;
+    let loadUpdater: PollHandle | undefined;
+    let tempUpdater: PollHandle | undefined;
+    let speedUpdater: PollHandle | undefined;
+    let tasksUpdater: PollHandle | undefined;
+    let destroyed = false;
+
+    export function updateCPUload(): void {
+        if (updatingCPUload) return;
+        updatingCPUload = true;
+        w.si
+            .currentLoad()
+            .then((data) => {
+                const average: [number[], number[]] = [[], []];
+
+                if (!data.cpus) return; // Prevent memleak in rare case where systeminformation takes extra time to retrieve CPU info (see github issue #216)
+
+                data.cpus.forEach((e, i) => {
+                    series[i]?.append(new Date().getTime(), e.load);
+
+                    if (i < divide) {
+                        average[0].push(e.load);
+                    } else {
+                        average[1].push(e.load);
+                    }
+                });
+                average.forEach((stats, i) => {
+                    if (!stats.length) return; // fallback shape: keep "Avg. --%", never NaN%
+                    const avg = Math.round(stats.reduce((a, b) => a + b, 0) / stats.length);
+                    if (i === 0) usage0 = `Avg. ${avg}%`;
+                    else usage1 = `Avg. ${avg}%`;
+                });
+            })
+            .finally(() => {
+                updatingCPUload = false;
+            });
+    }
+    export function updateCPUtemp(): void {
+        w.si.cpuTemperature().then((data) => {
+            // max: null (no sensor) renders "null°C" as before;
+            // only a missing field keeps the placeholder.
+            temp = data.max === undefined ? "--°C" : `${data.max}°C`;
+        });
+    }
+    export function updateCPUspeed(): void {
+        if (updatingCPUspeed) return;
+        updatingCPUspeed = true;
+        w.si
+            .cpuCurrentSpeed()
+            .then((data) => {
+                speedMin = data.avg === undefined ? "--GHz" : `${data.avg}GHz`;
+                speedMax = data.max === undefined ? "--GHz" : `${data.max}GHz`;
+            })
+            .finally(() => {
+                updatingCPUspeed = false;
+            });
+    }
+    export function updateCPUtasks(): void {
+        if (updatingCPUtasks) return;
+        updatingCPUtasks = true;
+        w.si
+            .processesCount()
+            .then((data) => {
+                tasks = data.all === undefined ? "---" : `${data.all}`;
+            })
+            .finally(() => {
+                updatingCPUtasks = false;
+            });
+    }
+
+    onMount(() => {
+        // Smoothie loads lazily at first chart use, not before
+        // first paint; cpu() is async anyway, so this is free.
+        // A timed-out cpu() answers the proxy fallback (cores: 0);
+        // building on it pins divide/series at 0 for the session,
+        // so wait for a real core count instead.
+        const loadCpu = async (): Promise<{ cores: number; manufacturer: string; brand: string }> => {
+            let data = await w.si.cpu();
+            while (!data.cores && !destroyed) {
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+                data = await w.si.cpu();
+            }
+            return data;
+        };
+        Promise.all([loadCpu(), loadScriptOnce("node_modules/smoothie/smoothie.js")]).then(async ([data]) => {
+            if (destroyed) return;
+            const TimeSeries = w.TimeSeries;
+            const SmoothieChart = w.SmoothieChart;
+            divide = Math.floor(data.cores / 2);
+            cores = data.cores;
+
+            let name = data.manufacturer + data.brand;
+            name = name.slice(0, 30);
+            const lastSpace = name.lastIndexOf(" ");
+            if (lastSpace > 0) name = name.slice(0, lastSpace);
+            cpuName = name;
+            if (isWin) temp = String(data.cores);
+            ready = true;
+            await tick();
+            if (destroyed) return;
+
+            for (let i = 0; i < 2; i++) {
+                charts.push(
+                    new SmoothieChart({
+                        limitFPS: 15,
+                        responsive: true,
+                        millisPerPixel: 50,
+                        grid: {
+                            fillStyle: "transparent",
+                            strokeStyle: "transparent",
+                            verticalSections: 0,
+                            borderVisible: false,
+                        },
+                        labels: {
+                            disabled: true,
+                        },
+                        yRangeFunction: () => {
+                            return { min: 0, max: 100 };
+                        },
+                    })
+                );
+            }
+
+            for (let i = 0; i < data.cores; i++) {
+                // Create TimeSeries
+                series.push(new TimeSeries());
+
+                const serie = series[i] as TimeSeriesLike;
+                const options = {
+                    lineWidth: 1.7,
+                    strokeStyle: `rgb(${w.theme.r},${w.theme.g},${w.theme.b})`,
+                };
+
+                if (i < divide) {
+                    (charts[0] as SmoothieChartLike).addTimeSeries(serie, options);
+                } else {
+                    (charts[1] as SmoothieChartLike).addTimeSeries(serie, options);
+                }
+            }
+
+            for (let i = 0; i < 2; i++) {
+                (charts[i] as SmoothieChartLike).streamTo(document.getElementById(`mod_cpuinfo_canvas_${i}`), 500);
+            }
+            stopChartsCleanup = stopChartsWhenHidden(charts);
+
+            // Init updater
+            updatingCPUload = false;
+            updateCPUload();
+            if (!isWin) {
+                updateCPUtemp();
+            }
+            updatingCPUspeed = false;
+            updateCPUspeed();
+            updatingCPUtasks = false;
+            updateCPUtasks();
+            loadUpdater = pollWhileVisible(() => {
+                updateCPUload();
+            }, 1000);
+            if (!isWin) {
+                tempUpdater = pollWhileVisible(() => {
+                    updateCPUtemp();
+                }, 5000);
+            }
+            // Speed label at 2s; the load chart above
+            // stays 1s. Matches the main poll schedule.
+            speedUpdater = pollWhileVisible(() => {
+                updateCPUspeed();
+            }, 2000);
+            tasksUpdater = pollWhileVisible(() => {
+                updateCPUtasks();
+            }, 5000);
+        });
+    });
+
+    onDestroy(() => {
+        destroyed = true;
+        loadUpdater?.clear();
+        tempUpdater?.clear();
+        speedUpdater?.clear();
+        tasksUpdater?.clear();
+        stopChartsCleanup?.();
+        charts.forEach((chart) => chart.stop());
+    });
+</script>
+
+<div id="mod_cpuinfo">{#if ready}<div id="mod_cpuinfo_innercontainer"><h1>CPU USAGE<i>{cpuName}</i></h1><div><h1>{"# "}<em>1</em>{" - "}<em>{divide}</em><br /><i id="mod_cpuinfo_usagecounter0">{usage0}</i></h1><canvas id="mod_cpuinfo_canvas_0" height="60"></canvas></div><div><h1>{"# "}<em>{divide + 1}</em>{" - "}<em>{cores}</em><br /><i id="mod_cpuinfo_usagecounter1">{usage1}</i></h1><canvas id="mod_cpuinfo_canvas_1" height="60"></canvas></div><div><div><h1>{isWin ? "CORES" : "TEMP"}<br /><i id="mod_cpuinfo_temp">{temp}</i></h1></div><div><h1>SPD<br /><i id="mod_cpuinfo_speed_min">{speedMin}</i></h1></div><div><h1>MAX<br /><i id="mod_cpuinfo_speed_max">{speedMax}</i></h1></div><div><h1>TASKS<br /><i id="mod_cpuinfo_tasks">{tasks}</i></h1></div></div></div>{/if}</div>

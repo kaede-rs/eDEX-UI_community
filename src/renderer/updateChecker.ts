@@ -1,9 +1,4 @@
-declare global {
-    interface Window {
-        UpdateChecker: typeof UpdateChecker;
-    }
-}
-declare const module: { exports: Record<string, unknown> } | undefined;
+import { Modal } from "./components/modalApi.js";
 
 export class UpdateChecker {
     constructor() {
@@ -54,20 +49,4 @@ export class UpdateChecker {
         window.edex.log.log("note", "UpdateChecker: Could not fetch latest release from GitHub's API.");
         window.edex.log.log("debug", `Error: ${e}`);
     }
-}
-
-// Interim ESM bridge: classic-script consumers (_renderer.js and
-// friends) still resolve the bare `UpdateChecker` global until they import
-// this module; publishing on window keeps that working unchanged.
-if (typeof window !== "undefined") {
-    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-    window.UpdateChecker = UpdateChecker;
-}
-
-// Guarded dual export: after the bridge flip the renderer has no
-// `module` global (sandboxed); kept for Node-side consumers/tests.
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = {
-        UpdateChecker,
-    };
 }

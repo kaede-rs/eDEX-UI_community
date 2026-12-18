@@ -1,0 +1,206 @@
+<script lang="ts">
+    import { onDestroy, onMount } from "svelte";
+    import { pollWhileVisible, type PollHandle } from "../../lib/pollWhileVisible.js";
+
+    // Svelte port of classes/netstat.class.ts. Markup, ids, child
+    // order (positional CSS selectors), 2s poll and update logic
+    // identical, including its fall-through quirks; global CSS
+    // untouched. Other panels read window.mods.netstat.offline /
+    // .iface / .ipinfo and call .geoLookup(), so onMount publishes
+    // a compat object with live getters there.
+    type NetworkInterface = {
+        iface: string;
+        operstate: string;
+        internal: boolean;
+        ip4: string;
+        mac: string;
+    };
+
+    let iname = $state("");
+    let stateText = $state("UNKNOWN");
+    let ipv4Text = $state("--.--.--.--");
+    let pingText = $state("--ms");
+
+    let offline = false;
+    const lastconn = { finished: false }; // Prevent geoip lookup attempt until maxminddb is loaded
+    let iface: string | null = null;
+    const failedAttempts: Record<string, number> = {};
+    let runsBeforeGeoIPUpdate = 0;
+    let pollCount = 0;
+    let internalIPv4: string | undefined;
+    let ipinfo: { ip: string; geo: unknown } | undefined;
+    let lastPing: number | undefined;
+    let lastPingOffline = false;
+    let infoUpdater: PollHandle | undefined;
+
+    export function getIface(): string | null {
+        return iface;
+    }
+
+    export function isOffline(): boolean {
+        return offline;
+    }
+
+    export function getIpinfo(): { ip: string; geo: unknown } | undefined {
+        return ipinfo;
+    }
+
+    // GeoIP lives in main (edex.geo). lookup() returns the location
+    // object for an IP (or null); ready() reports whether the
+    // MaxMind reader is loaded. lastconn.finished means the DB is
+    // ready (as before).
+    export async function geoLookup(ip: string): Promise<unknown> {
+        try {
+            return await window.edex.geo.lookup(ip);
+        } catch {
+            return null;
+        }
+    }
+
+    export async function updateInfo(): Promise<void> {
+        if (document.hidden) return;
+        // The GeoIP DB loads lazily in main; poll its readiness until
+        // the first successful check, exactly like the old
+        // geolite2.open() callback set lastconn.finished.
+        if (!lastconn.finished) {
+            lastconn.finished = await window.edex.geo.ready();
+        }
+        window.si.networkInterfaces().then(async (data: NetworkInterface[]) => {
+            let offlineNow = false;
+
+            let net = data[0] as NetworkInterface;
+            let netID = 0;
+
+            if (typeof window.settings.iface === "string") {
+                while (net.iface !== window.settings.iface) {
+                    netID++;
+                    if (data[netID]) {
+                        net = data[netID] as NetworkInterface;
+                    } else {
+                        // No detected interface has the custom iface name, fallback to automatic detection on next loop
+                        window.settings.iface = false;
+                        return false;
+                    }
+                }
+            } else {
+                // Find the first external, IPv4 connected networkInterface that has a MAC address set
+
+                while (net.operstate !== "up" || net.internal === true || net.ip4 === "" || net.mac === "") {
+                    netID++;
+                    if (data[netID]) {
+                        net = data[netID] as NetworkInterface;
+                    } else {
+                        // No external connection!
+                        iface = null;
+                        iname = "Interface: (offline)";
+
+                        offline = true;
+                        stateText = "OFFLINE";
+                        ipv4Text = "--.--.--.--";
+                        pingText = "--ms";
+                        break;
+                    }
+                }
+            }
+
+            if (net.ip4 !== internalIPv4) runsBeforeGeoIPUpdate = 0;
+
+            iface = net.iface;
+            internalIPv4 = net.ip4;
+            iname = "Interface: " + net.iface;
+
+            if (net.ip4 !== "127.0.0.1") {
+                if (
+                    window.settings.externalIpLookup !== false &&
+                    runsBeforeGeoIPUpdate === 0 &&
+                    lastconn.finished
+                ) {
+                    try {
+                        const ip = await window.edex.net.getExternalIp(net.ip4);
+                        const geo = await geoLookup(ip);
+                        // A null geo (private/IPv6-without-record IP)
+                        // is not an error: show the IP anyway and back
+                        // off like a success, instead of throwing and
+                        // retrying (and logging) every poll.
+                        ipinfo = { ip, geo };
+
+                        // The IPv4 cell fits 15 chars; an IPv6
+                        // external address would overflow into
+                        // PING. Show two segments plus ellipsis
+                        // (<=11 chars) so a gap remains before
+                        // PING. Label only - ipinfo keeps the
+                        // full address for geo/globe.
+                        ipv4Text = ip.length > 15 ? ip.split(":").slice(0, 2).join(":") + ":…" : ip;
+
+                        runsBeforeGeoIPUpdate = 10;
+                    } catch (e) {
+                        const attempts = (failedAttempts[String(e)] || 0) + 1;
+                        failedAttempts[String(e)] = attempts;
+                        if (attempts > 2) return false;
+                        console.warn(e);
+                        window.edex.log.log("note", "NetStat: Error parsing data from myexternalip.com");
+                        window.edex.log.log("debug", `Error: ${e}`);
+                    }
+                } else if (runsBeforeGeoIPUpdate !== 0) {
+                    runsBeforeGeoIPUpdate = runsBeforeGeoIPUpdate - 1;
+                }
+
+                // Ping at 4s, not every 2s poll: it is a TCP
+                // connect + IPC round trip for a label that
+                // changes slowly. Offline state still refreshes
+                // on the ping cadence; interface/IP at 2s.
+                pollCount++;
+                let p: number | undefined;
+                if (pollCount % 2 === 0 && lastPing !== undefined) {
+                    offlineNow = lastPingOffline === true;
+                    p = lastPing;
+                } else {
+                    p = (await window.edex.net.ping(window.settings.pingAddr || "1.1.1.1", 80, net.ip4).catch(() => {
+                        offlineNow = true;
+                    })) as number | undefined;
+                    lastPing = p;
+                    lastPingOffline = offlineNow;
+                }
+
+                offline = offlineNow;
+                if (offlineNow) {
+                    stateText = "OFFLINE";
+                    ipv4Text = "--.--.--.--";
+                    pingText = "--ms";
+                } else {
+                    stateText = "ONLINE";
+                    pingText = Math.round(p as number) + "ms";
+                }
+            }
+        });
+    }
+
+    onMount(() => {
+        if (window.mods) {
+            // Compat for conninfo/locationGlobe, which read these
+            // fields off window.mods.netstat exactly as before.
+            window.mods.netstat = {
+                get iface() {
+                    return iface;
+                },
+                get offline() {
+                    return offline;
+                },
+                get ipinfo() {
+                    return ipinfo;
+                },
+                geoLookup,
+                updateInfo,
+            };
+        }
+        void updateInfo();
+        infoUpdater = pollWhileVisible(() => {
+            void updateInfo();
+        }, 2000);
+    });
+    onDestroy(() => {
+        infoUpdater?.clear();
+    });
+</script>
+
+<div id="mod_netstat"><div id="mod_netstat_inner"><h1>NETWORK STATUS<i id="mod_netstat_iname">{iname}</i></h1><div id="mod_netstat_innercontainer"><div><h1>STATE</h1><h2>{stateText}</h2></div><div><h1>IPv4</h1><h2>{ipv4Text}</h2></div><div><h1>PING</h1><h2>{pingText}</h2></div></div></div></div>

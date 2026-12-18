@@ -1,0 +1,361 @@
+// Shell construction and the initUI animation sequence: tab
+// strip + terminal clients, columns, filesystem/keyboard
+// reveal, panel fade. Delay tables and DOM construction order
+// are unchanged from the Vanilla renderer.
+import { flushSync, mount } from "svelte";
+import { loadScriptOnce } from "../lib/pollWhileVisible.js";
+import { _delay, removeIntroSkip, runtime } from "./context.js";
+import { initPanels } from "./panels.js";
+import { initKeyboard } from "./keyboard.js";
+import { UpdateChecker } from "./updateChecker.js";
+import { getDisplayName } from "./components/BootLog.svelte";
+import Filesystem from "./components/Filesystem.svelte";
+import { filesystem } from "./components/filesystemState.js";
+import TerminalClient, { type TerminalClientHandle } from "./components/TerminalClient.svelte";
+import type { TerminalSpawnResult } from "../shared/rpcSchema.js";
+
+// Build the tab strip + main terminal client. Called at the very
+// start of initUI so connection overlaps the intro animation.
+// xterm UMD bundles (~490KB) load in parallel with boot IPC /
+// intro instead of blocking first paint in ui.html head.
+// createMainTerminal waits for this via prepareEarlyTerminal.
+export const XTERM_SCRIPTS = [
+    "node_modules/@xterm/xterm/lib/xterm.js",
+    "node_modules/@xterm/addon-attach/lib/addon-attach.js",
+    "node_modules/@xterm/addon-fit/lib/addon-fit.js",
+] as const;
+const xtermReady = Promise.all(XTERM_SCRIPTS.map((src) => loadScriptOnce(src)));
+xtermReady.catch(() => {}); // awaited in prepareEarlyTerminal
+let mainTerminalReady: Promise<void> | null = null;
+export function prepareEarlyTerminal(): Promise<void> | null {
+    if (document.getElementById("main_shell")) return mainTerminalReady;
+    document.body.insertAdjacentHTML(
+        "beforeend",
+        `<section id="main_shell" style="height:0%;width:0%;opacity:0;margin-bottom:30vh;" data-augmented-ui="bl-clip tr-clip border">
+        <h3 class="title" style="opacity:0;"><p>TERMINAL</p><p>MAIN SHELL</p></h3>
+        <h1 id="main_shell_greeting"></h1>
+    </section>`
+    );
+    mainTerminalReady = xtermReady.then(() => createMainTerminal());
+    return mainTerminalReady;
+}
+
+export function createMainTerminal(): void {
+    if (window.term && window.term[0]) return;
+    const shellContainer = document.getElementById("main_shell") as HTMLElement;
+    shellContainer.insertAdjacentHTML(
+        "beforeend",
+        `
+        <ul id="main_shell_tabs">
+            <li id="shell_tab0" data-shell-tab="0" class="active"><p>MAIN SHELL</p></li>
+            <li id="shell_tab1" data-shell-tab="1"><p>EMPTY</p></li>
+            <li id="shell_tab2" data-shell-tab="2"><p>EMPTY</p></li>
+            <li id="shell_tab3" data-shell-tab="3"><p>EMPTY</p></li>
+            <li id="shell_tab4" data-shell-tab="4"><p>EMPTY</p></li>
+        </ul>
+        <div id="main_shell_innercontainer">
+            <pre id="terminal0" class="active"></pre>
+            <pre id="terminal1"></pre>
+            <pre id="terminal2"></pre>
+            <pre id="terminal3"></pre>
+            <pre id="terminal4"></pre>
+        </div>`
+    );
+    (document.getElementById("main_shell_tabs") as HTMLElement).addEventListener("click", (e) => {
+        const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-shell-tab]");
+        if (tab) window.focusShellTab(Number(tab.dataset.shellTab));
+    });
+    const mainTerm = {} as TerminalClientHandle;
+    // flushSync mount: handle.term must be usable on return
+    // (writeln below), as with the class constructor.
+    flushSync(() =>
+        mount(TerminalClient, {
+            target: document.getElementById("terminal0") as HTMLElement,
+            props: {
+                handle: mainTerm,
+                options: {
+                    role: "client",
+                    parentId: "terminal0",
+                    port: runtime.appInfo.terminalPort || window.settings.port || 3000,
+                    // Main may still be starting, or may move the
+                    // terminal to the next port on a bind conflict;
+                    // the client retries and re-reads the actual
+                    // port (see TerminalClient.svelte).
+                    retryConnect: true,
+                },
+            },
+        })
+    );
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+    window.term = {
+        0: mainTerm,
+    };
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+    window.currentTerm = 0;
+    mainTerm.onprocesschange = (p: string) => {
+        const label = document.createElement("p");
+        label.textContent = `MAIN - ${p}`;
+        (document.getElementById("shell_tab0") as HTMLElement).replaceChildren(label);
+    };
+    mainTerm.term.writeln(
+        "\x1b[1m" + `Welcome to eDEX-UI v${runtime.appInfo.version} - ${runtime.appInfo.runtimeVersion}` + "\x1b[0m"
+    );
+}
+
+// Create the UI's html structure and initialize the terminal client and the keyboard
+// initUI split into shell construction, keyboard, panels and
+// terminal reveal. Animation order/delays are unchanged for
+// viewers who do not skip; keyboard creation now runs parallel
+// with the shell-expand delays, and the terminal is revealed +
+// focused as soon as the shell reaches final size (before the
+// greeting/keyboard animation finishes) instead of after it.
+export function buildShell(): void {
+    prepareEarlyTerminal();
+    const shell = document.getElementById("main_shell") as HTMLElement;
+    shell.insertAdjacentHTML(
+        "beforebegin",
+        `<section class="mod_column" id="mod_column_left">
+        <h3 class="title"><p>PANEL</p><p>SYSTEM</p></h3>
+    </section>`
+    );
+    shell.insertAdjacentHTML(
+        "afterend",
+        `<section class="mod_column" id="mod_column_right">
+        <h3 class="title"><p>PANEL</p><p>NETWORK</p></h3>
+    </section>`
+    );
+    // Filesystem/keyboard sections start hidden and zero-width:
+    // body is a wrapping flex row centered on its contents, so a
+    // full-width invisible keyboard (55.5vw) or the filesystem
+    // margin would share the shell's row while it expands and
+    // push the shell left of center until it wraps. Inline styles
+    // are cleared at reveal, restoring the final layout.
+    // Filesystem skeleton mounts deferred (start() at the old
+    // FilesystemDisplay construction point in initUI); the
+    // keyboard section is a placeholder the Keyboard component
+    // replaces at initKeyboard, same position/style.
+    flushSync(() => mount(Filesystem, { target: document.body, props: { deferred: true } }));
+    document.body.insertAdjacentHTML(
+        "beforeend",
+        `
+    <section id="keyboard" style="opacity:0; width: 0px; overflow: hidden;">
+    </section>`
+    );
+}
+
+export function revealTerminal(): void {
+    // Shell is at final size: fit + focus now, before the
+    // greeting/keyboard animation completes, so the user can
+    // type seconds earlier. Same end state as before.
+    const mainTerm = window.term[0] as TerminalClientHandle;
+    mainTerm.fit();
+    // When animation is skipped, reveal can happen while the
+    // shell's CSS size transition is still running and fit()
+    // measures a near-zero box (observed: 3 columns, welcome
+    // text wrapped per-character). Refit once layout settles;
+    // harmless when not skipping (same dimensions, no resize).
+    setTimeout(() => {
+        if (window.term && window.term[0]) window.term[0].fit();
+    }, 700);
+    mainTerm.term.focus();
+    // The honest user-facing milestone: "terminal usable" in the
+    // main log is the socket connect while the shell was still
+    // invisible, seconds before this reveal + focus.
+    window.edex.app.bootTiming("terminal visible + focused", performance.now(), performance.timeOrigin);
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+    window.onmouseup = () => {
+        if (window.keyboard && window.keyboard.linkedToTerm)
+            (window.term[window.currentTerm] as TerminalClientHandle).term.focus();
+    };
+    removeIntroSkip();
+}
+
+export async function initUI(): Promise<void> {
+    buildShell();
+
+    // Create + connect the terminal NOW, in parallel with the
+    // intro animation delays below: the shell is invisible
+    // (height/opacity 0) until the animation reveals it, so
+    // appearance is unchanged but the socket/shell are ready
+    // seconds earlier instead of after serial delays. Keyboard
+    // creation overlaps the same delays.
+    createMainTerminal();
+    const keyboardReady = initKeyboard();
+    keyboardReady.catch(() => {}); // awaited below; no unhandled rejection meanwhile
+
+    await _delay(10);
+
+    window.audioManager.expand.play();
+    (document.getElementById("main_shell") as HTMLElement).setAttribute("style", "height:0%;margin-bottom:30vh;");
+
+    await _delay(500);
+
+    (document.getElementById("main_shell") as HTMLElement).setAttribute("style", "margin-bottom: 30vh;");
+    (document.querySelector("#main_shell > h3.title") as HTMLElement).setAttribute("style", "");
+
+    await _delay(700);
+
+    (document.getElementById("main_shell") as HTMLElement).setAttribute("style", "opacity: 0;");
+    await keyboardReady;
+    await prepareEarlyTerminal();
+
+    await _delay(10);
+
+    (document.getElementById("main_shell") as HTMLElement).setAttribute("style", "");
+
+    await _delay(270);
+
+    const greeter = document.getElementById("main_shell_greeting") as HTMLElement;
+
+    getDisplayName().then((user: string | null) => {
+        greeter.append(document.createTextNode(user ? "Welcome back, " : "Welcome back"));
+        if (user) {
+            const em = document.createElement("em");
+            em.textContent = user;
+            greeter.appendChild(em);
+        }
+    });
+
+    greeter.setAttribute("style", "opacity: 1;");
+
+    (document.getElementById("filesystem") as HTMLElement).setAttribute("style", "");
+    (document.getElementById("keyboard") as HTMLElement).setAttribute("style", "");
+    (document.getElementById("keyboard") as HTMLElement).setAttribute("class", "animation_state_1");
+    window.audioManager.keyboard.play();
+
+    // Terminal reveal + focus ahead of the greeting/keyboard
+    // animation tail (100+1000+100+400ms) and panel fade.
+    revealTerminal();
+
+    await _delay(100);
+
+    (document.getElementById("keyboard") as HTMLElement).setAttribute("class", "animation_state_1 animation_state_2");
+
+    await _delay(1000);
+
+    greeter.setAttribute("style", "opacity: 0;");
+
+    await _delay(100);
+
+    (document.getElementById("keyboard") as HTMLElement).setAttribute("class", "");
+
+    await _delay(400);
+
+    greeter.remove();
+
+    initPanels();
+
+    await _delay(100);
+
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+    window.fsDisp = filesystem;
+    filesystem.start();
+
+    await _delay(200);
+
+    (document.getElementById("filesystem") as HTMLElement).setAttribute("style", "opacity: 1;");
+
+    // Sync fsDisp with the terminal cwd (early terminal creation
+    // may have reported it before fsDisp existed; also covers
+    // hot reload).
+    (window.term[window.currentTerm] as TerminalClientHandle).resendCWD();
+
+    await _delay(200);
+
+    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+    window.updateCheck = new UpdateChecker();
+    // Final refit at settled layout (skip path especially).
+    if (window.term && window.term[0]) window.term[0].fit();
+}
+
+// eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+window.focusShellTab = async (tabIndex: number): Promise<void> => {
+    window.audioManager.folder.play();
+
+    const tabTerm = window.term[tabIndex];
+    if (tabIndex !== window.currentTerm && tabTerm) {
+        // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
+        window.currentTerm = tabIndex;
+
+        document.querySelectorAll(`ul#main_shell_tabs > li:not(:nth-child(${tabIndex + 1}))`).forEach((e) => {
+            e.setAttribute("class", "");
+        });
+        (document.getElementById("shell_tab" + tabIndex) as HTMLElement).setAttribute("class", "active");
+
+        document
+            .querySelectorAll(`div#main_shell_innercontainer > pre:not(:nth-child(${tabIndex + 1}))`)
+            .forEach((e) => {
+                e.setAttribute("class", "");
+            });
+        (document.getElementById("terminal" + tabIndex) as HTMLElement).setAttribute("class", "active");
+
+        tabTerm.fit();
+        tabTerm.term.focus();
+        tabTerm.resendCWD();
+
+        window.fsDisp.followTab();
+    } else if (tabIndex > 0 && tabIndex <= 4 && tabTerm !== null && typeof tabTerm !== "object") {
+        window.term[tabIndex] = null;
+
+        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
+        (document.getElementById("shell_tab" + tabIndex) as HTMLElement).innerHTML = "<p>LOADING...</p>";
+        let res: TerminalSpawnResult;
+        try {
+            res = await window.edex.terminal.spawn();
+        } catch (err) {
+            res = { ok: false, error: (err as Error).message };
+        }
+        if (!res.ok) {
+            console.warn(`Extra terminal spawn failed: ${res.error || "unknown error"}`);
+            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
+            (document.getElementById("shell_tab" + tabIndex) as HTMLElement).innerHTML = "<p>ERROR</p>";
+            delete window.term[tabIndex]; // allow retry on next click
+        } else {
+            const port = res.port;
+
+            const extraTerm = {} as TerminalClientHandle;
+            flushSync(() =>
+                mount(TerminalClient, {
+                    target: document.getElementById("terminal" + tabIndex) as HTMLElement,
+                    props: {
+                        handle: extraTerm,
+                        options: {
+                            role: "client",
+                            parentId: "terminal" + tabIndex,
+                            ...(port !== undefined ? { port } : {}),
+                        },
+                    },
+                })
+            );
+            window.term[tabIndex] = extraTerm;
+            extraTerm.onclose = () => {
+                // Double-fire / stale-tab guard: only the terminal
+                // still registered for this tab tears it down, once.
+                if (window.term[tabIndex] !== extraTerm) return;
+                delete window.term[tabIndex];
+                extraTerm.onprocesschange = undefined;
+                // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
+                (document.getElementById("shell_tab" + tabIndex) as HTMLElement).innerHTML = "<p>EMPTY</p>";
+                // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
+                (document.getElementById("terminal" + tabIndex) as HTMLElement).innerHTML = "";
+                (extraTerm.term as unknown as { dispose: () => void }).dispose();
+                // Only a visible tab's disconnect moves focus; a
+                // background tab dying must not yank the user away
+                // from the tab they are looking at.
+                if (window.currentTerm === tabIndex) window.useAppShortcut("PREVIOUS_TAB");
+            };
+
+            extraTerm.onprocesschange = (p: string) => {
+                const label = document.createElement("p");
+                label.textContent = `#${tabIndex + 1} - ${p}`;
+                (document.getElementById("shell_tab" + tabIndex) as HTMLElement).replaceChildren(label);
+            };
+
+            // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
+            (document.getElementById("shell_tab" + tabIndex) as HTMLElement).innerHTML = `<p>::${port}</p>`;
+            setTimeout(() => {
+                window.focusShellTab(tabIndex);
+            }, 500);
+        }
+    }
+};

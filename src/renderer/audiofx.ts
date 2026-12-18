@@ -1,9 +1,4 @@
-declare global {
-    interface Window {
-        AudioManager: typeof AudioManager;
-    }
-}
-declare const module: { exports: Record<string, unknown> } | undefined;
+import { loadScriptOnce } from "../lib/pollWhileVisible.js";
 
 type SoundLike = { play: () => boolean; _isStub?: boolean };
 
@@ -17,6 +12,11 @@ export class AudioManager {
         // paint. Sounds are stubs until it arrives: play() calls made
         // during the boot log queue onto the load promise, so no
         // early sound is dropped. Only play() is used by callers.
+        // preload split is deliberate: boot/keypress-path sounds
+        // (stdout, granted, keyboard, theme, expand, panels) keep
+        // Howler's preload:true so first play has no fetch+decode
+        // latency (panel stagger/expand/key clicks would audibly
+        // lag); rare/event sounds defer loading to first play.
         const sounds = {
             stdout: { src: ["assets/audio/stdout.wav"], volume: 0.4 },
             stdin: { src: ["assets/audio/stdin.wav"], preload: false, volume: 0.4 },
@@ -44,6 +44,11 @@ export class AudioManager {
                         this[name] = new Howl(opts);
                     }
                     Howler.volume(window.settings.audioVolume);
+                    // Belt to the autoplay-policy flag's braces: if
+                    // the context still starts suspended, ask for
+                    // resume now; Howler's own unlock listeners
+                    // cover the first real gesture.
+                    void Howler.ctx?.resume?.().catch(() => {});
                 } else {
                     Howler.volume(0.0);
                 }
@@ -78,20 +83,4 @@ export class AudioManager {
             },
         });
     }
-}
-
-// Interim ESM bridge: classic-script consumers (_renderer.js and
-// friends) still resolve the bare `AudioManager` global until they import
-// this module; publishing on window keeps that working unchanged.
-if (typeof window !== "undefined") {
-    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-    window.AudioManager = AudioManager;
-}
-
-// Guarded dual export: after the bridge flip the renderer has no
-// `module` global (sandboxed); kept for Node-side consumers/tests.
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = {
-        AudioManager,
-    };
 }

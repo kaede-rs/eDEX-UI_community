@@ -1,90 +1,66 @@
-declare global {
-    interface Window {
-        Toplist: typeof Toplist;
-    }
-}
-declare const module: { exports: Record<string, unknown> } | undefined;
+<script lang="ts">
+    import { onDestroy, onMount } from "svelte";
+    import { pollWhileVisible, type PollHandle } from "../../lib/pollWhileVisible.js";
 
-type Proc = {
-    pid: number;
-    name: string;
-    user: string;
-    cpu: number;
-    mem: number;
-    state: string;
-    started: string;
-    runtime: Date;
-};
+    type Proc = {
+        pid: number;
+        name: string;
+        user: string;
+        cpu: number;
+        mem: number;
+        state: string;
+        started: string;
+        runtime: Date;
+    };
+    type RendererGlobals = {
+        si: {
+            processesTop: () => Promise<{ list: Proc[] }>;
+            processesAggTop: () => Promise<{ list: Proc[] }>;
+            processes: () => Promise<{ list: Proc[] }>;
+        };
+        settings: { excludeThreadsFromToplist?: boolean };
+        keyboard: { detach: () => void; attach: () => void };
+        term: Record<number, { term: { focus: () => void } }>;
+        currentTerm: number;
+        _escapeHtml: (text: unknown) => string;
+        Modal: new (
+            options: { type: string; title: string; html: string },
+            onClose: () => void
+        ) => unknown;
+    };
+    const w = window as unknown as RendererGlobals;
 
-export class Toplist {
-    declare parent: HTMLElement;
-    declare _element: HTMLDivElement;
-    declare currentlyUpdating: boolean;
-    declare listUpdater: number;
+    let rows = $state<Proc[]>([]);
 
-    constructor(parentId: string) {
-        if (!parentId) throw new Error("Missing parameters");
+    let currentlyUpdating = false;
+    let listUpdater: PollHandle | undefined;
+    let modalUpdater: PollHandle | undefined;
+    let modalRemoved: (() => void) | undefined;
 
-        // Create DOM
-        this.parent = document.getElementById(parentId) as HTMLElement;
-        this._element = document.createElement("div");
-        this._element.setAttribute("id", "mod_toplist");
-        // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
-        this._element.innerHTML = `<h1>TOP PROCESSES<i>PID | NAME | CPU | MEM</i></h1><br>
-        <table id="mod_toplist_table"></table>`;
-        this._element.onclick = this.processList;
+    export function updateList(): void {
+        if (currentlyUpdating) return;
 
-        this.parent.append(this._element);
-
-        this.currentlyUpdating = false;
-
-        this.updateList();
-        this.listUpdater = pollWhileVisible(() => {
-            this.updateList();
-        }, 2000);
-    }
-    updateList(): void {
-        if (this.currentlyUpdating) return;
-
-        this.currentlyUpdating = true;
+        currentlyUpdating = true;
         // excludeThreads merging happens in main now
         // (processesAggTop): the full process list no
         // longer crosses IPC every 2s just to be merged here. The
         // process-list modal below still uses full processes().
-        const method = window.settings.excludeThreadsFromToplist === true ? "processesAggTop" : "processesTop";
-        window.si[method]()
-            .then((data: { list: Proc[] }) => {
-                const list = data.list
+        const method = w.settings.excludeThreadsFromToplist === true ? "processesAggTop" : "processesTop";
+        w.si[method]()
+            .then((data) => {
+                rows = data.list
                     .sort((a, b) => {
                         return (b.cpu - a.cpu) * 100 + b.mem - a.mem;
                     })
                     .splice(0, 5);
-
-                // Row reuse: keep 5 <tr> alive, update cell text
-                // only (was full innerHTML rebuild every 2s).
-                const table = document.getElementById("mod_toplist_table") as HTMLTableElement;
-                while (table.rows.length < list.length) {
-                    const el = document.createElement("tr");
-                    // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
-                    el.innerHTML = "<td></td><td><strong></strong></td><td></td><td></td>";
-                    table.append(el);
-                }
-                while (table.rows.length > list.length) (table.lastElementChild as HTMLElement).remove();
-                list.forEach((proc, i) => {
-                    const cells = (table.rows[i] as HTMLTableRowElement).cells;
-                    (cells[0] as HTMLTableCellElement).textContent = String(proc.pid);
-                    ((cells[1] as HTMLTableCellElement).firstElementChild as HTMLElement).textContent = proc.name;
-                    (cells[2] as HTMLTableCellElement).textContent = `${Math.round(proc.cpu * 10) / 10}%`;
-                    (cells[3] as HTMLTableCellElement).textContent = `${Math.round(proc.mem * 10) / 10}%`;
-                });
-                this.currentlyUpdating = false;
+                currentlyUpdating = false;
             })
             .catch(() => {
-                this.currentlyUpdating = false;
+                currentlyUpdating = false;
             });
     }
 
-    processList(): void {
+    export function processList(): void {
         let sortKey: string | null | undefined;
         let ascending = false;
         let removed = false;
@@ -125,21 +101,26 @@ export class Toplist {
         function updateProcessList(): void {
             if (document.hidden || currentlyUpdating) return;
             currentlyUpdating = true;
-            window.si
+            w.si
                 .processes()
-                .then((data: { list: Proc[] }) => {
-                    if (window.settings.excludeThreadsFromToplist === true) {
+                .then((data) => {
+                    if (w.settings.excludeThreadsFromToplist === true) {
+                        // Merge same-name rows into the first (lowest
+                        // pid after sort) via Map: the findIndex
+                        // filter was O(n^2) on every 1s modal refresh.
+                        const firstByName = new Map<string, Proc>();
                         data.list = data.list
                             .sort((a, b) => {
                                 return a.pid - b.pid;
                             })
-                            .filter((e, index, a) => {
-                                const i = a.findIndex((x) => x.name === e.name);
-                                if (i !== -1 && i !== index) {
-                                    (a[i] as Proc).cpu = (a[i] as Proc).cpu + e.cpu;
-                                    (a[i] as Proc).mem = (a[i] as Proc).mem + e.mem;
+                            .filter((e) => {
+                                const first = firstByName.get(e.name);
+                                if (first) {
+                                    first.cpu = first.cpu + e.cpu;
+                                    first.mem = first.mem + e.mem;
                                     return false;
                                 }
+                                firstByName.set(e.name, e);
                                 return true;
                             });
                     }
@@ -196,25 +177,27 @@ export class Toplist {
                         }
                     });
 
-                    if (removed) clearInterval(updateInterval);
+                    if (removed) updateInterval.clear();
                     else {
-                        document.querySelectorAll("#processList > tr").forEach((el) => {
-                            el.remove();
-                        });
-
+                        // One fragment append + one replaceChildren:
+                        // per-row append/remove forced a layout pass
+                        // per process on every 1s refresh. Same rows,
+                        // same order, same markup.
+                        const fragment = document.createDocumentFragment();
                         list.forEach((proc) => {
                             const el = document.createElement("tr");
                             // eslint-disable-next-line no-restricted-syntax -- existing innerHTML site (static/escaped content)
                             el.innerHTML = `<td class="pid">${proc.pid}</td>
-                            <td class="name">${window._escapeHtml(proc.name)}</td>
-                            <td class="user">${window._escapeHtml(proc.user)}</td>
+                            <td class="name">${w._escapeHtml(proc.name)}</td>
+                            <td class="user">${w._escapeHtml(proc.user)}</td>
                             <td class="cpu">${Math.round(proc.cpu * 10) / 10}%</td>
                             <td class="mem">${Math.round(proc.mem * 10) / 10}%</td>
-                            <td class="state">${window._escapeHtml(proc.state)}</td>
-                            <td class="started">${window._escapeHtml(proc.started)}</td>
+                            <td class="state">${w._escapeHtml(proc.state)}</td>
+                            <td class="started">${w._escapeHtml(proc.started)}</td>
                             <td class="runtime">${formatRuntime(proc.runtime.getTime())}</td>`;
-                            (document.getElementById("processList") as HTMLElement).append(el);
+                            fragment.append(el);
                         });
+                        (document.getElementById("processList") as HTMLElement).replaceChildren(fragment);
                     }
                 })
                 .catch(() => {
@@ -222,8 +205,8 @@ export class Toplist {
                 });
         }
 
-        window.keyboard.detach();
-        new Modal(
+        w.keyboard.detach();
+        new w.Modal(
             {
                 type: "custom",
                 title: "Active Processes",
@@ -247,9 +230,12 @@ export class Toplist {
             },
             () => {
                 removed = true;
-                //clearInterval(updateInterval);
+                //updateInterval.clear();
             }
         );
+        modalRemoved = () => {
+            removed = true;
+        };
 
         const headers = document.getElementsByClassName("header");
         for (const header of headers) {
@@ -266,24 +252,26 @@ export class Toplist {
         }
 
         updateProcessList();
-        window.keyboard.attach();
-        window.term[window.currentTerm]!.term.focus();
+        w.keyboard.attach();
+        w.term[w.currentTerm]!.term.focus();
         const updateInterval = pollWhileVisible(updateProcessList, 1000);
+        modalUpdater = updateInterval;
     }
-}
 
-// Interim ESM bridge: classic-script consumers (_renderer.js and
-// friends) still resolve the bare `Toplist` global until they import
-// this module; publishing on window keeps that working unchanged.
-if (typeof window !== "undefined") {
-    // eslint-disable-next-line no-restricted-syntax -- pre-existing global; new state goes on window.edexState
-    window.Toplist = Toplist;
-}
+    onMount(() => {
+        updateList();
+        listUpdater = pollWhileVisible(() => {
+            updateList();
+        }, 2000);
+    });
 
-// Guarded dual export: after the bridge flip the renderer has no
-// `module` global (sandboxed); kept for Node-side consumers/tests.
-if (typeof module !== "undefined" && module.exports) {
-    module.exports = {
-        Toplist,
-    };
-}
+    onDestroy(() => {
+        listUpdater?.clear();
+        modalUpdater?.clear();
+        modalRemoved?.();
+    });
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events -- ported markup: click opens the process list, no keyboard equivalent upstream -->
+<!-- svelte-ignore a11y_no_static_element_interactions -- ported markup, see above -->
+<div id="mod_toplist" onclick={processList}><h1>TOP PROCESSES<i>PID | NAME | CPU | MEM</i></h1><br /><!-- svelte-ignore node_invalid_placement_ssr -- rows append directly to table as the class version did; no SSR --><table id="mod_toplist_table">{#each rows as proc, i (i)}<tr><td>{proc.pid}</td><td><strong>{proc.name}</strong></td><td>{Math.round(proc.cpu * 10) / 10}%</td><td>{Math.round(proc.mem * 10) / 10}%</td></tr>{/each}</table></div>

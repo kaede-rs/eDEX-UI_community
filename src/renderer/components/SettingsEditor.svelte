@@ -1,0 +1,277 @@
+<script module lang="ts">
+    import { MAXMIND_DISPLAY, MAXMIND_UNCHANGED } from "../../shared/settingsSecrets.js";
+    import type { EdexBridgeContract } from "../../shared/rpcSchema.js";
+
+    // The editor builds a settings draft from form fields (shellArgs
+    // and env are still strings here; main normalizes on save), so
+    // the draft is a plain record, not the valibot Settings shape.
+    type SettingsDraft = Record<string, unknown> & { forceFullscreen?: unknown };
+    type EditorWindow = Omit<Window, "edex" | "settings"> & { edex: EdexBridgeContract; settings: SettingsDraft };
+    // Save flow ported verbatim from src/settingsEditor.ts: reads the
+    // same field ids, writes window.settings, persists via
+    // edex.settings.saveSettings, same status text.
+    export const writeFile = async (path: string): Promise<void> => {
+        const w = window as EditorWindow;
+        try {
+            await w.edex.fs.writeFile(path, (document.getElementById("fileEdit") as HTMLInputElement).value);
+            const status = document.getElementById("fedit-status") as HTMLElement;
+            const saved = document.createElement("i");
+            saved.textContent = "File saved.";
+            status.replaceChildren(saved);
+        } catch (err) {
+            const status = document.getElementById("fedit-status") as HTMLElement;
+            const failed = document.createElement("i");
+            failed.textContent = `Save failed: ${err instanceof Error ? err.message : String(err)}`;
+            status.replaceChildren(failed);
+        }
+    };
+
+    export const writeSettingsFile = async (): Promise<void> => {
+        const w = window as EditorWindow;
+        const fieldValue = (id: string): string => (document.getElementById(id) as HTMLInputElement).value;
+        w.settings = {
+            shell: fieldValue("settingsEditor-shell"),
+            shellArgs: fieldValue("settingsEditor-shellArgs"),
+            cwd: fieldValue("settingsEditor-cwd"),
+            env: fieldValue("settingsEditor-env"),
+            username: fieldValue("settingsEditor-username"),
+            keyboard: fieldValue("settingsEditor-keyboard"),
+            theme: fieldValue("settingsEditor-theme"),
+            termFontSize: Number(fieldValue("settingsEditor-termFontSize")),
+            audio: fieldValue("settingsEditor-audio") === "true",
+            audioVolume: Number(fieldValue("settingsEditor-audioVolume")),
+            disableFeedbackAudio: fieldValue("settingsEditor-disableFeedbackAudio") === "true",
+            pingAddr: fieldValue("settingsEditor-pingAddr"),
+            clockHours: Number(fieldValue("settingsEditor-clockHours")),
+            port: Number(fieldValue("settingsEditor-port")),
+            monitor: Number(fieldValue("settingsEditor-monitor")),
+            nointro: fieldValue("settingsEditor-nointro") === "true",
+            nocursor: fieldValue("settingsEditor-nocursor") === "true",
+            iface: fieldValue("settingsEditor-iface") || false,
+            allowWindowed: fieldValue("settingsEditor-allowWindowed") === "true",
+            forceFullscreen: w.settings.forceFullscreen,
+            keepGeometry: fieldValue("settingsEditor-keepGeometry") === "true",
+            excludeThreadsFromToplist: fieldValue("settingsEditor-excludeThreadsFromToplist") === "true",
+            hideDotfiles: fieldValue("settingsEditor-hideDotfiles") === "true",
+            fsListView: fieldValue("settingsEditor-fsListView") === "true",
+            experimentalGlobeFeatures: fieldValue("settingsEditor-experimentalGlobeFeatures") === "true",
+            experimentalFeatures: fieldValue("settingsEditor-experimentalFeatures") === "true",
+            externalIpLookup: fieldValue("settingsEditor-externalIpLookup") === "true",
+            geoIpLookup: fieldValue("settingsEditor-geoIpLookup") === "true",
+            // "********" is the redacted display of a stored
+            // credential; send the sentinel so main keeps it.
+            maxmindAccountId:
+                fieldValue("settingsEditor-maxmindAccountId").trim() === MAXMIND_DISPLAY
+                    ? MAXMIND_UNCHANGED
+                    : fieldValue("settingsEditor-maxmindAccountId").trim(),
+            maxmindLicenseKey:
+                fieldValue("settingsEditor-maxmindLicenseKey").trim() === MAXMIND_DISPLAY
+                    ? MAXMIND_UNCHANGED
+                    : fieldValue("settingsEditor-maxmindLicenseKey").trim(),
+        };
+        Object.keys(w.settings).forEach((key) => {
+            if (w.settings[key] === "undefined" || w.settings[key] === undefined) {
+                delete w.settings[key];
+            }
+        });
+        try {
+            await w.edex.settings.saveSettings(w.settings);
+            (document.getElementById("settingsEditorStatus") as HTMLElement).innerText =
+                "New values written to settings.json file at " + new Date().toTimeString();
+        } catch (err) {
+            (document.getElementById("settingsEditorStatus") as HTMLElement).innerText =
+                `Save failed: ${err instanceof Error ? err.message : String(err)}`;
+        }
+    };
+</script>
+
+<script lang="ts">
+    // Aliased: module script imports the same names and Svelte
+    // rejects duplicate declarations across the two scripts.
+    import {
+        MAXMIND_DISPLAY as MAXMIND_DISPLAY_VALUE,
+        MAXMIND_UNCHANGED as MAXMIND_UNCHANGED_VALUE,
+    } from "../../shared/settingsSecrets.js";
+
+    // Svelte port of the settings table from src/settingsEditor.ts.
+    // Same table id, row order, labels, descriptions, field ids,
+    // input types and option order (current value first). No
+    // <style>. The integrator's openSettings fetches the option
+    // lists (listKeyboards/listThemes/getAllDisplays/
+    // si.networkInterfaces, current value excluded as before),
+    // detaches the keyboard, creates the Modal with the same
+    // titleHtml/buttons, and mounts this component into the modal
+    // element before its last child (buttons container).
+    let {
+        keyboards,
+        themes,
+        monitors,
+        ifaces,
+    }: { keyboards: string[]; themes: string[]; monitors: number[]; ifaces: string[] } = $props();
+
+    const w = window;
+    const s = w.settings;
+    // Stored credentials arrive redacted (sentinel); display the
+    // mask, never the secret (the renderer never receives it).
+    const credentialDisplay = (value: unknown): string =>
+        value === MAXMIND_UNCHANGED_VALUE ? MAXMIND_DISPLAY_VALUE : (value as string) || "";
+
+    type Row =
+        | { key: string; desc: string; kind: "text" | "number" | "password"; value: string }
+        | { key: string; desc: string; kind: "select"; options: string[] };
+
+    const bool = (v: unknown): string[] => [String(v), String(!v)];
+
+    // svelte-ignore state_referenced_locally -- editor snapshot at open; props never change while mounted
+    const rows: Row[] = [
+        { key: "shell", desc: "The program to run as a terminal emulator", kind: "text", value: s.shell },
+        {
+            key: "shellArgs",
+            desc: "Arguments to pass to the shell",
+            kind: "text",
+            value: Array.isArray(s.shellArgs) ? s.shellArgs.join(" ") : s.shellArgs || "",
+        },
+        { key: "cwd", desc: "Working Directory to start in", kind: "text", value: s.cwd || "" },
+        {
+            key: "env",
+            desc: "Custom shell environment override",
+            kind: "text",
+            value: s.env ? (typeof s.env === "string" ? s.env : JSON.stringify(s.env)) : "",
+        },
+        { key: "username", desc: "Custom username to display at boot", kind: "text", value: s.username || "" },
+        {
+            key: "keyboard",
+            desc: "On-screen keyboard layout code",
+            kind: "select",
+            options: [s.keyboard, ...keyboards],
+        },
+        { key: "theme", desc: "Name of the theme to load", kind: "select", options: [s.theme, ...themes] },
+        {
+            key: "termFontSize",
+            desc: "Size of the terminal text in pixels",
+            kind: "number",
+            value: String(s.termFontSize),
+        },
+        { key: "audio", desc: "Activate audio sound effects", kind: "select", options: bool(s.audio) },
+        {
+            key: "audioVolume",
+            desc: "Set default volume for sound effects (0.0 - 1.0)",
+            kind: "number",
+            value: String(s.audioVolume ?? "1.0"),
+        },
+        {
+            key: "disableFeedbackAudio",
+            desc: "Disable recurring feedback sound FX (input/output, mostly)",
+            kind: "select",
+            options: bool(s.disableFeedbackAudio),
+        },
+        { key: "port", desc: "Local port to use for UI-shell connection", kind: "number", value: String(s.port) },
+        {
+            key: "pingAddr",
+            desc: "IPv4 address to test Internet connectivity",
+            kind: "text",
+            value: s.pingAddr || "1.1.1.1",
+        },
+        {
+            key: "clockHours",
+            desc: "Clock format (12/24 hours)",
+            kind: "select",
+            options: s.clockHours === 12 ? ["12", "24"] : ["24", "12"],
+        },
+        {
+            key: "monitor",
+            desc: "Which monitor to spawn the UI in (defaults to primary display)",
+            kind: "select",
+            options: [
+                ...(typeof s.monitor !== "undefined" ? [String(s.monitor)] : []),
+                ...monitors.map(String),
+            ],
+        },
+        {
+            key: "nointro",
+            desc: `Skip the intro boot log and logo${s.nointroOverride ? " (Currently overridden by CLI flag)" : ""}`,
+            kind: "select",
+            options: bool(s.nointro),
+        },
+        {
+            key: "nocursor",
+            desc: `Hide the mouse cursor${s.nocursorOverride ? " (Currently overridden by CLI flag)" : ""}`,
+            kind: "select",
+            options: bool(s.nocursor),
+        },
+        {
+            key: "iface",
+            desc: "Override the interface used for network monitoring",
+            kind: "select",
+            options: [w.mods.netstat.iface || "", ...ifaces],
+        },
+        {
+            key: "allowWindowed",
+            desc: "Allow using F11 key to set the UI in windowed mode",
+            kind: "select",
+            options: bool(s.allowWindowed),
+        },
+        {
+            key: "keepGeometry",
+            desc: "Try to keep a 16:9 aspect ratio in windowed mode",
+            kind: "select",
+            options: s.keepGeometry === false ? ["false", "true"] : ["true", "false"],
+        },
+        {
+            key: "excludeThreadsFromToplist",
+            desc: "Display threads in the top processes list",
+            kind: "select",
+            options: bool(s.excludeThreadsFromToplist),
+        },
+        {
+            key: "hideDotfiles",
+            desc: "Hide files and directories starting with a dot in file display",
+            kind: "select",
+            options: bool(s.hideDotfiles),
+        },
+        {
+            key: "fsListView",
+            desc: "Show files in a more detailed list instead of an icon grid",
+            kind: "select",
+            options: bool(s.fsListView),
+        },
+        {
+            key: "experimentalGlobeFeatures",
+            desc: "Toggle experimental features for the network globe",
+            kind: "select",
+            options: bool(s.experimentalGlobeFeatures),
+        },
+        {
+            key: "externalIpLookup",
+            desc: "Query myexternalip.com for the external IP / GeoIP display",
+            kind: "select",
+            options: [String(s.externalIpLookup !== false), String(s.externalIpLookup === false)],
+        },
+        {
+            key: "geoIpLookup",
+            desc: "Opt in to GeoIP: download the GeoLite2-City database from MaxMind with your own account (below) and look up the external IP location. Off by default; this product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com, under the GeoLite EULA (https://www.maxmind.com/en/geolite/eula)",
+            kind: "select",
+            options: [String(s.geoIpLookup === true), String(s.geoIpLookup !== true)],
+        },
+        {
+            key: "maxmindAccountId",
+            desc: "Your MaxMind account ID (required for GeoIP; free account at maxmind.com)",
+            kind: "text",
+            value: credentialDisplay(s.maxmindAccountId),
+        },
+        {
+            key: "maxmindLicenseKey",
+            desc: "Your MaxMind license key. Secret: stored in settings.json, never logged; deleting it deletes the downloaded database",
+            kind: "password",
+            value: credentialDisplay(s.maxmindLicenseKey),
+        },
+        {
+            key: "experimentalFeatures",
+            desc: "Toggle Chrome's experimental web features (DANGEROUS)",
+            kind: "select",
+            options: bool(s.experimentalFeatures),
+        },
+    ];
+</script>
+
+<table id="settingsEditor"><tbody><tr><th>Key</th><th>Description</th><th>Value</th></tr>{#each rows as row (row.key)}<tr><td>{row.key}</td><td>{row.desc}</td><td>{#if row.kind === "select"}<select id="settingsEditor-{row.key}">{#each row.options as option}<option>{option}</option>{/each}</select>{:else}<input type={row.kind} id="settingsEditor-{row.key}" value={row.value} />{/if}</td></tr>{/each}</tbody></table><h6 id="settingsEditorStatus">Loaded values from memory</h6><br />

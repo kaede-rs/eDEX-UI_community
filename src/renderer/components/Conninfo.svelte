@@ -1,0 +1,164 @@
+<script lang="ts">
+    import { onDestroy, onMount } from "svelte";
+    import { formatNetworkBytes } from "../../lib/formatBytes.js";
+    import { loadScriptOnce, pollWhileVisible, stopChartsWhenHidden, type PollHandle } from "../../lib/pollWhileVisible.js";
+
+    // Minimal shapes of the lazily loaded smoothie.js objects.
+    type TimeSeriesLike = {
+        append: (time: number, value: number) => void;
+        maxValue: number;
+        minValue: number;
+    };
+    type SmoothieChartLike = {
+        addTimeSeries: (series: TimeSeriesLike, options: { lineWidth: number; strokeStyle: string }) => void;
+        streamTo: (canvas: HTMLElement | null, delay: number) => void;
+        stop: () => void;
+        start: () => void;
+    };
+    type ChartOptions = {
+        limitFPS: number;
+        responsive: boolean;
+        millisPerPixel: number;
+        interpolation: string;
+        grid: {
+            millisPerLine: number;
+            fillStyle: string;
+            strokeStyle: string;
+            verticalSections: number;
+            borderVisible: boolean;
+        };
+        labels: { fontSize: number; fillStyle: string; precision: number };
+        minValue?: number;
+        maxValue?: number;
+    };
+    type NetworkStat = { tx_sec: number; rx_sec: number; tx_bytes: number; rx_bytes: number };
+    type RendererGlobals = {
+        si: { networkStats: (iface: string) => Promise<NetworkStat[]> };
+        theme: { r: number; g: number; b: number };
+        mods: { netstat: { offline: boolean; iface: string | null } };
+        TimeSeries: new () => TimeSeriesLike;
+        SmoothieChart: new (options: ChartOptions) => SmoothieChartLike;
+    };
+    const w = window as unknown as RendererGlobals;
+
+    // networkStats reports bytes/sec; the chart/labels show Mb/s.
+    const BYTES_PER_MEGABIT = 125000;
+
+    let current = $state("UP / DOWN, MB/S");
+    let total = $state("0B OUT, 0B IN");
+    let offline = $state(false);
+
+    // formatNetworkBytes is the lib port of pretty-bytes
+    // (default options only; parity pinned vs 7.2.0).
+    const _pb = formatNetworkBytes;
+
+    let series: TimeSeriesLike[] = [];
+    let charts: SmoothieChartLike[] = [];
+    let stopChartsCleanup: (() => void) | undefined;
+    let infoUpdater: PollHandle | undefined;
+    let destroyed = false;
+
+    function initCharts(): void {
+        const TimeSeries = w.TimeSeries;
+        const SmoothieChart = w.SmoothieChart;
+
+        // Set chart options
+        const chartOptions: ChartOptions[] = [
+            {
+                limitFPS: 15,
+                responsive: true,
+                millisPerPixel: 70,
+                interpolation: "linear",
+                grid: {
+                    millisPerLine: 5000,
+                    fillStyle: "transparent",
+                    strokeStyle: `rgba(${w.theme.r},${w.theme.g},${w.theme.b},0.4)`,
+                    verticalSections: 3,
+                    borderVisible: false,
+                },
+                labels: {
+                    fontSize: 10,
+                    fillStyle: `rgb(${w.theme.r},${w.theme.g},${w.theme.b})`,
+                    precision: 2,
+                },
+            },
+        ];
+        chartOptions.push(Object.assign({}, chartOptions[0])); // Deep copy object, see http://jsben.ch/bWfk9
+        (chartOptions[0] as ChartOptions).minValue = 0;
+        (chartOptions[1] as ChartOptions).maxValue = 0;
+
+        // Create chart
+        series = [new TimeSeries(), new TimeSeries()];
+        charts = [new SmoothieChart(chartOptions[0] as ChartOptions), new SmoothieChart(chartOptions[1] as ChartOptions)];
+
+        (charts[0] as SmoothieChartLike).addTimeSeries(series[0] as TimeSeriesLike, {
+            lineWidth: 1.7,
+            strokeStyle: `rgb(${w.theme.r},${w.theme.g},${w.theme.b})`,
+        });
+        (charts[1] as SmoothieChartLike).addTimeSeries(series[1] as TimeSeriesLike, {
+            lineWidth: 1.7,
+            strokeStyle: `rgb(${w.theme.r},${w.theme.g},${w.theme.b})`,
+        });
+
+        (charts[0] as SmoothieChartLike).streamTo(document.getElementById("mod_conninfo_canvas_top"), 1000);
+        (charts[1] as SmoothieChartLike).streamTo(document.getElementById("mod_conninfo_canvas_bottom"), 1000);
+        stopChartsCleanup = stopChartsWhenHidden(charts);
+
+        // Init updater
+        updateInfo();
+        infoUpdater = pollWhileVisible(() => {
+            updateInfo();
+        }, 1000);
+    }
+
+    export function updateInfo(): void {
+        if (!series.length) return;
+        const time = new Date().getTime();
+
+        if (w.mods.netstat.offline || w.mods.netstat.iface === null) {
+            (series[0] as TimeSeriesLike).append(time, 0);
+            (series[1] as TimeSeriesLike).append(time, 0);
+            offline = true;
+            return;
+        } else {
+            offline = false;
+            w.si.networkStats(w.mods.netstat.iface).then((data) => {
+                const series0 = series[0] as TimeSeriesLike;
+                const series1 = series[1] as TimeSeriesLike;
+                const stat = data[0] as NetworkStat;
+                const max0 = series0.maxValue;
+                const max1 = -series1.minValue;
+                if (max0 > max1) {
+                    series1.minValue = -max0;
+                } else if (max1 > max0) {
+                    series0.maxValue = max1;
+                }
+
+                series0.append(time, stat.tx_sec / BYTES_PER_MEGABIT);
+                series1.append(time, -stat.rx_sec / BYTES_PER_MEGABIT);
+
+                total = `${_pb(stat.tx_bytes)} OUT, ${_pb(stat.rx_bytes)} IN`.toUpperCase();
+                current =
+                    "UP " +
+                    parseFloat(String(stat.tx_sec / BYTES_PER_MEGABIT)).toFixed(2) +
+                    " DOWN " +
+                    parseFloat(String(stat.rx_sec / BYTES_PER_MEGABIT)).toFixed(2);
+            });
+        }
+    }
+
+    onMount(() => {
+        loadScriptOnce("node_modules/smoothie/smoothie.js").then(() => {
+            if (!destroyed) initCharts();
+        });
+    });
+
+    onDestroy(() => {
+        destroyed = true;
+        infoUpdater?.clear();
+        stopChartsCleanup?.();
+        charts.forEach((chart) => chart.stop());
+    });
+</script>
+
+<div id="mod_conninfo" class={offline ? "offline" : ""}><div id="mod_conninfo_innercontainer"><h1>NETWORK TRAFFIC<i>{current}</i></h1><h2>TOTAL<i>{total}</i></h2><canvas id="mod_conninfo_canvas_top"></canvas><canvas id="mod_conninfo_canvas_bottom"></canvas><h3>OFFLINE</h3></div></div>
