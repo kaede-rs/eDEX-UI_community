@@ -15,35 +15,40 @@ function source(rel) {
 }
 
 test("extra tab onclose: identity guard, focus moves only for the visible tab", () => {
-    const renderer = source("src/_renderer.ts");
+    const renderer = source("src/renderer/initUI.ts");
     assert.match(renderer, /if \(window\.term\[tabIndex\] !== extraTerm\) return;/);
     assert.match(renderer, /if \(window\.currentTerm === tabIndex\) window\.useAppShortcut\("PREVIOUS_TAB"\);/);
     // Client socket layer also notifies onclose exactly once.
-    const terminal = source("src/classes/terminalClient.class.ts");
-    assert.match(terminal, /this\._notifyClose = \(e: unknown\) => \{\s*if \(this\._closeNotified\) return;/);
+    const terminal = source("src/renderer/components/TerminalClient.svelte");
+    assert.match(terminal, /function notifyClose\(e: unknown\): void \{\s*if \(closeNotified\) return;/);
 });
 
 test("openSettings stub cannot recurse into itself", () => {
-    const renderer = source("src/_renderer.ts");
-    assert.match(renderer, /if \(window\.openSettings === openSettingsStub\)/);
+    const renderer = source("src/renderer/panels.ts");
+    // The stub delegates to the real editor, never to window.openSettings.
+    assert.match(renderer, /return openSettingsReal\(\);/);
     assert.match(renderer, /Settings editor unavailable/);
 });
 
 test("uncaughtException handler is reentry-guarded and always exits", () => {
-    const boot = source("src/_boot.ts");
+    const boot = source("src/main/boot.ts");
     assert.match(boot, /let uncaughtHandled = false;/);
     assert.match(boot, /if \(uncaughtHandled\) \{/);
-    // Placeholder extra-tty slots ({}) have no close() to call.
-    assert.match(boot, /typeof entry\.close === "function"/);
+    assert.match(boot, /process\.on\("uncaughtException"/);
+    // Placeholder extra-tty slots have no close() to call.
+    const index = source("src/bun/index.ts");
+    assert.match(index, /typeof term\.close === "function"/);
 });
 
 test("lockfile-rewriting install scripts are gone", () => {
     const pkg = JSON.parse(source("package.json"));
     assert.equal(pkg.scripts["install-linux"], undefined);
     assert.equal(pkg.scripts["install-windows"], undefined);
-    // The documented setup is bun install + electron-rebuild instead.
-    assert.match(source("README.md"), /bun install --cwd src --frozen-lockfile/);
-    assert.match(source("README.md"), /electron-rebuild -f -w node-pty/);
+    // The documented setup is hutch install + bun install; the
+    // Electron-era native rebuild step is gone (Bun.Terminal).
+    assert.match(source("README.md"), /hutch install/);
+    assert.match(source("README.md"), /bun install --frozen-lockfile/);
+    assert.doesNotMatch(source("README.md"), /electron-rebuild/);
 });
 
 test("geo lookup degrades to null with one download attempt when the DB is unavailable", async () => {

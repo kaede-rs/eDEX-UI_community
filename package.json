@@ -12,32 +12,24 @@
         "tty",
         "terminal"
     ],
-    "main": "src/_boot.js",
     "type": "module",
     "engines": {
-        "node": ">=24 <25"
+        "bun": ">=1.3.5"
     },
     "scripts": {
-        "start": "bun dev-start.js",
-        "build:preload": "bun build src/preload.ts --format cjs --external electron --banner \"// Generated from src/preload.ts by bun run build:preload (Bun.build, --format cjs --external electron). Do not edit; sandboxed preloads cannot be ESM.\" --outfile src/preload.cjs",
-        "lint": "eslint . --max-warnings 0 && bun check && bun check -p tsconfig.lib.json && bun fmt --check",
+        "start": "bun run build:view && bun run build:worker && hutch electrobun dev",
+        "lint": "eslint . --max-warnings 0 && bun check && svelte-check && bun fmt --check",
         "format": "bun fmt",
         "format:check": "bun fmt --check",
-        "typecheck": "bun check && bun check -p tsconfig.lib.json",
-        "prebuild-linux": "rsync -a --info=progress2 src/ prebuild-src --exclude node_modules && bun prebuild-minify.js && cd prebuild-src && bun install --frozen-lockfile && cd .. && bun prune-prebuild.js",
-        "prebuild-darwin": "rsync -a src/ prebuild-src --exclude node_modules && bun prebuild-minify.js && cd prebuild-src && bun install --frozen-lockfile && cd .. && bun prune-prebuild.js",
-        "prebuild-windows": "mkdir prebuild-src && xcopy src\\* prebuild-src\\ /E /C /Q /Y && bun prebuild-minify.js && cd prebuild-src && bun install --frozen-lockfile && cd .. && bun prune-prebuild.js",
-        "build-linux": "./node_modules/.bin/electron-builder build -l --x64",
-        "build-darwin": "./node_modules/.bin/electron-builder build -m",
-        "build-windows": "node_modules\\.bin\\electron-builder build -w",
-        "postbuild-linux": "rm -R prebuild-src",
-        "postbuild-darwin": "rm -R prebuild-src",
-        "postbuild-windows": "rmdir /S /Q prebuild-src",
+        "typecheck": "bun check && svelte-check",
         "test:unit": "bun test",
         "test": "bun run test:unit",
-        "audit:snyk": "rsync -a --info=progress2 src/ prebuild-src --exclude node_modules && bun prebuild-minify.js && cd prebuild-src && bun install && bun x snyk test; status=$?; cd ..; rm -R prebuild-src; exit $status",
         "checksum": "bun tools/checksum-artifacts.js",
-        "test:coverage": "bun test --coverage"
+        "test:coverage": "bun test --coverage",
+        "build:view": "bun tools/build-view.ts",
+        "build:worker": "bun tools/build-worker.ts",
+        "build:dev": "bun run build:view && bun run build:worker && hutch electrobun build --env=dev",
+        "build:linux": "bun run build:view && bun run build:worker && hutch electrobun build --env=stable"
     },
     "repository": {
         "type": "git",
@@ -55,102 +47,35 @@
         "url": "https://github.com/kaede-rs/eDEX-UI_community/issues"
     },
     "homepage": "https://github.com/kaede-rs/eDEX-UI_community#readme",
-    "build": {
-        "appId": "io.github.kaede-rs.edex-ui-community",
-        "productName": "eDEX-UI Community",
-        "asar": true,
-        "compression": "maximum",
-        "copyright": "Copyright \u00a9 2017-2021 Gabriel 'Squared' SAILLARD <gabriel@saillard.dev> (https://gaby.dev); fork modifications Copyright \u00a9 2026 kaede-rs",
-        "directories": {
-            "output": "dist",
-            "app": "prebuild-src"
-        },
-        "forceCodeSigning": false,
-        "npmRebuild": true,
-        "artifactName": "eDEX-UI-Community-${os}-${arch}.${ext}",
-        "linux": {
-            "target": [
-                "AppImage"
-            ],
-            "category": "System",
-            "icon": "media/linuxIcons",
-            "syncDesktopName": true
-        },
-        "appImage": {
-            "artifactName": "eDEX-UI-Community-Linux-${arch}.AppImage",
-            "compression": "zstd",
-            "executableArgs": [
-                "--no-sandbox"
-            ]
-        },
-        "mac": {
-            "target": [
-                {
-                    "target": "dmg",
-                    "arch": [
-                        "x64"
-                    ]
-                }
-            ],
-            "category": "public.app-category.utilities",
-            "icon": "media/icon.icns"
-        },
-        "dmg": {
-            "artifactName": "eDEX-UI-Community-macOS-${arch}.dmg"
-        },
-        "win": {
-            "target": [
-                {
-                    "target": "nsis",
-                    "arch": [
-                        "x64"
-                    ]
-                }
-            ],
-            "icon": "media/icon.ico"
-        },
-        "nsis": {
-            "artifactName": "eDEX-UI-Community-Windows-${arch}.exe",
-            "oneClick": false,
-            "allowToChangeInstallationDirectory": true,
-            "deleteAppDataOnUninstall": true
-        },
-        "files": [
-            "**/*",
-            "!node_modules/@napi-rs/**",
-            "!node_modules/**/*.map",
-            "!node_modules/pdfjs-dist/build/**",
-            "!node_modules/pdfjs-dist/web/**",
-            "!node_modules/pdfjs-dist/types/**",
-            "!node_modules/pdfjs-dist/image_decoders/**",
-            "!node_modules/pdfjs-dist/legacy/web/**",
-            "!node_modules/pdfjs-dist/legacy/image_decoders/**",
-            "!node_modules/node-pty/src/**",
-            "!node_modules/node-addon-api/**"
-        ],
-        "afterPack": "build/afterPack.cjs",
-        "electronLanguages": [
-            "en-US",
-            "ja"
-        ],
-        "toolsets": {
-            "appimage": "1.0.3"
-        }
-    },
     "devDependencies": {
-        "@electron/fuses": "^2.1.3",
-        "@electron/rebuild": "^4.2.1",
         "@eslint/js": "10.0.1",
+        "@types/bun": "1.4.5",
         "cson-parser": "4.0.9",
-        "electron": "^45.8.1",
-        "electron-builder": "26.18.0",
         "eslint": "10.17.0",
         "globals": "17.15.0",
+        "happy-dom": "^21.0.4",
         "pretty-bytes": "^7.2.0",
+        "svelte": "^5.61.1",
+        "svelte-check": "^4.8.1",
+        "typescript": "^6",
         "typescript-eslint": "^8.75.0"
     },
-    "overrides": {
-        "tar": "^8.0.2",
-        "node-gyp": "^13.0.0"
+    "dependencies": {
+        "@xterm/addon-attach": "^0.12.0",
+        "@xterm/addon-fit": "^0.11.0",
+        "@xterm/addon-ligatures": "^0.10.0",
+        "@xterm/addon-webgl": "^0.19.0",
+        "@xterm/xterm": "^6.0.0",
+        "augmented-ui": "^2.0.0",
+        "color": "5.0.3",
+        "howler": "2.2.4",
+        "maxmind": "^5.1.1",
+        "mime-types": "^3.0.2",
+        "pdfjs-dist": "^6.5.438",
+        "shell-env": "4.0.3",
+        "smoothie": "1.36.1",
+        "systeminformation": "5.33.34",
+        "username": "7.0.0",
+        "valibot": "1.6.0"
     }
 }

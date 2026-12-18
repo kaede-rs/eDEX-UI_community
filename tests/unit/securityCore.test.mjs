@@ -380,6 +380,7 @@ test("confirmQueue: global pending cap and rate limit auto-cancel excess", async
 
 const { displayOnlyEntries } = require("../../src/lib/fsCapabilities.ts");
 const { registerAssets } = require("../../src/bridge/assets.ts");
+const { dispatchInvoke, resetRPCRegistry } = require("../../src/main/rpcRegistry.ts");
 
 test("displayOnlyEntries: exact keys, no size/mtime metadata", () => {
     const [entry] = displayOnlyEntries([
@@ -404,21 +405,17 @@ test("displayOnlyEntries: exact keys, no size/mtime metadata", () => {
     ]);
 });
 
-test("getIcons: returns only the requested subset, no whole-object channel", () => {
-    const handlers = new Map();
+test("getIcons: returns only the requested subset, no whole-object channel", async () => {
     const allIcons = {
         file: { width: 24, height: 24, svg: "<path/>" },
         dir: { width: 24, height: 24, svg: "<path/>" },
         python: { width: 24, height: 24, svg: "<path/>" },
     };
+    resetRPCRegistry();
     registerAssets({
-        ipc: {},
-        handle: (ipc, channel, fn) => handlers.set(channel, fn),
+        paths: { themesDir: "/nonexistent", kblayoutsDir: "/nonexistent", assetsDir: "/nonexistent" },
         mirrorReady: Promise.resolve(),
-        themesDir: "/nonexistent",
-        kblayoutsDir: "/nonexistent",
-        srcDir: "/nonexistent",
-        requireName: () => {},
+        requireName: (value) => value,
         readJsonFile: () => ({}),
         reject: (message) => {
             throw new Error(message);
@@ -426,15 +423,22 @@ test("getIcons: returns only the requested subset, no whole-object channel", () 
         loadFileIcons: () => allIcons,
         matchIcon: () => undefined,
     });
-    assert.equal(handlers.has("edex:assets:getFileIcons"), false);
-    const getIcons = handlers.get("edex:assets:getIcons");
-    assert.deepEqual(Object.keys(getIcons(null, ["file", "python", "nope"])).sort(), ["file", "python"]);
-    assert.throws(() => getIcons(null, "file"), /at most 2048/);
-    assert.throws(() => getIcons(null, [42]), /at most 128/);
+    const getIcons = (names) => dispatchInvoke({ ns: "assets", method: "getIcons", args: [names] });
+    await assert.rejects(
+        dispatchInvoke({ ns: "assets", method: "getFileIcons", args: [] }),
+        /unknown method/,
+        "no whole-object icon channel"
+    );
+    assert.deepEqual(Object.keys(await getIcons(["file", "python", "nope"])).sort(), ["file", "python"]);
+    await assert.rejects(getIcons("file"), /at most 2048/);
+    await assert.rejects(getIcons([42]), /at most 128/);
 });
 
 test("filesystem fixed icon names all exist in file-icons.json", () => {
-    const source = fs.readFileSync(new URL("../../src/classes/filesystem.class.ts", import.meta.url), "utf8");
+    const source = fs.readFileSync(
+        new URL("../../src/renderer/components/filesystemState.ts", import.meta.url),
+        "utf8"
+    );
     const block = source.match(/FIXED_ICON_NAMES = \[([\s\S]*?)\];/)[1];
     const names = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
     const allIcons = JSON.parse(
@@ -447,20 +451,24 @@ test("filesystem fixed icon names all exist in file-icons.json", () => {
 const { registerFs } = require("../../src/bridge/fs.ts");
 
 function fsBridge(caps) {
-    const handlers = new Map();
+    resetRPCRegistry();
     registerFs({
-        ipc: {},
-        handle: (ipc, channel, fn) => handlers.set(channel, fn),
         fsCaps: caps,
         requireAbsolutePath: (value) => value,
         reject: (message) => {
             throw new Error(message);
         },
         confirmInMain: async () => true,
-        signale: { warn: () => {} },
+        log: { warn: () => {} },
         win: null,
+        pushToRenderer: () => false,
     });
-    return handlers;
+    return {
+        get: (channel) => {
+            const [, ns, method] = channel.split(":");
+            return (_event, ...args) => dispatchInvoke({ ns, method, args });
+        },
+    };
 }
 
 test("writeFile bridge: atomic rename save preserves mode, hardlink/symlink keep inode semantics", async () => {

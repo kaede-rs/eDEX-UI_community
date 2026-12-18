@@ -1,12 +1,13 @@
 # Generated / vendored / data files: never formatted by hand.
 bun.lock
 **/bun.lock
-dist/
-prebuild-src/
 node_modules/
-file-icons/
+.hutch/
+.cottontail-tmp/
+build/
+build-output/
+artifacts/
 media/
 src/assets/**/*.json
 src/assets/misc/file-icons-match.js
-src/preload.cjs
 src/assets/vendor/

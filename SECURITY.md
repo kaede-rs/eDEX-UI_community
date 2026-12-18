@@ -28,3 +28,7 @@ Please include a description of the issue, the version/commit, and
 steps to reproduce. You should receive an acknowledgement through
 the advisory thread; fixes ship in a new release with the advisory
 published alongside it.
+
+Vulnerabilities in the bundled runtime itself (Electrobun, Bun,
+CEF/Chromium) should also be reported to those projects; tell us
+as well so the pinned versions here can be updated.

@@ -1,9 +1,8 @@
 {
-    // Whole-tree strict check (bun check): every .ts source plus the
-    // remaining classic .js as unchecked inputs (checkJs is off;
-    // tsconfig.lib.json is the config that checks the JS leftovers).
+    // Whole-tree strict check (bun check): every .ts source;
+    // .svelte components are checked by svelte-check instead.
     // exactOptionalPropertyTypes + noUncheckedIndexedAccess apply to
-    // all converted code. Emit is Bun.build (prebuild-minify.js);
+    // all converted code. Emit is Bun.build (tools/build-view.ts);
     // this config never emits.
     "compilerOptions": {
         "target": "ESNext",
@@ -16,8 +15,15 @@
         "noEmit": true,
         "allowJs": true,
         "checkJs": false,
-        "forceConsistentCasingInFileNames": true
+        "allowImportingTsExtensions": true,
+        "forceConsistentCasingInFileNames": true,
+        "types": ["bun"],
+        "paths": {
+            "electrobun": ["./.hutch/devkit/api/sdks/main/index.ts"],
+            "electrobun/main": ["./.hutch/devkit/api/sdks/main/index.ts"],
+            "electrobun/view": ["./.hutch/devkit/api/browser/index.ts"]
+        }
     },
-    "include": ["src/**/*.ts", "src/**/*.js", "*.js", "*.mjs", "tools/*.js", "build/*.cjs"],
-    "exclude": ["node_modules", "src/node_modules", "dist", "prebuild-src", "file-icons", "media"]
+    "include": ["src/**/*.ts", "tools/*.ts", "electrobun.config.ts", "hutch.config.ts"],
+    "exclude": ["node_modules", "build", "build-output", "artifacts", "file-icons", "media"]
 }

@@ -9,21 +9,23 @@ on:
     pull_request:
         branches: [main]
 
-# Bun migration notes (see workflow-bun/README.md for prerequisites):
-# - Bun is the package manager / script runner / test runner.
-# - Node 24 (setup-node, .nvmrc) is kept on purpose: eslint/prettier/tsc
-#   bins use a node shebang, electron-builder/electron-rebuild and the
-#   prebuild/checksum scripts still invoke node (and prebuild-* still
-#   runs `npm ci` inside prebuild-src until those scripts are migrated).
-#   Dropping setup-node is a separate, later step per job.
+# Electrobun stack notes:
+# - Bun is the package manager / script runner / test runner, and
+#   the app's main process runs on Electrobun's bundled Bun.
+# - Hutch (Electrobun's build CLI) is installed per job that needs
+#   it; hutch.config.ts pins the Electrobun release (2.0.8), and
+#   `hutch install` fetches that devkit. Hutch itself is not
+#   version-pinned here.
+# - Node 24 (setup-node, .nvmrc) is kept only for the lint job:
+#   the eslint bin uses a node shebang.
 # - setup-bun caches only the bun binary (exact version pin); the
-#   ~/.bun/install/cache actions/cache step caches downloaded packages.
-# - Requires bun.lock + src/bun.lock committed; --frozen-lockfile is
-#   the bun equivalent of `npm ci` (fails instead of rewriting the lock).
+#   ~/.bun/install/cache actions/cache step caches downloaded
+#   packages. Requires bun.lock committed; --frozen-lockfile is
+#   the bun equivalent of `npm ci`.
 
 jobs:
     lint:
-        name: Lint, format & typecheck
+        name: Lint, format, typecheck & svelte-check
         runs-on: ubuntu-24.04
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,23 +39,25 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
-                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'src/bun.lock') }}
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
                   restore-keys: |
                       ${{ runner.os }}-bun-
+            - name: Install Hutch + pinned Electrobun devkit
+              run: |
+                  curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh
+                  echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
+                  "$HOME/.hutch/bin/hutch" install
             - run: bun install --frozen-lockfile
-            - run: bun install --frozen-lockfile --cwd src
+            # lint = eslint + bun check + svelte-check + fmt --check
+            # (package.json). TypeScript is pinned to ^6:
+            # svelte-check does not support TS 7 yet.
             - run: bun run lint
-            - run: bun run format:check
-            - run: bun run typecheck
 
     test-unit:
         name: Unit tests
         runs-on: ubuntu-24.04
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
                   bun-version: 1.4.4
@@ -61,13 +65,10 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
-                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'src/bun.lock') }}
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
                   restore-keys: |
                       ${{ runner.os }}-bun-
             - run: bun install --frozen-lockfile
-            - run: bun install --frozen-lockfile --cwd src
-            # bun test, not `bun run test:unit` (that script is node --test).
-            # Baseline: 155 pass / 0 fail across tests/unit/*.test.mjs.
             - run: bun test tests/unit
 
     audit:
@@ -78,21 +79,17 @@ jobs:
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
                   bun-version: 1.4.4
-            # Gate on high/critical advisories in either manifest.
-            # bun audit reads bun.lock directly; no install step needed,
-            # but it errors out if bun.lock is missing (fail-closed).
+            # Gate on high/critical advisories. bun audit reads
+            # bun.lock directly; no install step needed, but it
+            # errors out if bun.lock is missing (fail-closed).
             - run: bun audit --audit-level=high
-            - run: bun audit --cwd src --audit-level=high
 
     build:
-        name: Build Linux AppImage
+        name: Build Linux installer (Electrobun)
         runs-on: ubuntu-24.04
         needs: [lint, test-unit, audit]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
                   bun-version: 1.4.4
@@ -100,55 +97,44 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
-                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'src/bun.lock') }}
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
                   restore-keys: |
                       ${{ runner.os }}-bun-
-            - name: Cache Electron binaries
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/.cache/electron
-                  key: ${{ runner.os }}-electron-${{ hashFiles('**/bun.lock') }}
+            - name: Install Linux build dependencies
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+            - name: Install Hutch + pinned Electrobun devkit
+              run: |
+                  curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh
+                  echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
+                  "$HOME/.hutch/bin/hutch" install
             - run: bun install --frozen-lockfile
-            - run: bun install --frozen-lockfile --cwd src
-            # NOTE: prebuild-linux still runs `npm ci` inside
-            # prebuild-src until the prebuild-* scripts are migrated
-            # to `bun install --frozen-lockfile`. setup-node above
-            # keeps that working during the transition.
-            - run: bun run prebuild-linux
-            # Unsigned fork build (no signing secrets exist for a fork) and
-            # x64 only: Electron 44+ dropped ia32/armv7l targets.
-            # Local bin directly (not bunx) so nothing is fetched ad hoc.
-            - run: ./node_modules/.bin/electron-builder --linux --x64 --publish never
-              env:
-                  CSC_IDENTITY_AUTO_DISCOVERY: "false"
-            - run: bun run checksum
+            # View (Svelte via Bun.build) + sysinfo worker bundles,
+            # then `hutch electrobun build --env=stable`. Unsigned
+            # fork build; output is a tar.gz installer in
+            # artifacts/ (no AppImage anymore).
+            - run: bun run build:linux
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: Linux-AppImage
+                  name: Linux-installer
                   path: |
-                      dist/*.AppImage
-                      dist/SHA256SUMS
+                      artifacts/*-Setup.tar.gz
+                      artifacts/stable-linux-x64-update.json
                   if-no-files-found: error
                   retention-days: 7
 
-    # Launch smoke: boots the real app under Xvfb and waits for the
-    # frontend to connect, then captures a screenshot. NOT a PR gate yet
-    # (continue-on-error): per the test-harness plan it must first prove
-    # itself with 5 consecutive green runs plus one deliberately-broken
-    # run that goes red, before it is promoted to a required check.
-    # The equivalent local run (xvfb-run, fresh HOME, --nointro) passes:
-    # "Connected to frontend", terminal usable, no crash. That proves
-    # the steps below are sound, not that CI is green — promotion still
-    # needs the 5-green + 1-red evidence from actual GitHub runs.
+    # Launch smoke: builds the dev app and boots it under Xvfb,
+    # waiting for the frontend to connect, then captures a
+    # screenshot. NOT a PR gate yet (continue-on-error): it must
+    # first prove itself with consecutive green runs on GitHub
+    # before it is promoted to a required check.
     launch-smoke:
         name: Launch smoke (non-gating)
         runs-on: ubuntu-24.04
         continue-on-error: true
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
                   bun-version: 1.4.4
@@ -156,32 +142,30 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.bun/install/cache
-                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'src/bun.lock') }}
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
                   restore-keys: |
                       ${{ runner.os }}-bun-
-            - name: Install Xvfb + Electron runtime libraries
+            - name: Install Xvfb + Linux runtime libraries
               run: |
                   sudo apt-get update
-                  sudo apt-get install -y xvfb imagemagick libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libdrm2 libgbm1 libasound2t64
+                  sudo apt-get install -y xvfb imagemagick libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+            - name: Install Hutch + pinned Electrobun devkit
+              run: |
+                  curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh
+                  echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
+                  "$HOME/.hutch/bin/hutch" install
             - run: bun install --frozen-lockfile
-            - run: bun install --frozen-lockfile --cwd src
-            # node-pty ships a Node-ABI prebuild; without rebuilding
-            # it against Electron's ABI the terminal server dies at
-            # startup and the frontend never connects.
-            # (Bun also does not run node-pty's install script unless
-            # src/package.json lists it in trustedDependencies; the
-            # electron-rebuild below is what actually builds it here.)
-            - name: Rebuild node-pty for Electron ABI
-              run: cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty
+            - run: bun run build:dev
             - name: Launch under Xvfb, wait for frontend connection
               run: |
                   Xvfb :99 -screen 0 1920x1080x24 &
                   export DISPLAY=:99
-                  # Fresh HOME: first-run defaults + asset mirror are
-                  # part of what this smoke proves; a cached userData
-                  # must not mask a first-run crash.
+                  # Fresh HOME: first-run defaults, settings
+                  # migration and asset mirror are part of what
+                  # this smoke proves; a cached userData must not
+                  # mask a first-run crash.
                   export HOME="$(mktemp -d)"
-                  ELECTRON_DISABLE_SANDBOX=1 bun dev-start.js --nointro > launch.log 2>&1 &
+                  build-output/dev-linux-x64/eDEX-UICommunity-dev/bin/launcher --nointro > launch.log 2>&1 &
                   APP_PID=$!
                   for i in $(seq 1 45); do
                       if grep -q "Connected to frontend" launch.log; then

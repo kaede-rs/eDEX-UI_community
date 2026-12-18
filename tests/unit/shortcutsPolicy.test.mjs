@@ -6,6 +6,7 @@ const require = createRequire(import.meta.url);
 const { MAX_SHORTCUTS, DEFAULT_SHORTCUTS } = require("../../src/lib/shortcutsPolicy.ts");
 const { registerShortcuts } = require("../../src/bridge/shortcuts.ts");
 const { registerSettings } = require("../../src/bridge/settings.ts");
+const { dispatchInvoke, resetRPCRegistry } = require("../../src/main/rpcRegistry.ts");
 
 test("default shortcuts fit under the registration cap with headroom", () => {
     assert.ok(DEFAULT_SHORTCUTS.length <= MAX_SHORTCUTS);
@@ -36,41 +37,43 @@ function appShortcuts(count) {
 }
 
 function fakeCtx(onDisk, warnings) {
-    const handlers = {};
+    resetRPCRegistry();
     return {
-        handlers,
-        ctx: {
-            ipc: {},
-            handle: (_ipc, channel, fn) => {
-                handlers[channel] = fn;
-            },
-            readJsonFile: () => onDisk,
+        paths: {
             shortcutsFile: "shortcuts.json",
-            confirmInMain: async () => true,
-            reject: (message) => {
-                throw new Error(message);
-            },
-            globalShortcut: { unregisterAll() {}, register: () => true },
-            signale: { warn: (message) => warnings.push(message) },
-            win: null,
+            settingsFile: "settings.json",
+            lastWindowStateFile: "lastWindowState.json",
+            userDataDir: "/nonexistent",
         },
+        readJsonFile: () => onDisk,
+        readSettingsSync: () => ({}),
+        validateSettingsSemantics: async () => {},
+        writeFileAtomicSync: () => {},
+        confirmInMain: async () => true,
+        reject: (message) => {
+            throw new Error(message);
+        },
+        registerGlobalShortcut: () => true,
+        unregisterAllGlobalShortcuts() {},
+        pushToRenderer: () => false,
+        log: { warn: (message) => warnings.push(message) },
+        win: null,
     };
 }
 
 test("registerAll truncates over-cap lists instead of rejecting, warns once", async () => {
     const list = appShortcuts(MAX_SHORTCUTS + 1);
     const warnings = [];
-    const { handlers, ctx } = fakeCtx(list, warnings);
-    registerShortcuts(ctx);
-    const registerAll = handlers["edex:shortcuts:registerAll"];
+    registerShortcuts(fakeCtx(list, warnings));
+    const registerAll = (shortcuts) => dispatchInvoke({ ns: "shortcuts", method: "registerAll", args: [shortcuts] });
 
-    const first = await registerAll(null, list);
+    const first = await registerAll(list);
     assert.equal(first.registered.length, MAX_SHORTCUTS);
     assert.equal(first.registered.at(-1), list[MAX_SHORTCUTS - 1].trigger);
     assert.ok(!first.registered.includes(list[MAX_SHORTCUTS].trigger));
 
     // Focus re-registers the same list; still no second warning.
-    const second = await registerAll(null, list);
+    const second = await registerAll(list);
     assert.equal(second.registered.length, MAX_SHORTCUTS);
     assert.equal(warnings.length, 1);
     assert.match(warnings[0], new RegExp(`only the first ${MAX_SHORTCUTS}`));
@@ -78,27 +81,25 @@ test("registerAll truncates over-cap lists instead of rejecting, warns once", as
 
 test("registerAll at the cap does not warn; non-array still rejects", async () => {
     const warnings = [];
-    const { handlers, ctx } = fakeCtx([], warnings);
-    registerShortcuts(ctx);
-    const registerAll = handlers["edex:shortcuts:registerAll"];
+    registerShortcuts(fakeCtx([], warnings));
+    const registerAll = (shortcuts) => dispatchInvoke({ ns: "shortcuts", method: "registerAll", args: [shortcuts] });
 
-    const atCap = await registerAll(null, appShortcuts(MAX_SHORTCUTS));
+    const atCap = await registerAll(appShortcuts(MAX_SHORTCUTS));
     assert.equal(atCap.registered.length, MAX_SHORTCUTS);
     assert.equal(warnings.length, 0);
-    await assert.rejects(() => registerAll(null, "nope"), /shortcuts must be an array/);
+    await assert.rejects(() => registerAll("nope"), /shortcuts must be an array/);
 });
 
-test("getShortcuts truncates over-cap lists, warns once", () => {
+test("getShortcuts truncates over-cap lists, warns once", async () => {
     const list = appShortcuts(MAX_SHORTCUTS + 5);
     const warnings = [];
-    const { handlers, ctx } = fakeCtx(list, warnings);
-    registerSettings(ctx);
-    const getShortcuts = handlers["edex:settings:getShortcuts"];
+    registerSettings(fakeCtx(list, warnings));
+    const getShortcuts = () => dispatchInvoke({ ns: "settings", method: "getShortcuts", args: [] });
 
-    const first = getShortcuts();
+    const first = await getShortcuts();
     assert.equal(first.length, MAX_SHORTCUTS);
     assert.equal(first[0], list[0]);
     assert.equal(first.at(-1), list[MAX_SHORTCUTS - 1]);
-    assert.equal(getShortcuts().length, MAX_SHORTCUTS);
+    assert.equal((await getShortcuts()).length, MAX_SHORTCUTS);
     assert.equal(warnings.length, 1);
 });

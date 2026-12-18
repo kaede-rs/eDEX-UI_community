@@ -3,6 +3,33 @@
 All notable changes to this fork are documented here. Upstream history ends at
 v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
+## [Unreleased]
+
+Shell and renderer migration, look unchanged:
+
+- Electron replaced by Electrobun 2.0.8 with a Bun main process.
+  The `window.edex` bridge surface is unchanged; its transport is
+  now Electrobun RPC instead of a sandboxed preload, typed
+  end-to-end by the contract in `src/shared/rpcSchema.ts`.
+- The renderer is Svelte 5, bundled with Bun.build (no Vite).
+  Global CSS is copied byte-identical and components use no
+  scoped styles, so the rendered UI is the same.
+- node-pty replaced by Bun's built-in `Bun.Terminal`; there is no
+  native module and no electron-rebuild step anymore. The
+  loopback websocket + token terminal transport is unchanged.
+- CEF (Chromium) is bundled on all platforms so rendering matches the
+  original instead of depending on system WebKitGTK; on Wayland
+  it runs through XWayland. GTK 3 / WebKitGTK 4.1 / Ayatana
+  AppIndicator / librsvg system libraries are still required.
+- Linux distribution changed from AppImage to an Electrobun
+  tar.gz installer (~227MiB, mostly bundled CEF): extract and run
+  `./installer`. Settings, shortcuts, themes, keyboards and fonts
+  are copied once from the Electron-era config directory on first
+  start; existing files are never overwritten.
+- Fixed the ENCOM Globe `ReferenceError: __require is not defined`
+  error: the vendored bundle is now copied unprocessed instead of
+  being minified into a broken shim.
+
 ## [3.0.2] — 2026-12-17
 
 - Linux AppImage now uses electron-builder's static runtime

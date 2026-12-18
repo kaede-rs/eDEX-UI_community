@@ -71,9 +71,16 @@ Build from source (see "Contributor Instructions" below), or
 download a release artifact from [this fork's releases](https://github.com/kaede-rs/eDEX-UI_community/releases)
 when one is published. The upstream v2.2.8 binaries are from 2021
 and do not include this fork's changes. Fork builds are unsigned;
-verify downloads against the published `SHA256SUMS`. On Linux,
-`chmod +x` the AppImage to run it. Only the Linux x64 build is
-CI-verified; macOS/Windows/arm64 packaging scripts exist but are
+verify downloads against the published `SHA256SUMS`. On Linux the
+release artifact is a tar.gz installer
+(`linux-x64-eDEX-UICommunity-Setup.tar.gz`, ~189MiB — most of it is
+the bundled CEF/Chromium runtime, see below), not an AppImage:
+extract it and run `./installer`, which installs the app under
+`~/.local/share/` and creates a desktop shortcut. The Linux build
+still needs the system GTK 3, WebKitGTK 4.1, Ayatana AppIndicator
+and librsvg libraries installed (Electrobun links them even though
+the UI itself renders with the bundled CEF). Only the Linux x64
+build is CI-verified; macOS/Windows/arm64 packaging exists but is
 unverified.
 
 Upgrading from upstream eDEX-UI (or an earlier fork build): the
@@ -82,7 +89,9 @@ moved (e.g. `~/.config/eDEX-UI Community` on Linux). On first start,
 your existing `settings.json`, `shortcuts.json`, themes, keyboards
 and fonts are copied over once from the old `eDEX-UI` config
 directory; existing files are never overwritten and the old
-directory is left untouched.
+directory is left untouched. The same one-time copy applies when
+upgrading from the Electron-based fork builds (≤3.0.2) to the
+Electrobun build, whose config directory differs again.
 
 #### I have a problem!
 
@@ -102,9 +111,7 @@ Sadly, this is technically impossible to do on Windows right now, so the file br
 
 #### Can this run on a Raspberry Pi / ARM device?
 
-Not currently: only Linux x64 is built and verified. The arm64
-prebuilds were upstream's; this fork's packaging prunes native
-modules to the build host architecture.
+Not currently: only Linux x64 is built and verified.
 
 #### Is this repo actively maintained?
 
@@ -115,9 +122,15 @@ with the look kept unchanged.
 #### How was this made?
 
 The original eDEX-UI was created by [Squared](https://github.com/GitSquared);
-this fork modernizes it (Electron 45, sandboxed renderer, current
-dependencies) while keeping the look. See [CHANGELOG.md](CHANGELOG.md)
-for what changed since upstream v2.2.8.
+this fork modernizes it while keeping the look: the shell is
+[Electrobun](https://electrobun.dev) 2.0.8 with a Bun main process
+(the terminal runs on Bun's built-in `Bun.Terminal`, no native
+node-pty module), the renderer is Svelte 5 bundled with Bun.build
+(no Vite), and CEF (Chromium) is bundled on all platforms so rendering
+matches the pixel-tuned original instead of depending on the
+system WebKitGTK. One consequence on Wayland: CEF runs through
+XWayland rather than as a native Wayland client. See
+[CHANGELOG.md](CHANGELOG.md) for what changed since upstream v2.2.8.
 
 ## Featured in... (upstream coverage)
 
@@ -145,76 +158,61 @@ for what changed since upstream v2.2.8.
 
 #### Starting from source (this fork):
 
-Prerequisites: Bun (see `.bun-version`) for installs, tests and
-build tooling, Node 24 (see `.nvmrc`; `nvm use` works) for the
-native-module rebuild, `git`, and on Linux the usual Electron build
-tools. The app itself runs on Electron's bundled Node; Bun is not
-needed at runtime. No secrets or signing certificates are needed;
-fork builds are unsigned.
+Prerequisites: Bun (see `.bun-version`), Hutch (Electrobun's build
+CLI; `curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh`
+on Linux/macOS), and `git`. On Linux you also need the GTK 3,
+WebKitGTK 4.1, Ayatana AppIndicator and librsvg development
+libraries (Ubuntu: `libgtk-3-dev libwebkit2gtk-4.1-dev
+libayatana-appindicator3-dev librsvg2-dev`). No secrets or signing
+certificates are needed; fork builds are unsigned.
 
 ```sh
 git clone https://github.com/kaede-rs/eDEX-UI_community.git
 cd eDEX-UI_community
-nvm use
+hutch install
 bun install --frozen-lockfile
-bun install --cwd src --frozen-lockfile
-cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty && cd ..
-bun run start
+bun run build:dev
 ```
 
-Both installs are required — the app's runtime dependencies (signale,
-node-pty, …) live in `src/package.json`, so installing only the root
-fails at startup with `Cannot find module 'signale'`. The
-electron-rebuild step recompiles node-pty against Electron's ABI.
-`bun run start` emits the TypeScript sources into `prebuild-src/`
-(unminified, the same layout the packaged build uses) and launches
-Electron there; it shows the intro boot log — pass
-`bun run start -- --nointro` to skip it (or set `"nointro": true` in
-settings).
+`hutch install` fetches the pinned Electrobun 2.0.8 devkit (see
+`hutch.config.ts`); `bun install` installs the app dependencies.
+`bun run build:dev` bundles the Svelte view with Bun.build
+(`tools/build-view.ts`, no Vite), bundles the sysinfo worker, and
+builds a dev app under `build-output/dev-linux-x64/`; launch
+`build-output/dev-linux-x64/eDEX-UICommunity-dev/bin/launcher`
+(add `--nointro` to skip the intro boot log, or set
+`"nointro": true` in settings). There is no native-module rebuild
+step anymore: the terminal uses Bun's built-in `Bun.Terminal` in
+the Electrobun main process.
 
-The repo has two `package.json` files (`/` and `/src`), each with its
-own `bun.lock`; install both. The file-icon assets are committed as
-plain files (`src/assets/icons/file-icons.json`), so no submodule
-checkout is needed; `tools/file-icons-generator.js` regenerates those
-assets (needs the upstream file-icons repos cloned alongside; see its
+The file-icon assets are committed as plain files
+(`src/assets/icons/file-icons.json`), so no submodule checkout is
+needed; `tools/file-icons-generator.js` regenerates those assets
+(needs the upstream file-icons repos cloned alongside; see its
 header). Arch/Omarchy equivalents of the Ubuntu CI packages are
 untested — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To save ~65MB of disk, the `src/` install may use
-`bun install --cwd src --frozen-lockfile --omit=optional` (skips
-pdfjs-dist's Node-only `@napi-rs/canvas` and the macOS-only
-temperature sensor); never omit optional deps in the root install —
-`postject` (used by `@electron/fuses` at packaging time) is optional
-there and packaging breaks without it. See
-[CONTRIBUTING.md](CONTRIBUTING.md).
-
 #### Building
 
-Note: Due to native modules, you can only build targets for the host OS you are using.
+Note: you can only build targets for the host OS you are using.
 
-- `bun install --frozen-lockfile` in the repo root and
-  `bun install --cwd src --frozen-lockfile`, then
-  `cd src && ../node_modules/.bin/electron-rebuild -f -w node-pty && cd ..`
-  (the old upstream `install-linux` / `install-windows` scripts were
-  removed: they ran an unfrozen install, which can rewrite the
-  lockfiles)
-- `bun run prebuild-linux`, then
-  `./node_modules/.bin/electron-builder --linux --x64 --publish never`
-  (unsigned fork build)
+- `hutch install` and `bun install --frozen-lockfile` in the repo root
+- `bun run build:linux` — bundles the view and worker, then runs
+  `hutch electrobun build --env=stable`
 
-The script will minify the source code, recompile native dependencies and create distributable assets in the `dist` folder.
+That produces `artifacts/linux-x64-eDEX-UICommunity-Setup.tar.gz`
+(the ~189MiB installer; extract and run `./installer`), plus the
+Electrobun update payload (`stable-linux-x64-*.tar.zst`,
+`stable-linux-x64-update.json`). There is no AppImage anymore.
+`bun run build:dev` is the same pipeline with `--env=dev` and no
+installer.
 
-`bun run audit:snyk` is optional and not part of CI (CI gates on the
-dependency audit): snyk is not a project dependency, the script
-fetches it via `bun x snyk` at run time. `osx-temperature-sensor` in
-`src/package.json` is an optional dependency for the same reason:
-it is systeminformation's macOS-only native module for
-`cpuTemperature()`; Linux/Windows installs skip building it, and
-without it macOS temperature readings are simply empty.
+Dependency auditing is `bun audit --audit-level=high` (CI gates
+on it).
 
 #### Getting the bleeding edge
 
-Upstream nightly binaries are gone with the archived upstream repo. For this fork, the latest CI run on `main` publishes an unsigned Linux AppImage as a workflow artifact (see `.github/workflows/ci.yml`).
+Upstream nightly binaries are gone with the archived upstream repo. For this fork, the latest CI run on `main` publishes the unsigned Linux installer tar.gz as a workflow artifact (see `.github/workflows/ci.yml`).
 
 ## Credits
 

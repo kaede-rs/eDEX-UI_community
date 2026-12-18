@@ -1,0 +1,173 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { ElectrobunConfig } from "electrobun";
+
+// Layout (verified against a built Electrobun 2.0.8 app):
+//   <App>/bin/launcher, bin/bun
+//   <App>/Resources/app/bun/index.js   <- bundled main process
+//   <App>/Resources/app/views/...      <- copy dest "views/..."
+//   <App>/Resources/app/assets/...     <- copy dest "assets/..."
+// So at runtime the main bundle reads bundled assets from
+// path.join(import.meta.dir, "..", "assets") and the view loads as
+// views://mainview/index.html. Copy destinations are relative to
+// Resources/app, never to Resources itself.
+const pkg = JSON.parse(fs.readFileSync(path.join(import.meta.dir, "package.json"), "utf-8")) as {
+    version: string;
+};
+
+// The view is pre-built by our own Bun.build (Svelte plugin) into
+// build/view; Electrobun only copies it. Explicit file entries, not
+// a glob: build/ is an output directory and glob matches exclude
+// output dirs, and a glob matching nothing fails the build — the
+// staging dir may not exist yet when this config is merely loaded
+// (e.g. `hutch electrobun config`), so absence maps to no entries
+// and the real build fails later on the missing view instead.
+function viewCopyMap(): Record<string, string> {
+    const staging = path.join(import.meta.dir, "build", "view");
+    const map: Record<string, string> = {};
+    const walk = (dir: string, prefix: string): void => {
+        let entries: fs.Dirent[];
+        try {
+            entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+            return;
+        }
+        for (const entry of entries) {
+            const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+            if (entry.isDirectory()) walk(path.join(dir, entry.name), rel);
+            else if (entry.isFile()) map[`build/view/${rel}`] = `views/mainview/${rel}`;
+        }
+    };
+    walk(staging, "");
+    return map;
+}
+
+// Main-process assets, subset of src/assets: only what main reads
+// at runtime (themes/kb_layouts/fonts mirror sources, file-icons
+// data + matcher, boot log). Renderer-only assets (css, audio,
+// vendor globe, grid.json) ship once in the view staging
+// (tools/build-view.ts ASSET_COPIES); copying the whole tree both
+// ways duplicated ~10MB. Explicit entries like viewCopyMap: a
+// glob over src/assets cannot express the subset.
+function mainAssetCopyMap(): Record<string, string> {
+    const assets = path.join(import.meta.dir, "src", "assets");
+    const map: Record<string, string> = {};
+    const add = (rel: string): void => {
+        const abs = path.join(assets, rel);
+        if (fs.statSync(abs).isDirectory()) {
+            for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
+                if (entry.isDirectory()) add(`${rel}/${entry.name}`);
+                else if (entry.isFile()) map[`src/assets/${rel}/${entry.name}`] = `assets/${rel}/${entry.name}`;
+            }
+        } else {
+            map[`src/assets/${rel}`] = `assets/${rel}`;
+        }
+    };
+    for (const rel of [
+        "themes",
+        "kb_layouts",
+        "fonts",
+        "icons/file-icons.json",
+        "misc/boot_log.txt",
+        "misc/file-icons-match.js",
+    ]) {
+        add(rel);
+    }
+    return map;
+}
+
+// The Electron build forced these Chromium switches for GPU
+// performance (mostly Linux); CEF keeps the same rendering path,
+// so keep the flags rather than silently changing perf behavior.
+const chromiumFlags = {
+    // Electrobun defaults CEF to --disable-gpu, which kills
+    // WebGL entirely (WORLD VIEW globe blank, canvas context
+    // null) on every machine. The Electron build ran with GPU
+    // on; remove the default to restore that.
+    "disable-gpu": false,
+    "ignore-gpu-blocklist": true,
+    "enable-gpu-rasterization": true,
+    "enable-video-decode": true,
+    // WebGL must not hard-fail when the GPU process is blocked
+    // (XWayland/driver blocklists): without this, getContext
+    // returns null and the WORLD VIEW globe never renders.
+    // SwiftShader is only a fallback; real GPU still wins.
+    "enable-unsafe-swiftshader": true,
+    // Electron's default autoplayPolicy is
+    // no-user-gesture-required; CEF/Chromium defaults to
+    // requiring a gesture, which leaves Howler's AudioContext
+    // suspended and silences every boot/panel sound (the app
+    // plays audio before any click/keypress by design).
+    "autoplay-policy": "no-user-gesture-required",
+    // CEF defaults helpers to --change-stack-guard-on-fork=enable,
+    // which requires every return-path frame in the host binary to
+    // be NO_STACK_PROTECTOR. The Electrobun/Bun host is not, so
+    // short-lived utility subprocesses abort with
+    // "*** stack smashing detected ***" a few seconds after start
+    // (app keeps running). Disable until Electrobun ships a host
+    // built for it.
+    "change-stack-guard-on-fork": "disable",
+};
+
+// systeminformation ships external, not bundled: the main bundle
+// only reaches it through the lazy fallback import in
+// src/main/sysinfo.ts (worker-death resilience), so bundling it
+// taxed every startup with ~333KB of parse for a path that
+// normally never runs. The package is copied beside the bundle
+// (Resources/app/node_modules) where Bun resolution from
+// Resources/app/bun/index.js finds it; the worker bundle keeps
+// its own bundled copy. Explicit entries like viewCopyMap.
+function systeminformationCopyMap(): Record<string, string> {
+    const pkg = path.join(import.meta.dir, "node_modules", "systeminformation");
+    const map: Record<string, string> = {};
+    const walk = (dir: string, prefix: string): void => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+            if (entry.isDirectory()) walk(path.join(dir, entry.name), rel);
+            else if (entry.isFile()) {
+                map[`node_modules/systeminformation/${rel}`] = `node_modules/systeminformation/${rel}`;
+            }
+        }
+    };
+    walk(path.join(pkg, "lib"), "lib");
+    map["node_modules/systeminformation/package.json"] = "node_modules/systeminformation/package.json";
+    return map;
+}
+
+export default {
+    app: {
+        name: "eDEX-UI Community",
+        identifier: "io.github.kaede-rs.edex-ui-community",
+        version: pkg.version,
+        description: "eDEX-UI Community: unofficial fork of eDEX-UI, a science fiction terminal and system monitor.",
+    },
+    build: {
+        mainProcess: "bun",
+        bun: { entrypoint: "src/bun/index.ts", external: ["systeminformation"] },
+        // Not the default "build": the view staging dir lives in
+        // build/view and must not be treated as build output.
+        buildFolder: "build-output",
+        copy: {
+            ...viewCopyMap(),
+            ...mainAssetCopyMap(),
+            // Pre-bundled sysinfo worker (tools/build-worker.ts)
+            // beside the main bundle.
+            "build/worker/siWorker.js": "bun/siWorker.js",
+            ...systeminformationCopyMap(),
+        },
+        // CEF everywhere: the UI was built and pixel-tuned on
+        // Chromium; WebKitGTK/WKWebView would change font, canvas
+        // and WebGL rendering. Size is the accepted cost.
+        linux: { bundleCEF: true, defaultRenderer: "cef", chromiumFlags },
+        mac: { bundleCEF: true, defaultRenderer: "cef", chromiumFlags },
+        win: { bundleCEF: true, defaultRenderer: "cef", chromiumFlags },
+    },
+    scripts: {
+        // Drop bin/cef resource duplicates (~85MB) that CEF
+        // never reads; see tools/prune-cef-duplicates.ts.
+        postBuild: "tools/prune-cef-duplicates.ts",
+    },
+    runtime: {
+        exitOnLastWindowClosed: true,
+    },
+} satisfies ElectrobunConfig;

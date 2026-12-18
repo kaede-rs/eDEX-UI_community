@@ -205,7 +205,19 @@ recorded, and `media/sponsor-uidev-bytes.jpg` is a third-party
 sponsor image whose terms are not recorded — both are noted here
 as unverified rather than asserted clean.
 
-Runtime npm dependencies (Electron, xterm.js, systeminformation,
+Runtime npm dependencies (xterm.js, systeminformation,
 pdfjs-dist, etc.) are not vendored in this repo; they are installed
-from `package.json`/`src/package.json` and keep their own licenses
-in their packages.
+from `package.json` and keep their own licenses in their packages.
+
+## Electrobun, Bun, CEF/Chromium, Svelte
+
+The app shell is Electrobun 2.0.8 (MIT,
+https://github.com/blackboardsh/electrobun) with a Bun main
+process (Bun, MIT); the packaged build bundles the Bun runtime.
+On Linux, CEF (Chromium Embedded Framework, BSD-licensed, based
+on the Chromium project) is bundled by Electrobun's `bundleCEF`
+option and ships its own license files inside the app bundle.
+The renderer is built with Svelte 5 (MIT); the Svelte runtime is
+compiled into the view bundle. None of these are vendored in this
+repo; they are fetched at build time by Hutch/Bun and keep their
+own licenses.
