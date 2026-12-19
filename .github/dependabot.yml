@@ -4,11 +4,14 @@ updates:
       directory: "/"
       schedule:
           interval: "weekly"
-    - package-ecosystem: "npm"
-      directory: "/src"
-      schedule:
-          interval: "weekly"
     - package-ecosystem: "github-actions"
       directory: "/"
       schedule:
           interval: "weekly"
+      # One PR for all action bumps: codeql-action init/analyze
+      # must move together or the Analyze check fails on the
+      # version mismatch.
+      groups:
+          github-actions:
+              patterns:
+                  - "*"
