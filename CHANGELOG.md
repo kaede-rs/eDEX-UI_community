@@ -3,6 +3,16 @@
 All notable changes to this fork are documented here. Upstream history ends at
 v2.2.8 (GitSquared/edex-ui, archived Oct 18th, 2021); this file starts there.
 
+## [Unreleased]
+
+- ESLint replaced by `bun lint` (Bun 1.5): the flat config became
+  the `[lint]` section in `bunfig.toml`, keeping the `eqeqeq`,
+  `prefer-const`, `no-unused-vars` and `window.*`/`innerHTML`
+  gates, and the `eslint`, `@eslint/js`, `globals` and
+  `typescript-eslint` dev dependencies are gone. CI no longer
+  sets up Node; the Bun pin (`.bun-version`, CI, `engines`) moved
+  to 1.5.0.
+
 ## [4.0.0] — 2026-12-18
 
 Shell and renderer migration, look unchanged:

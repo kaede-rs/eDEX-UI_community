@@ -102,15 +102,18 @@ beforeAll(async () => {
             `export { default as Toplist } from ${JSON.stringify(path.join(root, "src/renderer/components/Toplist.svelte"))};`,
         ].join("\n")
     );
+    // Bundle into a subdir: Bun >= 1.5 refuses to overwrite the
+    // entry file itself (entry.js in, entry.js out).
+    const bundleDir = path.join(outdir, "dist");
     const result = await Bun.build({
         entrypoints: [entry],
-        outdir,
+        outdir: bundleDir,
         target: "browser",
         format: "esm",
         plugins: [sveltePlugin()],
     });
     assert.equal(result.success, true, result.logs.map(String).join("\n"));
-    ({ mount, unmount, flushSync, Clock, Sysinfo, Toplist } = await import(path.join(outdir, "entry.js")));
+    ({ mount, unmount, flushSync, Clock, Sysinfo, Toplist } = await import(path.join(bundleDir, "entry.js")));
 });
 
 afterAll(async () => {

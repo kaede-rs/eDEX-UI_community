@@ -18,8 +18,9 @@ on:
 #   .hutch/devkit (tsconfig paths resolve 'electrobun/*' there;
 #   `hutch install` alone does not, and typecheck fails).
 #   Hutch itself is not version-pinned here.
-# - Node 24 (setup-node, .nvmrc) is kept only for the lint job:
-#   the eslint bin uses a node shebang.
+# - No Node setup anywhere: bun lint (Bun >= 1.5, bunfig.toml)
+#   replaced ESLint, and `bun run` runs the svelte-check bin
+#   (node shebang) on Bun itself.
 # - setup-bun caches only the bun binary (exact version pin); the
 #   ~/.bun/install/cache actions/cache step caches downloaded
 #   packages. Requires bun.lock committed; --frozen-lockfile is
@@ -31,12 +32,9 @@ jobs:
         runs-on: ubuntu-24.04
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: .nvmrc
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.4.4
+                  bun-version: 1.5.0
             - name: Cache Bun install cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
@@ -52,7 +50,7 @@ jobs:
                   curl -fsSL https://hutch.blackboard.sh/hutch/install.sh | sh
                   echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
                   "$HOME/.hutch/bin/hutch" electrobun sync
-            # lint = eslint + bun check + svelte-check + fmt --check
+            # lint = bun lint + bun check + svelte-check + fmt --check
             # (package.json). TypeScript is pinned to ^6:
             # svelte-check does not support TS 7 yet.
             - run: bun run lint
@@ -64,7 +62,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.4.4
+                  bun-version: 1.5.0
             - name: Cache Bun install cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
@@ -82,7 +80,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.4.4
+                  bun-version: 1.5.0
             # Gate on high/critical advisories. bun audit reads
             # bun.lock directly; no install step needed, but it
             # errors out if bun.lock is missing (fail-closed).
@@ -96,7 +94,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.4.4
+                  bun-version: 1.5.0
             - name: Cache Bun install cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
@@ -143,7 +141,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
               with:
-                  bun-version: 1.4.4
+                  bun-version: 1.5.0
             - name: Cache Bun install cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:

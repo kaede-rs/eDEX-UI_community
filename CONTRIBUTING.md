@@ -34,7 +34,7 @@ Notes:
 
 CI runs on every push and PR to `main` (`.github/workflows/ci.yml`):
 
-1. `bun run lint` — ESLint 10, flat config (`eslint.config.mjs`), plus `bun check`, `svelte-check` and `bun fmt --check`. Zero errors **and zero warnings**. `no-unused-vars` is an error. New `window.*` globals and new `innerHTML` assignments warn (`no-restricted-syntax`): put new shared renderer state on `window.edexState`, and build DOM with `textContent`/DOM APIs (or escape every interpolation and justify the site with a per-site disable); pre-existing sites carry per-site disables with reasons and must not be copied.
+1. `bun run lint` — `bun lint` (Bun >= 1.5, rules in `bunfig.toml`), plus `bun check`, `svelte-check` and `bun fmt --check`. Zero errors **and zero warnings**. `no-unused-vars` is an error. New `window.*` globals and new `innerHTML` assignments warn (`no-restricted-syntax`): put new shared renderer state on `window.edexState`, and build DOM with `textContent`/DOM APIs (or escape every interpolation and justify the site with a per-site disable); pre-existing sites carry per-site disables with reasons and must not be copied.
 2. `bun run test:unit` — `bun test` over `tests/unit/`. `bun run test:coverage` adds Bun's coverage report; coverage is lib-heavy by design, so read it as a map of what is _not_ covered.
 3. `bun audit --audit-level=high`.
 4. Linux build (`bun run build:linux`: view + worker bundles, then `hutch electrobun build --env=stable`, unsigned), plus a non-gating Xvfb launch smoke that waits for the frontend to connect.

@@ -14,11 +14,11 @@
     ],
     "type": "module",
     "engines": {
-        "bun": ">=1.3.5"
+        "bun": ">=1.5.0"
     },
     "scripts": {
         "start": "bun run build:view && bun run build:worker && hutch electrobun dev",
-        "lint": "eslint . --max-warnings 0 && bun check && svelte-check && bun fmt --check",
+        "lint": "bun lint --no-script . && bun check && svelte-check && bun fmt --check",
         "format": "bun fmt",
         "format:check": "bun fmt --check",
         "typecheck": "bun check && svelte-check",
@@ -48,17 +48,13 @@
     },
     "homepage": "https://github.com/kaede-rs/eDEX-UI_community#readme",
     "devDependencies": {
-        "@eslint/js": "10.0.1",
-        "@types/bun": "1.4.5",
+        "@types/bun": "1.5.0",
         "cson-parser": "4.0.9",
-        "eslint": "10.17.0",
-        "globals": "17.15.0",
         "happy-dom": "^21.0.4",
         "pretty-bytes": "^7.2.0",
         "svelte": "^5.61.1",
         "svelte-check": "^4.8.1",
-        "typescript": "^6",
-        "typescript-eslint": "^8.75.0"
+        "typescript": "^6"
     },
     "dependencies": {
         "@xterm/addon-attach": "^0.12.0",
